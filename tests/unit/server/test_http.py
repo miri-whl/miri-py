@@ -171,6 +171,32 @@ class TestNames:
             host.startswith("0.0.0.0") for host in _settings(host="0.0.0.0").hosts
         )
 
+    @pytest.mark.parametrize(
+        ("options", "address"),
+        [
+            ({}, f"127.0.0.1:{DEFAULT_PORT}"),
+            ({"host": "myhost"}, f"myhost:{DEFAULT_PORT}"),
+            ({"host": "0.0.0.0"}, f"127.0.0.1:{DEFAULT_PORT}"),
+            ({"host": "::"}, f"127.0.0.1:{DEFAULT_PORT}"),
+            (
+                {"host": "0.0.0.0", "allow_hosts": ("host.docker.internal",)},
+                f"host.docker.internal:{DEFAULT_PORT}",
+            ),
+            ({"host": "0.0.0.0", "allow_hosts": ("proxy:443",)}, "proxy:443"),
+        ],
+    )
+    def test_the_url_names_an_address_the_check_accepts(
+        self, options: dict[str, Any], address: str
+    ) -> None:
+        """The printed configuration works: its URL is never refused with 421.
+
+        Every interface is no name a client can send, so a bind to it gives
+        the first `--allow-host`, else this machine.
+        """
+        settings = _settings(**options)
+        assert settings.url == f"http://{address}/mcp"
+        assert settings.address in settings.hosts
+
     def test_an_allowed_name_takes_the_port_unless_it_has_one(self) -> None:
         """`--allow-host` adds a name, at this port or the one it gives."""
         hosts = _settings(allow_hosts=("host.docker.internal", "proxy:443")).hosts

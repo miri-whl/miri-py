@@ -40,6 +40,7 @@ poetry run miri --help
 make test-unit          # tests/unit and miri-framework/tests, excluding tests marked slow
 make test-integration   # tests/integration, with coverage
 make test               # both of the above
+make test-ci            # CI's test job as CI runs it: fixture wheels, slow tests, one at a time (about 6 minutes)
 make test-coverage      # everything under tests/, with an 80% coverage floor
 make test-watch         # re-run on change (pytest-watch)
 poetry run pytest tests/unit/cli/test_init.py -v        # one file

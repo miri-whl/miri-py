@@ -132,8 +132,8 @@ class TestNoSuppressionsAreGenerated:
 class TestTheGeneratorUsesThePlacement:
     """The helper is only worth having if the caller calls it.
 
-    Written after a mutation test: reverting `generate_discovery_module`
-    to append failed none of the tests above, because they all call
+    Written after a mutation test: reverting the generator's import
+    writer (now `add_discovery_import`) to append failed none of the tests above, because they all call
     `_with_import_block` directly. A helper nothing is proven to use is
     a helper that can be bypassed in one line.
     """
@@ -153,7 +153,7 @@ class TestTheGeneratorUsesThePlacement:
             '[project]\nname = "lp"\nversion = "0.1.0"\n' 'requires-python = ">=3.11"\n'
         )
 
-        MetadataGenerator(tmp_path).generate_discovery_module()
+        MetadataGenerator(tmp_path).add_discovery_import()
 
         written = (package / "__init__.py").read_text()
         assert MARKER in written

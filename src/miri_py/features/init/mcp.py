@@ -8,6 +8,7 @@ only when the token holds for these arguments and the plan as it is now
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -50,7 +51,7 @@ class InitArguments(BaseModel):
 
 def _init(
     workspace: Workspace, path: str, template: str, force: bool, expected_version: str
-) -> tuple[InitJob, InitArguments]:
+) -> tuple[InitJob, InitArguments, tuple[Path, ...]]:
     """Prepare `init` from a tool's arguments.
 
     Args:
@@ -61,14 +62,15 @@ def _init(
         expected_version: The asserted metadata version.
 
     Returns:
-        The job, and the arguments a token binds.
+        The job, the arguments a token binds, and what the run reads.
 
     Raises:
         ServiceError: USAGE_ERROR when the plan writes where a symbolic
             link leads out of the project.
     """
+    project = workspace.path(path, "path")
     job = InitJob.prepare(
-        workspace.path(path, "path"),
+        project,
         template,
         force=force,
         expected_version=expected_version,
@@ -81,7 +83,7 @@ def _init(
     )
     # Before any token: a plan that would write out of the project is no plan.
     workspace.refuse_writes_outside(job.plan().writes())
-    return job, arguments
+    return job, arguments, (project,)
 
 
 def plan_init(
@@ -107,8 +109,8 @@ def plan_init(
     Returns:
         The plan and its token.
     """
-    job, arguments = _init(workspace, path, template, force, expected_version)
-    return confirmable(GatedTool.INIT, arguments, job.plan())
+    job, arguments, inputs = _init(workspace, path, template, force, expected_version)
+    return confirmable(GatedTool.INIT, arguments, job.plan(), inputs)
 
 
 def init(
@@ -123,7 +125,8 @@ def init(
 
     Needs the token plan_init returned for the same arguments. Refused,
     with nothing written, when the token is missing, lapsed, used, or for
-    other arguments, or when the project changed since the plan. Refused
+    other arguments, or when the plan, or a file in the project, changed
+    since it was made. Refused
     with BUSY, the token unused, while a gated run is under way.
 
     Args:
@@ -138,6 +141,8 @@ def init(
         What `miri init --json` prints.
     """
     with background.BOARD.claim():
-        job, arguments = _init(workspace, path, template, force, expected_version)
-        confirmed(confirm, GatedTool.INIT, arguments, job.plan())
+        job, arguments, inputs = _init(
+            workspace, path, template, force, expected_version
+        )
+        confirmed(confirm, GatedTool.INIT, arguments, job.plan(), inputs)
         return job.run()

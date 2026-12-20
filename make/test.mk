@@ -7,6 +7,25 @@ fixtures: ## Build and install the consumption fixture wheels (consumer-family r
 .PHONY: test
 test: test-unit test-integration ## Run all tests
 
+# CI's test job, as CI runs it: the fixture wheels, then every test in
+# both suites, slow ones included, one at a time, with the coverage floor.
+# `make test` is narrower in two ways that have let a red CI through: it
+# skips slow tests, and it runs the unit suite in parallel. The version
+# is the other: CI runs Python $(CI_PYTHON), and PR #75 failed there on a
+# signature only 3.11 reports, so the target says when this one differs.
+# tests/unit/test_ci_parity.py fails when CI's command or version moves
+# away from these two.
+CI_PYTHON := 3.11
+CI_PYTEST_ARGS := tests miri-framework/tests --cov=src/miri_py --cov-fail-under=65 --cov-report=term --tb=short -q
+
+.PHONY: test-ci
+test-ci: fixtures ## Run the test job exactly as CI does: every test incl. slow, serial, coverage floor
+	@version=$$(poetry run python -c 'import sys; print("%d.%d" % sys.version_info[:2])'); \
+	if [ "$$version" != "$(CI_PYTHON)" ]; then \
+		echo "note: CI runs Python $(CI_PYTHON) and this is $$version; a failure only $(CI_PYTHON) shows can still pass here"; \
+	fi
+	poetry run pytest $(CI_PYTEST_ARGS)
+
 .PHONY: test-unit
 # `-n auto` is on the FAST gate only. The unit suite shares nothing
 # across tests, so it parallelises cleanly and runs in about a third of

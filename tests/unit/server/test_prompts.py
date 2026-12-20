@@ -10,6 +10,7 @@ from typing import Any, Final
 
 import pytest
 
+from miri_framework.reporting.lint_report import LintReport
 from miri_py.app.mcp import TOOLS
 from miri_py.app.mcp.prompts import PROMPTS, render
 from miri_py.app.mcp.resources import URI_LAST_SCORE, URI_METADATA
@@ -17,6 +18,16 @@ from miri_py.app.mcp.resources import URI_LAST_SCORE, URI_METADATA
 SCORE_RECORDING: Final[Path] = (
     Path(__file__).parents[2] / "fixtures" / "json_contract" / "score.json"
 )
+SKILL: Final[Path] = (
+    Path(__file__).resolve().parents[3]
+    / "plugins"
+    / "miri"
+    / "skills"
+    / "miri-producer"
+    / "SKILL.md"
+)
+#: How the prompts and the skill describe a report with no MUST failure.
+NO_FIRST_MOVE: Final[str] = "has no `first_move`"
 #: A name in backticks: a tool, or a field of the score report.
 BACKTICKED: Final[re.Pattern[str]] = re.compile(r"`([a-z_]+)`")
 WHEEL = "dist/sample_pkg-1.0.0-py3-none-any.whl"
@@ -112,3 +123,27 @@ class TestTheWheel:
     def test_names_are_unique(self) -> None:
         """A client asks for a prompt by name."""
         assert len({prompt.name for prompt in PROMPTS}) == len(PROMPTS)
+
+
+@pytest.mark.unit
+class TestAPassingReport:
+    """With no MUST failure, the report leaves `first_move` out."""
+
+    def test_the_key_is_absent_not_null(self) -> None:
+        """An agent reading the JSON finds no key, so null is the wrong word."""
+        report = LintReport.model_validate(
+            {
+                "artifact": {"name": "sample_pkg", "version": "1.0.0"},
+                "scores": {"conformance_detail": {}, "core_conforming": True},
+            }
+        )
+        assert "first_move" not in report.as_document()
+
+    def test_the_prompts_and_the_skill_say_absent(self) -> None:
+        """The words an agent acts on match the document it reads."""
+        texts = dict(_rendered())
+        texts["SKILL.md"] = " ".join(SKILL.read_text().split())
+        for name, text in texts.items():
+            assert "`first_move` is null" not in text, name
+        assert NO_FIRST_MOVE in texts["make_agent_ready"]
+        assert NO_FIRST_MOVE in texts["SKILL.md"]

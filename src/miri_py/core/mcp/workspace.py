@@ -13,6 +13,11 @@ they derive, such as `agent-metadata/`, and a link in the project could
 lead one of those out while the plan shows it inside. A person at a shell
 can already read any file; an agent on the other end of a pipe should
 reach only the project it was given.
+
+The check covers what miri writes itself, which is what the plan lists:
+generate's plan names the package `__init__.py` it adds imports to. The
+build backend and the examples `score_execute` runs are the project's own code:
+they write where that code says, which is why the person confirms them.
 """
 
 from __future__ import annotations

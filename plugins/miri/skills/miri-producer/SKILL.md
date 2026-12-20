@@ -20,10 +20,11 @@ is refused, through `..` or a symbolic link alike.
    `dist/mypkg-1.0.0-py3-none-any.whl`. It writes nothing and runs no
    project code. With no wheel yet, build one first (step 4).
 2. **Read the first move.** `first_move` lists the failing MUST checks by
-   root cause, cheapest first. Each group has a `root`, the `name` of what
-   the check requires, a `suggested_fix`, its `steps`, and the checks it
-   `clears`. Those fail only because the root does: fix the root, not
-   each of them. When `first_move` is null, no MUST check fails.
+   root cause, the root that clears the most other checks first. Each
+   group has a `root`, the `name` of what the check requires, a
+   `suggested_fix`, its `steps`, and the checks it `clears`. Those fail
+   only because the root does: fix the root, not each of them. When the
+   report has no `first_move`, no MUST check fails.
 3. **Fix one root cause.** Agent metadata is fixed with `plan_init` on a
    project never set up for MIRI, else `plan_generate`. Anything else,
    such as an example, a README section or the packaging configuration, is
@@ -62,19 +63,28 @@ run its code. Each needs the token its plan tool returned, and the token
 is the person's consent, not yours:
 
 - Show the plan first. For `init` and `generate` it is the `planned`
-  list of files and what happens to each; for `build`, the `plan` and the
-  `artifacts` it would produce; for `score_execute`, the code it would
-  run. Call the gated tool only after the person says yes to that plan.
+  list of files and what happens to each. For `build` it is the `plan`:
+  the `build_command` it runs, the `output_dir`, the `metadata_documents`
+  it regenerates and the `existing_artifacts` there. Its `artifacts` stays
+  empty until the run names the files it built. For `score_execute` it is
+  the code it would run. Call the gated tool only after the person says
+  yes to that plan.
 - A token starts one run. It lapses at `confirm_expires_utc`, ten minutes
-  after the plan, and binds the arguments and the plan. A different
-  argument, or a project changed since the plan, is refused with
+  after the plan, and binds the arguments, the plan and the contents of
+  the files the run reads. A different argument, or a project or wheel
+  edited since the plan, is refused with
   `CONFIRMATION_REQUIRED` and nothing is written. Plan again and show the
-  new plan.
+  new plan, then wait for a yes to it, even when it matches the old one.
+  A restarted server has lapsed every token it issued.
 - The server makes one gated run at a time. A gated call while another is
   under way is refused with `BUSY`. That code is retryable and the token
-  stays good: wait on `run_status`, then call again.
-- A plan that would write through a symbolic link out of the project is
-  refused with `USAGE_ERROR`, before any token is issued.
+  is not spent: wait on `run_status`, then call again. The retry still
+  checks the token, so after a run that changed the project (a build
+  does) it is refused with `CONFIRMATION_REQUIRED`. Plan again then.
+- A plan that would have miri write through a symbolic link out of the
+  project is refused with `USAGE_ERROR`, before any token is issued. The
+  build backend and the examples `score_execute` runs are the project's
+  own code, and write where that code says.
 
 ## Reading a score
 

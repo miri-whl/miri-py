@@ -3,8 +3,9 @@
 Each refusal is a way an agent could otherwise write into a project or
 run its code without the person having seen what it would do: no token,
 one from another server or from before a restart, one that lapsed, one
-for another tool or other arguments, one reused, and one whose plan no
-longer matches the project.
+for another tool or other arguments, one reused, one whose plan no
+longer matches the project, and one whose files hold other contents
+than the ones that were planned.
 """
 
 from __future__ import annotations
@@ -19,6 +20,8 @@ from miri_py.core.service import ServiceError
 
 ARGUMENTS = {"path": ".", "force": False}
 PLAN = {"planned": [{"path": "/p/pyproject.toml", "action": "update"}]}
+#: Stands for `fingerprint()` of the run's files at plan time.
+INPUTS = "0" * 64
 
 
 def _refusal(confirmer: Confirmer, token: str, **overrides: object) -> str:
@@ -27,7 +30,7 @@ def _refusal(confirmer: Confirmer, token: str, **overrides: object) -> str:
     Args:
         confirmer: The confirmer to check against.
         token: The token.
-        **overrides: tool, arguments or plan to check with instead.
+        **overrides: tool, arguments, plan or inputs to check with instead.
 
     Returns:
         The refusal's message.
@@ -35,8 +38,9 @@ def _refusal(confirmer: Confirmer, token: str, **overrides: object) -> str:
     tool = overrides.get("tool", GatedTool.INIT)
     arguments = overrides.get("arguments", ARGUMENTS)
     plan = overrides.get("plan", PLAN)
+    inputs = overrides.get("inputs", INPUTS)
     with pytest.raises(ServiceError) as raised:
-        confirmer.check(token, tool, arguments, plan)  # type: ignore[arg-type]
+        confirmer.check(token, tool, arguments, plan, inputs)  # type: ignore[arg-type]
     assert raised.value.code is ErrorCode.CONFIRMATION_REQUIRED
     assert "plan_" in raised.value.message
     return raised.value.message
@@ -61,7 +65,7 @@ def _token(confirmer: Confirmer) -> str:
     Returns:
         The token.
     """
-    return confirmer.issue(GatedTool.INIT, ARGUMENTS, PLAN).confirm
+    return confirmer.issue(GatedTool.INIT, ARGUMENTS, PLAN, INPUTS).confirm
 
 
 @pytest.mark.unit
@@ -70,12 +74,12 @@ class TestAGoodToken:
 
     def test_it_is_accepted(self, confirmer: Confirmer) -> None:
         """No exception means the run may start."""
-        confirmer.check(_token(confirmer), GatedTool.INIT, ARGUMENTS, PLAN)
+        confirmer.check(_token(confirmer), GatedTool.INIT, ARGUMENTS, PLAN, INPUTS)
 
     def test_the_arguments_may_come_in_any_order(self, confirmer: Confirmer) -> None:
         """A client that serialises keys differently is not refused."""
         reordered = dict(reversed(list(ARGUMENTS.items())))
-        confirmer.check(_token(confirmer), GatedTool.INIT, reordered, PLAN)
+        confirmer.check(_token(confirmer), GatedTool.INIT, reordered, PLAN, INPUTS)
 
     def test_the_plan_tool_is_named_for_each_gated_tool(self) -> None:
         """A refusal tells the agent which tool to call again."""
@@ -129,10 +133,15 @@ class TestEachRefusal:
             confirmer, _token(confirmer), plan=changed
         )
 
+    def test_changed_contents_under_the_same_plan(self, confirmer: Confirmer) -> None:
+        """A wheel rebuilt with other code lists the same files: refused."""
+        message = _refusal(confirmer, _token(confirmer), inputs="1" * 64)
+        assert "contents are not the ones that were confirmed" in message
+
     def test_a_reused_token(self, confirmer: Confirmer) -> None:
         """A client that retries does not write twice."""
         token = _token(confirmer)
-        confirmer.check(token, GatedTool.INIT, ARGUMENTS, PLAN)
+        confirmer.check(token, GatedTool.INIT, ARGUMENTS, PLAN, INPUTS)
         assert "already started a run" in _refusal(confirmer, token)
 
     def test_a_tampered_token(self, confirmer: Confirmer) -> None:

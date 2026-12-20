@@ -3,12 +3,14 @@
 An agent cannot write into a project, or run its code, on its own
 initiative. A plan tool returns, beside the command's dry run, a
 `confirm` token that binds the tool it is for, the arguments the plan was
-made with, and the plan itself: every file the run would touch, every
-example it would execute. The gated tool prepares again from its own
-arguments and runs only when the token matches all three and has not
-lapsed. So a token cannot be used for other arguments, or for a project
-that changed since the plan, and it is good for one run: a client that
-retries a call does not write twice.
+made with, the plan itself (every file the run would touch, every example
+it would execute) and a fingerprint of the contents of every file the run
+reads (`fingerprint.py`). The gated tool prepares again from its own
+arguments and runs only when the token matches all four and has not
+lapsed. So a token cannot be used for other arguments, for a plan that
+moved, or for a wheel or project whose files were edited after the plan,
+and it is good for one run: a client that retries a call does not write
+twice.
 
 The token is signed with a key the server makes when it starts and keeps
 in memory, so a restart lapses every token. Every refusal happens before
@@ -26,9 +28,11 @@ import json
 import secrets
 import threading
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from pathlib import Path
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, JsonValue
@@ -37,6 +41,7 @@ from miri_framework.cli.output import ErrorCode, build_success_envelope
 
 from ..json_types import JsonObject
 from ..service import ServiceError
+from .fingerprint import fingerprint
 
 #: How long a plan's token stays good: long enough to read it and ask.
 TOKEN_TTL: Final[timedelta] = timedelta(minutes=10)
@@ -44,6 +49,7 @@ KEY_BYTES: Final[int] = 32
 FIELD_TOOL: Final[str] = "tool"
 FIELD_ARGUMENTS: Final[str] = "arguments"
 FIELD_PLAN: Final[str] = "plan"
+FIELD_INPUTS: Final[str] = "inputs"
 FIELD_EXPIRES: Final[str] = "expires"
 TOKEN_SEPARATOR: Final[str] = "."
 
@@ -62,6 +68,10 @@ ERROR_OTHER_ARGUMENTS: Final[str] = "that token was issued for other arguments; 
 ERROR_PLAN_CHANGED: Final[str] = (
     "the project changed since the plan, so the run would no longer do what "
     "was confirmed; {again}"
+)
+ERROR_INPUTS_CHANGED: Final[str] = (
+    "a file the run reads changed since the plan: the plan lists the same "
+    "files, but their contents are not the ones that were confirmed; {again}"
 )
 ERROR_SPENT: Final[str] = "that token has already started a run; {again}"
 
@@ -162,7 +172,7 @@ class Confirmer:
         return _encode(hmac.new(self.key, body, hashlib.sha256).digest())
 
     def issue(
-        self, tool: GatedTool, arguments: JsonValue, plan: JsonValue
+        self, tool: GatedTool, arguments: JsonValue, plan: JsonValue, inputs: str
     ) -> Confirmation:
         """A token for `tool` to carry out this plan with these arguments.
 
@@ -170,6 +180,7 @@ class Confirmer:
             tool: The gated tool the token is for.
             arguments: What the plan was made from.
             plan: The plan, as JSON.
+            inputs: The fingerprint of every file the run reads.
 
         Returns:
             The token, and when it lapses.
@@ -180,6 +191,7 @@ class Confirmer:
                 FIELD_TOOL: tool.value,
                 FIELD_ARGUMENTS: digest(arguments),
                 FIELD_PLAN: digest(plan),
+                FIELD_INPUTS: inputs,
                 FIELD_EXPIRES: expires,
             },
             sort_keys=True,
@@ -190,7 +202,12 @@ class Confirmer:
         )
 
     def check(
-        self, token: str, tool: GatedTool, arguments: JsonValue, plan: JsonValue
+        self,
+        token: str,
+        tool: GatedTool,
+        arguments: JsonValue,
+        plan: JsonValue,
+        inputs: str,
     ) -> None:
         """Accept a token for exactly this run, once, or refuse it.
 
@@ -199,6 +216,7 @@ class Confirmer:
             tool: The gated tool being called.
             arguments: What it was called with.
             plan: What it would do now, prepared again from those arguments.
+            inputs: The fingerprint of every file the run reads, taken now.
 
         Raises:
             ServiceError: CONFIRMATION_REQUIRED naming what is wrong and the
@@ -249,6 +267,8 @@ class Confirmer:
             raise refuse(ERROR_OTHER_ARGUMENTS)
         if claims.get(FIELD_PLAN) != digest(plan):
             raise refuse(ERROR_PLAN_CHANGED)
+        if claims.get(FIELD_INPUTS) != inputs:
+            raise refuse(ERROR_INPUTS_CHANGED)
         with self._lock:
             if signature in self._spent:
                 raise refuse(ERROR_SPENT)
@@ -260,7 +280,10 @@ CONFIRMER: Final[Confirmer] = Confirmer()
 
 
 def confirmable(
-    tool: GatedTool, arguments: BaseModel, payload: BaseModel
+    tool: GatedTool,
+    arguments: BaseModel,
+    payload: BaseModel,
+    inputs: Iterable[Path],
 ) -> JsonObject:
     """The command's dry-run document, with the token for its gated tool.
 
@@ -268,18 +291,26 @@ def confirmable(
         tool: The gated tool the token is for.
         arguments: What the plan was made from.
         payload: The dry run.
+        inputs: Every file and folder the run reads.
 
     Returns:
         The document, with `confirm` and `confirm_expires_utc` beside it.
     """
     confirmation = CONFIRMER.issue(
-        tool, arguments.model_dump(mode="json"), payload.model_dump(mode="json")
+        tool,
+        arguments.model_dump(mode="json"),
+        payload.model_dump(mode="json"),
+        fingerprint(inputs),
     )
     return {**build_success_envelope(payload), **confirmation.model_dump()}
 
 
 def confirmed(
-    confirm: str, tool: GatedTool, arguments: BaseModel, plan: BaseModel
+    confirm: str,
+    tool: GatedTool,
+    arguments: BaseModel,
+    plan: BaseModel,
+    inputs: Iterable[Path],
 ) -> None:
     """Accept the token for this run, or refuse before anything happens.
 
@@ -288,10 +319,12 @@ def confirmed(
         tool: The gated tool being called.
         arguments: What it was called with.
         plan: What it would do now.
+        inputs: Every file and folder the run reads.
     """
     CONFIRMER.check(
         confirm,
         tool,
         arguments.model_dump(mode="json"),
         plan.model_dump(mode="json"),
+        fingerprint(inputs),
     )

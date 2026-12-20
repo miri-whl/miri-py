@@ -111,9 +111,15 @@ would execute. Here is `plan_build` on a small project called greet, trimmed to 
 ```
 
 The agent shows you that plan and calls `build` with the token only once you agree. The token is bound to the
-tool, to the arguments the plan was made with, and to the plan itself. It lasts ten minutes and starts one run.
-`build` refuses the token for other arguments, or once the project's files have changed since the plan. When the
-server restarts, every token it handed out lapses.
+tool, to the arguments the plan was made with, and to the plan itself. It is also bound to the contents of every
+file the run reads: the project's files for `init`, `generate` and `build`, and the wheel for `score_execute`. It
+lasts ten minutes and starts one run. `build` refuses the token for other arguments, or once a file in the project
+has been edited since the plan, even when the plan still lists the same files. When the server restarts, every
+token it handed out lapses.
+
+miri itself writes only inside the project. If a symbolic link would carry one of its writes out, the plan is
+refused, and the run checks again when it starts. The build backend is the project's own code, though, and so are
+the examples `score_execute` runs. That code writes wherever it says, and that is why both wait for your word.
 
 A call without a valid token writes nothing. Its answer is an error that names the way forward:
 
@@ -169,8 +175,9 @@ The answer is always a `runs` list, even for one run. A finished run carries the
 ```
 
 `cancel_run` stops a run at its next step. The server makes one gated run at a time. While a run is under way,
-it refuses another gated call with `BUSY`. That error is retryable, and the call's token stays good for the next
-try.
+it refuses another gated call with `BUSY`. That error is retryable, because the refused call does not spend its
+token. That token is still checked on the retry, though, and a build changes what it confirmed: the build
+regenerates the agent-metadata and writes `dist/`. After a build, the agent plans again.
 
 Scoring the wheel that build made gave greet 43 of 48 points. That is a conformance score of 90. Its health score
 was 98.8, and no MUST check failed. [Read the report](read-the-report.md) explains those numbers.
@@ -190,7 +197,7 @@ passes three checks before it reaches a tool:
 
 | Check | Refused with | Passes when |
 |---|---|---|
-| Host | 421 | the `Host` header names this server: a loopback name, the bound host, or one given with `--allow-host` |
+| Host | 421 | the `Host` header names this server: a loopback name, the `--host` address unless it is `0.0.0.0` or `::`, or a name given with `--allow-host` |
 | Origin | 403 | there is no `Origin` header, or it names this server's own address |
 | Token | 401 | the request carries `Authorization: Bearer` and the value of `MCP_TOKEN` |
 
@@ -218,11 +225,11 @@ $ miri serve --http --host 0.0.0.0 --allow-host host.docker.internal --print-con
 Serves the project at /home/you/greet.
 
 Claude Code:
-  claude mcp add --transport http miri-producer http://0.0.0.0:8765/mcp --header "Authorization: Bearer $MCP_TOKEN"
+  claude mcp add --transport http miri-producer http://host.docker.internal:8765/mcp --header "Authorization: Bearer $MCP_TOKEN"
 ```
 
-Replace `0.0.0.0` in that URL with the name the client uses, such as `host.docker.internal`, and give the client
-the same `MCP_TOKEN`.
+No client can send `0.0.0.0` as a host name, so the URL names the first `--allow-host` instead, or `127.0.0.1` when
+there is none. Give the client the same `MCP_TOKEN`.
 
 ## Without MCP
 

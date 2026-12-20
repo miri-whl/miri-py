@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from pathlib import Path
 from typing import Annotated, Final
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -109,7 +110,7 @@ def _build(
     generate_metadata: bool,
     wheel_only: bool,
     expected_version: str,
-) -> tuple[BuildJob, BuildArguments]:
+) -> tuple[BuildJob, BuildArguments, tuple[Path, ...]]:
     """Prepare `build` from a tool's arguments.
 
     Args:
@@ -126,23 +127,25 @@ def _build(
         expected_version: The asserted metadata version.
 
     Returns:
-        The job, and the arguments a token binds.
+        The job, the arguments a token binds, and what the run reads.
 
     Raises:
         ServiceError: USAGE_ERROR when the plan writes where a symbolic
             link leads out of the project.
     """
+    project = workspace.path(path, "path")
+    releases = tuple(
+        workspace.path(release, "previous_releases")
+        for release in previous_releases or ()
+    )
     job = BuildJob.prepare(
-        workspace.path(path, "path"),
+        project,
         workspace.path(output_dir, "output_dir", must_exist=False)
         if output_dir
         else None,
         validate_first=validate_first,
         verify=verify,
-        previous_releases=tuple(
-            workspace.path(release, "previous_releases")
-            for release in previous_releases or ()
-        ),
+        previous_releases=releases,
         attest=attest,
         api_graph=api_graph,
         generate_metadata=generate_metadata,
@@ -163,7 +166,7 @@ def _build(
     )
     # Before any token: a plan that would write out of the project is no plan.
     workspace.refuse_writes_outside(job.build_plan.writes())
-    return job, arguments
+    return job, arguments, (project, *releases)
 
 
 def plan_build(
@@ -201,7 +204,7 @@ def plan_build(
     Returns:
         The plan and its token.
     """
-    job, arguments = _build(
+    job, arguments, inputs = _build(
         workspace,
         path,
         output_dir,
@@ -214,7 +217,7 @@ def plan_build(
         wheel_only,
         expected_version,
     )
-    return confirmable(GatedTool.BUILD, arguments, job.plan())
+    return confirmable(GatedTool.BUILD, arguments, job.plan(), inputs)
 
 
 def build(
@@ -233,7 +236,8 @@ def build(
 ) -> RunStatus:
     """Start building the wheel exactly as plan_build described. Runs project code; writes files.
 
-    Needs the token plan_build returned for the same arguments. Answers at
+    Needs the token plan_build returned for the same arguments, and is
+    refused when a file in the project changed since the plan. Answers at
     once with the run's id: follow it with run_status, whose result, once
     the run has finished, is what `miri build --json` prints, and stop it
     with cancel_run. A failed verification keeps the wheel and the run
@@ -260,7 +264,7 @@ def build(
     """
     board = background.BOARD
     with board.claim():
-        job, arguments = _build(
+        job, arguments, inputs = _build(
             workspace,
             path,
             output_dir,
@@ -273,7 +277,7 @@ def build(
             wheel_only,
             expected_version,
         )
-        confirmed(confirm, GatedTool.BUILD, arguments, job.plan())
+        confirmed(confirm, GatedTool.BUILD, arguments, job.plan(), inputs)
         return board.start(
             GatedTool.BUILD, COMMAND_NAME, lambda live: _run_build(job, live)
         )

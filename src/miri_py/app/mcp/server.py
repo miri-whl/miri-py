@@ -71,8 +71,11 @@ an error with a machine code (USAGE_ERROR, INVALID_PACKAGE_PATH, ...) and \
 suggestions. A non-compliant project or a failing check is a result, not an \
 error.
 
-Start with score on the built wheel: its substance section orders the work \
-cheapest first. check and validate read the project's source and its \
+Start with score on the built wheel. Its first_move groups the failing MUST \
+checks by root cause, the root that clears the most other checks first; its \
+scores.substance.documents rows each carry the effort their fix takes and \
+whether it blocks the rest, so take the blockers, then the least effort. \
+check and validate read the project's source and its \
 agent-metadata. These tools write nothing and run no project code; score \
 skips the checks that would and reports them as unassessed.
 
@@ -81,15 +84,19 @@ score_execute. Each needs the confirm token its plan tool (plan_init, \
 plan_generate, plan_build, plan_score_execute) returns for the same \
 arguments. A plan lists every file the run would touch, or every example it \
 would run. Show the person the plan, and call the tool only when they say \
-to. A token lasts ten minutes and starts one run, and is refused if the \
-project changed since the plan.
+to. A token lasts ten minutes and starts one run. It is refused if the \
+plan changed, or if the contents of a file the run reads (the project's \
+files, or the wheel) changed since the plan, even when the plan still \
+lists the same files.
 
 build and score_execute answer at once with a run id and go on in the \
 background: run_status (with wait_seconds to wait for the end) gives the \
 run's step and, once it ends, the document its command prints or its \
 error, and cancel_run stops it at its next step. The server makes one \
 gated run at a time; a gated call while one is under way is refused with \
-BUSY, which is retryable, and its token stays good.
+BUSY, which is retryable. The token is not spent, but the retry still \
+checks it: after a run that changed the project (a build does) it is \
+refused, and you plan again.
 
 The server keeps the last score report at miri://project/score/last, and \
 lists the package's agent-metadata documents at \

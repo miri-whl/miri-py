@@ -26,6 +26,13 @@
           "exists": false
         },
         {
+          "name": "__init__.py",
+          "path": "<TMP>/proj/src/mypkg/__init__.py",
+          "action": "update",
+          "reason": "imports the discovery APIs at package level",
+          "exists": true
+        },
+        {
           "name": "sdk-manifest.json",
           "path": "<TMP>/proj/src/mypkg/agent-metadata/sdk-manifest.json",
           "action": "write",

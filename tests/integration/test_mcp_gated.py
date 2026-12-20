@@ -13,6 +13,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import threading
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -39,6 +40,12 @@ BUSY: Final[str] = "BUSY"
 RUN_SECONDS: Final[float] = 60.0
 ENDED: Final[frozenset[str]] = frozenset({"finished", "failed", "cancelled"})
 PROJECT: Final[str] = "proj"
+#: What the refusal says when the files changed under an unchanged plan.
+CONTENTS_CHANGED: Final[str] = "contents are not the ones that were confirmed"
+#: What BUSY says a caller does when the run under way changed the project.
+PLAN_AGAIN: Final[str] = "plan again"
+#: Code added after the plan, as if a rebuild or an edit landed in between.
+SWAPPED_CODE: Final[bytes] = b"\nRAN_SOMETHING_ELSE = True\n"
 EXAMPLE: Final[str] = '''"""Say hi once."""
 
 from mypkg import hi
@@ -173,6 +180,29 @@ class TestPlanThenRun:
         assert ran["planned"] == planned["planned"]
         assert (served / PROJECT / "src" / "mypkg" / "_miri.py").is_file()
 
+    def test_generate_changes_only_what_its_plan_listed(self, served: Path) -> None:
+        """Every file the run creates or changes is in the plan the person saw.
+
+        The package `__init__.py` it adds the discovery imports to was
+        once left out.
+        """
+        planned = _plan(served, "plan_generate", {"path": PROJECT})
+        before = _snapshot(served)
+
+        ran = document(
+            served, "generate", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+
+        after = _snapshot(served)
+        changed = {name for name in after if before.get(name) != after[name]}
+        listed = {
+            str(Path(entry["path"]).relative_to(served.resolve()))
+            for entry in planned["planned"]
+        }
+        assert ran["ok"] is True, ran
+        assert changed
+        assert changed <= listed
+
     def test_a_token_starts_one_run(self, served: Path) -> None:
         """A client that retries the call does not write twice."""
         planned = _plan(served, "plan_generate", {"path": PROJECT})
@@ -209,6 +239,75 @@ class TestPlanThenRun:
             served, "init", {"path": PROJECT, "confirm": planned["confirm"]}
         )
         assert "changed since the plan" in body["error"]["message"]
+        assert _snapshot(served) == before
+
+
+def _swap_code(wheel: Path) -> None:
+    """Rewrite a wheel with the same files and other code in its first module.
+
+    Args:
+        wheel: The wheel, rewritten in place.
+    """
+    with zipfile.ZipFile(wheel) as source:
+        entries = [(info, source.read(info)) for info in source.infolist()]
+    target = next(info.filename for info, _ in entries if info.filename.endswith(".py"))
+    with zipfile.ZipFile(wheel, "w") as rewritten:
+        for info, content in entries:
+            if info.filename == target:
+                content += SWAPPED_CODE
+            rewritten.writestr(info, content)
+
+
+class TestTheTokenBindsWhatTheRunReads:
+    """The same plan over other contents is refused: the person saw other code."""
+
+    def test_a_swapped_wheel_is_not_executed(self, served: Path) -> None:
+        """Same file list, other code: the run would execute what nobody saw."""
+        wheel = build_sample_wheel(served)
+        planned = _plan(served, "plan_score_execute", {"wheel": wheel.name})
+        _swap_code(wheel)
+        assert (
+            document(served, "plan_score_execute", {"wheel": wheel.name})["package"]
+            == planned["package"]
+        ), "the swap must leave the plan as it was"
+
+        body = document(
+            served,
+            "score_execute",
+            {"wheel": wheel.name, "confirm": planned["confirm"]},
+        )
+        assert body["error"]["code"] == REFUSED, body
+        assert CONTENTS_CHANGED in body["error"]["message"]
+
+    def test_an_edited_source_is_not_built(
+        self, served: Path, backend: Backend
+    ) -> None:
+        """A source edit after the plan changes what the backend would package."""
+        planned = _plan(served, "plan_build", {"path": PROJECT})
+        module = served / PROJECT / "src" / "mypkg" / "__init__.py"
+        module.write_text(module.read_text() + SWAPPED_CODE.decode())
+        before = _snapshot(served)
+
+        body = document(
+            served, "build", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+        assert body["error"]["code"] == REFUSED, body
+        assert CONTENTS_CHANGED in body["error"]["message"]
+        assert not backend.started.is_set()
+        assert _snapshot(served) == before
+
+    def test_an_edited_source_is_not_generated_from(self, served: Path) -> None:
+        """generate documents the source the person planned it against."""
+        planned = _plan(served, "plan_generate", {"path": PROJECT})
+        module = served / PROJECT / "src" / "mypkg" / "__init__.py"
+        module.write_text(module.read_text() + SWAPPED_CODE.decode())
+        before = _snapshot(served)
+
+        body = document(
+            served, "generate", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+        assert body["error"]["code"] == REFUSED, body
+        assert CONTENTS_CHANGED in body["error"]["message"]
         assert _snapshot(served) == before
 
 
@@ -333,12 +432,12 @@ class TestABuildRunsInTheBackground:
 
 
 class TestOneGatedRunAtATime:
-    """A gated call while a run is under way is refused, and keeps its token."""
+    """A gated call while a run is under way is refused without spending its token."""
 
     def test_a_refused_call_keeps_its_token(
         self, served: Path, board: RunBoard
     ) -> None:
-        """BUSY comes before the token is read, so the same call works later."""
+        """BUSY comes before the token is read, so it works after a run that wrote nothing."""
         planned = _plan(served, "plan_init", {"path": PROJECT})
         arguments = {"path": PROJECT, "confirm": planned["confirm"]}
         release = threading.Event()
@@ -355,6 +454,33 @@ class TestOneGatedRunAtATime:
         assert _ended(served, going.run)["state"] == "finished"
         ran = document(served, "init", arguments)
         assert ran["ok"] is True, ran
+
+    def test_a_token_held_through_a_build_is_refused(
+        self, served: Path, backend: Backend
+    ) -> None:
+        """BUSY leaves the token unused, but a build changes what it confirmed.
+
+        The retry still checks the token, and a build regenerates the
+        agent-metadata and writes its wheel into the project's `dist/`.
+        """
+        held = _plan(served, "plan_init", {"path": PROJECT})
+        arguments = {"path": PROJECT, "confirm": held["confirm"]}
+        planned = _plan(served, "plan_build", {"path": PROJECT})
+        started = document(
+            served, "build", {"path": PROJECT, "confirm": planned["confirm"]}
+        )
+        assert backend.started.wait(RUN_SECONDS)
+
+        refused = document(served, "init", arguments)
+        backend.release.set()
+        assert _ended(served, started["run"])["state"] == "finished"
+        before = _snapshot(served)
+        retried = document(served, "init", arguments)
+
+        assert refused["error"]["code"] == BUSY
+        assert PLAN_AGAIN in refused["error"]["message"]
+        assert retried["error"]["code"] == REFUSED
+        assert _snapshot(served) == before
 
     def test_a_run_this_server_did_not_start_is_named(self, served: Path) -> None:
         """An unknown id is a usage error, not an empty answer."""
@@ -424,6 +550,43 @@ class TestNothingThroughALinkOut:
 
         assert body["error"]["code"] == "USAGE_ERROR", body
         assert list(elsewhere.iterdir()) == []
+
+    def test_a_linked_package_init_is_refused(
+        self, served: Path, elsewhere: Path
+    ) -> None:
+        """generate's plan lists the `__init__.py` it adds the imports to.
+
+        So a link there that leads out of the project refuses the plan,
+        and the file it leads to keeps its bytes.
+        """
+        init = served / PROJECT / "src" / "mypkg" / "__init__.py"
+        target = elsewhere / "__init__.py"
+        target.write_bytes(init.read_bytes())
+        before = target.read_bytes()
+        init.unlink()
+        init.symlink_to(target)
+
+        body = document(served, "plan_generate", {"path": PROJECT})
+
+        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert str(init) in body["error"]["details"]["outside"]
+        assert "confirm" not in body
+        assert target.read_bytes() == before
+
+    def test_a_linked_package_folder_is_refused(
+        self, served: Path, elsewhere: Path
+    ) -> None:
+        """The package folder holds `_miri.py`, which the plan lists."""
+        package = served / PROJECT / "src" / "mypkg"
+        shutil.move(package, elsewhere / "mypkg")
+        package.symlink_to(elsewhere / "mypkg", target_is_directory=True)
+        before = _snapshot(elsewhere)
+
+        body = document(served, "plan_generate", {"path": PROJECT})
+
+        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert "confirm" not in body
+        assert _snapshot(elsewhere) == before
 
     def test_an_output_folder_that_leads_out_is_refused(
         self, served: Path, elsewhere: Path
