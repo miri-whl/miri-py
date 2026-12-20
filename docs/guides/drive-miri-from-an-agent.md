@@ -10,7 +10,7 @@ Both servers need the `mcp` extra. In a clone of miri-py, `make install-server` 
 name the extra when you install it:
 
 ```bash
-pip install 'miri_py-0.11.2-py3-none-any.whl[mcp]'
+pip install 'miri_py-0.12.0-py3-none-any.whl[mcp]'
 ```
 
 ## Which server to use
