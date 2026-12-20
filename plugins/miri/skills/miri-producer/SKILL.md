@@ -23,7 +23,8 @@ is refused, through `..` or a symbolic link alike.
    root cause, the root that clears the most other checks first. Each
    group has a `root`, the `name` of what the check requires, a
    `suggested_fix`, its `steps`, and the checks it `clears`. Those fail
-   only because the root does: fix the root, not each of them. When `first_move` is null, no MUST check fails.
+   only because the root does: fix the root, not each of them. When the
+   report has no `first_move`, no MUST check fails.
 3. **Fix one root cause.** Agent metadata is fixed with `plan_init` on a
    project never set up for MIRI, else `plan_generate`. Anything else,
    such as an example, a README section or the packaging configuration, is
@@ -73,7 +74,8 @@ is the person's consent, not yours:
   the files the run reads. A different argument, or a project or wheel
   edited since the plan, is refused with
   `CONFIRMATION_REQUIRED` and nothing is written. Plan again and show the
-  new plan.
+  new plan, then wait for a yes to it, even when it matches the old one.
+  A restarted server has lapsed every token it issued.
 - The server makes one gated run at a time. A gated call while another is
   under way is refused with `BUSY`. That code is retryable and the token
   is not spent: wait on `run_status`, then call again. The retry still
