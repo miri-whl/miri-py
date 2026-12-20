@@ -84,7 +84,7 @@ class TestOnlyOnePlace:
         """
         historical = {
             "src/miri_py/core/deprecations.py",
-            "src/miri_py/service/changelog.py",
+            "src/miri_py/features/meta/service/changelog.py",
             # These cite the STANDARD's version, not this package's, in
             # check definitions they build inline. The two numbers are
             # the same from 0.6.0 onward — the tool now tracks the
@@ -95,6 +95,12 @@ class TestOnlyOnePlace:
             "miri-framework/src/miri_framework/examples/score_conformance.py",
             "miri-framework/src/miri_framework/examples/assert_on_a_document.py",
         }
+        # A moved module leaves its exemption naming nothing, and the
+        # first release whose number it mentions then fails here.
+        missing = sorted(
+            name for name in historical if not (PROJECT_ROOT / name).is_file()
+        )
+        assert missing == [], f"exempt paths that no longer exist: {missing}"
         declared = pyproject_version()
         offenders = [
             name
