@@ -2,7 +2,7 @@
 
 # miri's shared layout: the judge comes first
 
-**Status: an audit and a plan; nothing here is built yet.** Measured on December 20, 2026, on `main` at
+**Status: an audit and a plan. The owner decided D1 to D18 on December 20, 2026; nothing is built yet.** Measured on December 20, 2026, on `main` at
 `7c802a8`, the commit tagged `v0.12.0`. Every claim about miri was checked against that commit with a
 command. A [PDF](shared-layout.pdf) of this page has the same content and figures.
 
@@ -11,11 +11,11 @@ and an MCP server for agents, over one core. On December 20, 2026 the owner deci
 code. Each tool keeps its own, and miri checks the shared contract in each tool's build. That decision makes
 miri the judge of all three tools. A judge has to be right before it rules on anyone else.
 
-This page is miri's part of that work. It covers what miri has today, what it must build, the decisions the
-owner has to make, and the steps in order.
+This page is miri's part of that work. It covers what miri has today, what it must build, the owner's
+decisions, and the steps in order. The work is tracked in miri-py issue #95, one issue per step.
 
-**Sources.** The full audit is the plan in `memory-bank/tasks/shared-layout/plan.md`, with every `file:line`,
-the decisions and the falsification log. Beside it, `memory-bank/tasks/shared-layout/answers.md` answers the
+**Sources.** The full audit is the plan in [`shared-layout/plan.md`](shared-layout/plan.md), with every
+`file:line`, the decisions and the falsification log. Beside it, [`shared-layout/answers.md`](shared-layout/answers.md) answers the
 other teams' questions. Both briefs live outside this repo: wayfinder's note to the teams, and arghos's note
 to miri. The standard is arghos's `docs/design/layout-standard.md`, and the guide is "Tools for people and
 agents", version 7.
@@ -109,7 +109,8 @@ Once the rules are fixed (decision D3), a product needs these to be checked:
 - A `--describe` document that validates against the standard's schema.
 - `--json` with the error envelope on every command.
 - The `check-update` and `changelog --since` commands the standard names.
-- A small `[tool.miri.cli]` table for what `--describe` can't say, such as a removed command to call.
+- A small standalone file for what `--describe` can't say, such as a removed command to call. It isn't a
+  `pyproject.toml` table, because MIRI-CLI judges a CLI in any language.
 
 ### Nothing checks an MCP producer server
 
@@ -231,16 +232,18 @@ doesn't yet (decision D15).
 
 ## 8. The decisions
 
-The owner decides each of these. The plan has the full text of each one.
+The owner accepted every recommendation on December 20, 2026. D4 became MIRI-MCP, a family that judges any
+MCP server with or without a CLI. For D6, the owner's own account gives the other repos' CI access until
+miri-py goes public. The plan has the full text of each decision.
 
-| | Decision | Recommended |
+| | Decision | Decided |
 |---|---|---|
 | D1 | What miri judges in another tool's build | The CLI family once it can target them, then MCP checks; the wheel checks as a report until D5 |
 | D2 | Error codes | The standard's five as a floor, with documented extras; miri raises the five |
 | D3 | CLI rules for any product | `--subject`, probes read from `--describe`, five rules loosened, 15 MUST rules added |
-| D4 | MCP checks | A new upstream family; arghos drafts it, miri writes the rules |
+| D4 | MCP checks | MIRI-MCP, a new upstream family for any MCP server; arghos drafts it, miri writes the rules |
 | D5 | A tool nobody imports | A declared tool kind, and five checks made conditional, upstream |
-| D6 | Installing miri in other CI | A read token while miri-py is in incubation; a wheel carries its source, so publishing one makes the code public |
+| D6 | Installing miri in other CI | The owner's account until miri-py goes public, which is planned soon |
 | D7 | `uses_model` | Proposed with `open_world` and `error_codes` for the next describe schema |
 | D8 | The sandbox profile's format | One small JSON document per tool, a convention first |
 | D9 | Run records | None; the report gains the wheel's digest instead |
@@ -296,7 +299,7 @@ The other two tools wait on these steps:
 
 miri, in turn, waits on one thing from the other teams: arghos's draft of the MCP checks, its step T1. From
 the standard body it needs four proposals accepted: the error-code floor, the tool kind, the next describe
-schema and the MCP family.
+schema and MIRI-MCP.
 
 ## 10. miri's own score
 
