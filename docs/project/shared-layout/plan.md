@@ -497,7 +497,8 @@ read-only:
 | wayfinder 0.1.0 | 21 | 2 (025 and 029: no `check-update`, no `changelog`) | 1 (033) |
 
 Of the December 21 additions, J3 builds `miri-cli.json`, rule 033's condition, `--json` before the subcommand
-and rule 016's `pkg:generic`. `--profile` waits for the owner. A command `--describe` marks mutating runs only
+and rule 016's `pkg:generic`. On December 22 the owner accepted every choice in this status as built, kept the
+report's format name `conformance-preview-2`, and left `--profile` for a later change. A command `--describe` marks mutating runs only
 with `--help`. A read-only command also gets an option no CLI has, and every CLI refuses that before doing any work.
 Rule 009 checks that each read-only command honours a root `--json`, the place the check's remediation names.
 The MCP `conformance` tool takes no subject: an agent can't use it to start an arbitrary program. Two files hold the tests.
