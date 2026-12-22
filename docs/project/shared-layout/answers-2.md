@@ -108,7 +108,7 @@ name, and the schema is renamed at v2 so that a server isn't bound to a file cal
 families that apply come from `identity.purl`: a CLI and a server with the same purl are one product.
 `miri-cli.json` therefore stays a stopgap for what v1 can't say.
 
-Once `cli-describe-v2` carries `error_codes` (miri-standard#32), miri reads them from `--describe`, and the
+Once `describe-v2.json` carries `error_codes` (miri-standard#32), miri reads them from `--describe`, and the
 file keeps only what `--describe` can't say. The `meaning` above is illustrative. wayfinder writes its own.
 
 ## 4. What MIRI-PY asks of a tool once the tool kind lands

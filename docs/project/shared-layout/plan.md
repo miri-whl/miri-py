@@ -457,8 +457,12 @@ cli` still passes 24 of 24.
 
 **Settled December 21 by the standard (#30, for 0.10.0):** `CONFIRMATION_REQUIRED` covers both a missing MCP
 confirm token and an unconfirmed `--execute`, so `EXECUTE_NOT_CONFIRMED` becomes it, with `legacy_code`.
-`RESOURCE_NOT_FOUND` and `INTERNAL` stay out of the five; a tool declares them as its own codes. The error
-envelope gets a schema, `cli-error-v1.json`, and rule 013 validates against it once it is released.
+`RESOURCE_NOT_FOUND` and `INTERNAL` stay out of the five; a tool declares them as its own codes. The error envelope gets its own specification and schema: `standards/error-envelope.md` and
+`schemas/error-envelope-v1.json` (corrected December 21; an earlier note here said `cli-error-v1.json`). The
+schema is pushed on the standard's `release/0.10.0` and won't change shape, so J2 can start now. Rule 013
+validates against it, and it also accepts a code a specification refines (`error-envelope.md` §6). The
+Discovery Contract refines two: `INVALID_INPUT` refines `VALIDATION`, and `UNAUTHENTICATED` refines `AUTH`.
+Rule 013 must not fail a surface that raises either.
 
 ### Step J3 · CLI rules any product can pass (3 to 4 days, D3)
 
@@ -478,6 +482,9 @@ passes all it passed; a test runs the family against a fixture CLI that is not m
 - Rule 033 honours the standard's condition (`conditional: true`): not applicable when `removed_surfaces` is
   missing or empty.
 - `--json` goes before the subcommand in every argv, until arghos's usage errors honour it after one.
+- Rule 016 accepts `pkg:generic` with a `repository_url`, as the CLI spec allows
+  (`cli-lifecycle-specification.md:138,451` on `release/0.10.0`). Ship it in the same week as the
+  standard's #37 fix to MIRI-PY-019, 020 and 023, so no adopter finds one side fixed and the other not.
 
 ### Step J4 · The 15 missing CLI MUSTs (3 to 5 days)
 
@@ -531,6 +538,9 @@ index serves only miri's packages, so dependencies come from PyPI). Either way, 
 answers with `update_available` set rather than `null`.
 
 ### Step C1 · `uses_model` and `open_world` in `--describe` (half a day, after the standard accepts D7)
+
+The new schema is `describe-v2.json`, without the `cli-` prefix, so a server can validate against it too.
+`cli-describe-v1.json` stays published and frozen. Its three new fields are settled (#32).
 
 **Done when:** every command in `miri --describe` carries `uses_model: false`, and the document validates
 against the new schema.

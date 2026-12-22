@@ -314,7 +314,7 @@ removed. Three inputs can still vary, and miri takes each one only when asked: `
 miri doesn't control, `--execute` runs the wheel's own examples, and `build` runs the project's build
 backend.
 
-That fact has no field in `--describe` yet. The owner decided that miri waits for `cli-describe-v2`
+That fact has no field in `--describe` yet. The owner decided that miri waits for `describe-v2.json`
 (miri-standard#32), which adds `uses_model`. miri then publishes `uses_model: false` on every command.
 
 ## 7. Today and planned
@@ -380,7 +380,7 @@ one judge is a Python tool in a Rust project's CI. Installing it takes one `pipx
 ## 9. What we ask of the standard
 
 The standard owns the families: the IDs, definitions, levels and conditions. miri-py implements them, and
-seven open issues hold what it needs from the standard. The umbrella, miri-standard#34, lists the other six,
+eight open issues hold what it needs from the standard. The umbrella, miri-standard#34, lists the other seven,
 the first five in the order miri-py needs them:
 
 | Issue | Proposal | What it unblocks |
@@ -391,22 +391,28 @@ the first five in the order miri-py needs them:
 | miri-standard#33 | MIRI-MCP, a family for any MCP server | Scenarios 3 and 4 |
 | miri-standard#35 | Which families apply to a product, one grade per family, and the gate | Section 5's verdict, applied the same way by every linter |
 | miri-standard#36 | Five places where the overview pages give old check counts | Nothing; a docs fix |
+| miri-standard#37 | MIRI-PY-019, 020 and 023 accept a tool installed from git, with a `pkg:generic` purl | One purl for a tool's CLI and wheel, without running an index for the checks |
 
 The standard answered on December 21 with a plan for 0.10.0. It accepts #30, #31, #32, #35 and #36, and
 moves #33 to 0.11.0:
 
-- #30 makes the five codes a floor, and declines to add `RESOURCE_NOT_FOUND` and `INTERNAL`, because a defined
+- Issue #30 makes the five codes a floor, and declines to add `RESOURCE_NOT_FOUND` and `INTERNAL`, because a defined
   code obliges every CLI to raise it. Tools declare those two as their own.
-- #32 ships its `destructive` clarification against `cli-describe-v1` at once. The new fields wait for v2.
-- #31 leans toward amending `lifecycle-v1` for `artifact_kind` rather than publishing a v2.
-- #35 accepts one grade per family and the gate. Which families apply comes from the describe document's
+- Issue #32 ships its `destructive` clarification against `cli-describe-v1` at once. The new fields wait for v2.
+- Issue #31 amends `lifecycle-v1` for `artifact_kind` rather than publishing a v2.
+- Issue #35 accepts one grade per family and the gate. Which families apply comes from the describe document's
   `identity.purl`: a CLI and a server with the same purl are one product. A server serves its describe
   document through a reserved read-only MCP tool, and the schema loses its `cli-` name at v2.
 - For #33, a tool is gated when it spends, runs project code or is destructive, and every hint must be
   present. A tool pairs with its command by a declared link, and a run pins a fixture workspace.
 - A Core run reports Core-conforming or not, with no Bronze, Silver or Gold band.
-- 0.10.0 also adds a schema for the CLI error envelope, `cli-error-v1.json`, and moves the error code table
-  to a section both MIRI-CLI and MIRI-MCP cite.
+- 0.10.0 also gives the error envelope its own specification, `standards/error-envelope.md`, and schema,
+  `error-envelope-v1.json`. The code table moves there, so MIRI-CLI and MIRI-MCP both cite it. A
+  specification may refine a standard code, as the Discovery Contract does with `INVALID_INPUT` and
+  `UNAUTHENTICATED`.
+- The describe schema at v2 is `describe-v2.json`, without the `cli-` prefix.
+- Issue #37 is accepted for 0.10.0. The wheel checks will accept a tool installed from git, with a `pkg:generic`
+  purl, and `miri_describe` is accepted as the reserved tool's name.
 
 Issue #35 asks the standard to adopt section 5's two recommendations, and to say whether a product declares
 its artifacts or the linter finds them. That answer also settles how MIRI-MCP's check 2 learns that a
@@ -416,9 +422,10 @@ Issue #36 lists the stale counts. `standards/README.md` gives 15 consumer checks
 `standards/consumption/README.md` gives the same two numbers, and a diagram in `consumer-conformance.md`
 still says 15. The check folders and both conformance documents have 18 of each.
 
-One smaller point needs no issue of its own. The error code table lives in the CLI spec (section 6), and
-MIRI-MCP needs it too, for servers with no CLI. miri-standard#33 asks whether to cite it from there or move
-it to a shared section, so that a server isn't bound to the CLI spec.
+One smaller point needed no issue of its own. MIRI-MCP needs the error code table too, for servers with
+no CLI, and miri-standard#33 asked where it should live. The standard settled it on its `release/0.10.0`
+branch: the table moved out of the CLI spec into `standards/error-envelope.md`. CLI section 2.6 keeps its
+number as the command-line binding, so existing citations still resolve.
 
 ## Sources
 
@@ -434,5 +441,5 @@ All counts were taken on December 20, 2026.
   `src/miri_py/features/meta/cli/conformance.py:51-52`.
 - miri's own score, determinism and the owner's decisions: `docs/project/shared-layout.md` sections 2 and
   10, and `docs/project/shared-layout/plan.md`.
-- Issues: miri-py #80 to #84, #91 and #95, with the owner's comments on #82 and #84; miri-standard #30 to
-  #36.
+- Issues: miri-py #80 to #84, #91 and #95, with the owner's comments on #82 and #84; miri-standard #30
+  to #37.

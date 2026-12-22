@@ -9,9 +9,13 @@ wayfinder took the standard's rulings on MIRI-MCP (#33) and on declarations (#35
 - miri's reading of a rule that only the standard can settle. The standard decides.
 - A proposal: an addition to miri's plan, waiting on miri's owner like the other proposals.
 
-miri's citations are at `3e7647a`. The standard's are at `feat/check-families` (`740b33a`) and at the
-installed check definitions (`miri_standard_checks`). The gate ruling quoted below sits in uncommitted lines
-of the standard's `memory-bank/tasks/release-0.10.0.md` (lines 176 and 177).
+miri's citations are at `3e7647a`. The standard's are at the installed check definitions
+(`miri_standard_checks`) and at `release/0.10.0` (`44155d1`), its draft PR #39. The gate ruling quoted
+below is at lines 176 and 177 of that branch's `memory-bank/tasks/release-0.10.0.md`.
+
+**Revised the same day, after the standard answered #33 and #37.** The standard sharpened answer 1, and it
+showed that answer 2 contradicted itself. It also accepted #37 and confirmed the name in answer 3. Answers 1,
+2, 3 and 6 below are the revised ones.
 
 ## What we checked in your message
 
@@ -23,43 +27,54 @@ of the standard's `memory-bank/tasks/release-0.10.0.md` (lines 176 and 177).
 
 ## 1. Does replaying a workspace script count as running project code?
 
-**miri's reading: no.** The standard requires a gate on "a tool that spends, runs project code, or is marked
-`destructiveHint: true`". A YAML script is data, and wayfinder's own code replays it. "Runs project code"
-means running code the project ships. miri's `analyze_code` is the example: it runs the project's `setup.py`
-(`plan.md:232`).
+**The standard's answer: no, for wayfinder's scripts.** The gate covers "a tool that spends, runs project
+code, or is marked `destructiveHint: true`". The standard defined the middle term on #33: code the judged
+project ships, executed as code by the tool. An interpreted input counts once its vocabulary allows
+arbitrary execution. One `run:` or `exec:` step would make a replay run project code, because the project
+would then choose what executes. MIRI-CLI-040 now applies the same test to a CLI: "reading is not running"
+(`standards/cli/checks/MIRI-CLI-040.yaml:30-35` on `release/0.10.0`).
 
-A run would count if it started the app under test: its server, its binary, or a script from its source.
-We found no run that does. `src/wayfinder/app/mcp/run_tools.py:1-12` describes runs that drive a browser or
-an attached app's window. So a replay needs no token under the rule. Explore still needs one, because it
-spends.
+wayfinder's scripts pass that test. A step's action is one of `goto`, `click`, `fill` and `wait`
+(`src/wayfinder/specs/records.py:27-33`). The page scripts wayfinder evaluates are its own constants, never
+a script's text. A run would still count if it started the app under test, through its server, its binary
+or its start command, and we found no run that does. So a replay needs no token for running code. Explore
+still needs one, because it spends. Keep the vocabulary closed: adding a step that runs code would change
+this answer.
 
 ## 2. Does a run that drives a browser against the app need a gate?
 
-**miri's reading: the rule doesn't require one.** Writing new run files inside the workspace is the case the
-standard exempts: "A non-destructive write inside the workspace needs no token."
+**Our first answer was wrong.** We said `destructiveHint` covers what a run can change in the app, then
+concluded that no token was needed. Those two don't fit together: the gate fires on `destructiveHint: true`.
+The standard ruled on #33 that the hint covers the app under test, because MCP defines the hints against
+the tool's environment. A tool that can delete records in a running app is destructive, however tidy its
+own files are, and it needs a token.
 
-Two things still apply, and both are about the hints:
+So the question becomes whether a wayfinder run can change the app. On a web app, mostly not:
 
-- "Destroys nothing" is true of the workspace. Whether it is true of the app depends
-  on the specs: a run that clicks Delete or submits a form changes the app's data. `destructive_hint` is
-  `False` for every tool (`server.py:213`). That holds only if no spec can do that.
-- A run against an app the workspace doesn't pin, such as a staging or production
-  site, reaches outside the workspace. That tool should then say `openWorldHint: true`, and the #33 ruling
-  keeps it out of a MIRI-MCP run unless it takes a local input. Today only explore says so (`server.py:215`).
+- Every run we traced signs in through `log_in_and_guard`, which installs the read-only guard
+  (`src/wayfinder/browser/retry.py:261`). That covers replay (`features/explore/engine/replay.py:149`), report,
+  oracle, explore and discover. The guard aborts every request to the site that isn't a read
+  (`src/wayfinder/browser/guard.py:1-6`). Behind it, `destructive_hint=False` (`server.py:213`) is honest,
+  and no token is needed for the app's sake.
+- One gap remains: requests to other hosts pass through (`guard.py:4`). An app whose API lives on a different
+  host than its pages can be written to past the guard. Either guard the API's host too, or treat such an
+  app as one a run can change.
 
-The gate on an attached app is above the floor, and we would keep it. An attached app is the person's own
-window (`src/wayfinder/app/mcp/names.py:165`), and they may have unsaved work in it. The rule requires a
-gate in three cases and forbids it in none.
+On an attached desktop app, a run can change the app. The click gate refuses only the controls whose names
+hold a word in `never_click` (`src/wayfinder/browser/click_gate.py:1-6`), and any other control still
+reaches the app. Those runs already take a token (`names.py:195`). That is what the rule asks. The tools that can drive an attached app should also say `destructiveHint: true`. The hint and the gate then agree.
 
-Questions 1 and 2 are asked on #33 (comment 7934277330), so the MIRI-MCP draft can answer them.
+**Where the app lives.** A local fixture app that the workspace starts and owns is inside the workspace for
+check 5. "Pins" means the workspace owns the app's identity and lifetime, not only its address. A workspace
+that holds a staging URL has pinned nothing. A tool run against it says `openWorldHint: true` and stays out
+of a MIRI-MCP run. Today only explore says so (`server.py:215`).
 
 ## 3. The reserved describe tool's name
 
-**Fact.** `miri_describe`. arghos's step T1 proposes it, and miri accepted it
-(`/Users/bishop/work/patitur/code/arghos/docs/plans/shared-layout/shared-layout-plan.md:246`). It collides
-with none of the eight names in the Discovery Contract
-(`miri-standard/standards/consumption/discovery-contract.md:957-966`). The standard wrote that "MIRI-MCP names the tool when it is drafted". The name is final when the draft is accepted, for 0.11.0. Keep it in
-one constant until then.
+**Fact.** `miri_describe`. arghos's step T1 proposed it
+(`/Users/bishop/work/patitur/code/arghos/docs/plans/shared-layout/shared-layout-plan.md:246`), and the
+standard accepted it on December 21. It collides with none of the eight names in the Discovery Contract
+(`miri-standard/standards/consumption/discovery-contract.md:957-966`). MIRI-MCP ships in 0.11.0.
 
 ## 4. Will the report state its profile and the codes it accepted?
 
@@ -95,11 +110,12 @@ The checks don't care what writes the file, only when. Commit the inputs, `[tool
 
 ## 6. What purl does a private tool on no registry use?
 
-**Fact: the two families answer differently today.** #35 makes the purl the join key. `--describe` and
-`lifecycle.json` must therefore carry the same one.
+**Fact: `pkg:generic`, once 0.10.0 ships.** #35 makes the purl the join key, so `--describe` and
+`lifecycle.json` must carry the same one. Today the two families disagree:
 
 - The CLI spec gives `pkg:generic/<org>/<name>@<version>?repository_url=<internal releases URL>`, or
-  the internal registry's type when there is one (`cli-lifecycle-specification.md:454-455`).
+  the internal registry's type when there is one (`cli-lifecycle-specification.md:451`, at
+  `release/0.10.0`; the line was 454 at 0.9.0).
 - miri's rule for MIRI-CLI-016 accepts only `^pkg:pypi/`
   (`src/miri_py/features/score/engine/policy/rules/cli/MIRI-CLI-016.yaml`). That is narrower than the spec,
   and it is miri's defect. Step J3 loosens it to the spec (`plan.md:300-302`). Until then, a correct
@@ -109,10 +125,16 @@ The checks don't care what writes the file, only when. Commit the inputs, `[tool
   URL that pip can install from (`MIRI-PY-020.yaml:26,29`). A wheel installed from git has no such index,
   so step T has no value that passes 020 truthfully.
 
-**miri's recommendation.** If step T is coming, serve the wheels from a private index: a PEP 503 simple page
-is enough. Then use `pkg:pypi/wayfinder@<version>?repository_url=<that index>` in both documents. Both
-families pass, and the purl never changes. Without an index, use `pkg:generic` in `--describe` now. It fails
-016 on miri until J3, and step T waits for the standard. The gap is filed as miri-standard#37: a wheel installed from git has no index to name.
+**The standard accepted #37 for 0.10.0, with #31.** MIRI-PY-019 will accept `pkg:generic` with a
+`repository_url` where no index serves the wheel, still matching name and version. MIRI-PY-020 will accept
+the repository URL as the registry, and MIRI-PY-023 gains an update check that reads a repository's tags or
+releases. The standard also found that 019's "pattern of lifecycle-v1.json" names a restriction the schema
+never makes (`schemas/lifecycle-v1.json:31` accepts any purl type), and it is dropping it.
+
+**Withdrawn:** our first answer advised running a private index to satisfy the checks. The checks were wrong. Don't run an index for them.
+
+**Use** `pkg:generic/<org>/wayfinder@<version>?repository_url=<the repo's URL>` in `--describe` now, and the
+same purl in `lifecycle.json` when step T ships, after 0.10.0. miri fixes MIRI-CLI-016 in J3. The standard asked us to ship that in the same week as #37. No adopter then finds one side fixed and the other not.
 
 ## 7. Does MIRI-PY-014 become conditional with the others?
 
@@ -123,5 +145,7 @@ five (`release-0.10.0.md:90`). On our lifecycle-only probe wheel, 014 fails with
 ## What this adds for miri's owner
 
 - Two proposals for J4: `profile` and `accepted_codes` in the report, and `profile` as a stable field.
-- Three questions for the standard, now asked: questions 1 and 2 on #33, and the git-installed wheel in #37.
-- No change to miri's code.
+- Three questions for the standard: questions 1 and 2 on #33, and the git-installed wheel in #37. All three
+  are answered.
+- J3 fixes MIRI-CLI-016 in the same week that #37 lands in the standard.
+- No change to miri's code yet.
