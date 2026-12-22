@@ -492,6 +492,10 @@ carries the check's level, and a rule that couldn't run on the product (a missin
 the probe itself) reports `error`, apart from `failed` and `skipped`. `--fail-on-undetermined` makes the
 exit code carry the gate. `grade`, `must_forfeited` and `failed` keep their names through 0.14.0.
 
+**Added December 21, from wayfinder's third round (proposed; `answers-3.md`, item 4):** the report's top
+level states `profile` (`core` or `full`) and `accepted_codes` (the product's codes from `miri-cli.json`,
+with the file's path), and `profile` joins the fields that keep their names through 0.14.0.
+
 ### Step J5 · MCP checks (3 to 4 days, D4; the definitions wait on arghos's T1 and the standard)
 
 First the cross-check that needs no new standard: tool annotations against `--describe`. Then an operator that
