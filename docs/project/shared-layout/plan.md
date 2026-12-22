@@ -455,6 +455,11 @@ error prints on stdout.
 `VALIDATION`; `miri --json changelog --since not-a-version` answers `ok: false`; `miri conformance --family
 cli` still passes 24 of 24.
 
+**Settled December 21 by the standard (#30, for 0.10.0):** `CONFIRMATION_REQUIRED` covers both a missing MCP
+confirm token and an unconfirmed `--execute`, so `EXECUTE_NOT_CONFIRMED` becomes it, with `legacy_code`.
+`RESOURCE_NOT_FOUND` and `INTERNAL` stay out of the five; a tool declares them as its own codes. The error
+envelope gets a schema, `cli-error-v1.json`, and rule 013 validates against it once it is released.
+
 ### Step J3 · CLI rules any product can pass (3 to 4 days, D3)
 
 `--subject`, rules that read `--describe`, the standalone file, and the five loosened rules. Run it
@@ -465,6 +470,15 @@ script: neither arghos nor wayfinder has a `__main__`, so `python -m <tool>` fai
 **Done when:** `miri conformance --family cli --subject arghos --json` runs and reports per check; miri still
 passes all it passed; a test runs the family against a fixture CLI that is not miri.
 
+**Added December 21, from wayfinder's and arghos's feedback (proposed; `answers-2.md`, items 1 and 3, and its section on arghos's feedback):**
+- `--profile core|full`. Under `core`, the report counts only checks 001 to 024 and 039 to 043.
+- The standalone file is `miri-cli.json`, in the format `answers-2.md` item 3 gives.
+- A rule runs a product's command only with `--help`, or with `--dry-run` when `--describe` marks the
+  command mutating. Nothing else runs until `--describe` can say which commands spend.
+- Rule 033 honours the standard's condition (`conditional: true`): not applicable when `removed_surfaces` is
+  missing or empty.
+- `--json` goes before the subcommand in every argv, until arghos's usage errors honour it after one.
+
 ### Step J4 · The 15 missing CLI MUSTs (3 to 5 days)
 
 Rules for 006, 021, 023, 024, 026, 027, 028, 030, 031, 032, 034, 035, 036, 037 and 038. Several are
@@ -472,6 +486,11 @@ conditional, and some need a fixture deprecation to fire.
 
 **Done when:** `miri conformance --family cli --json` on miri reports `must_forfeited: 0` and a grade other
 than `undetermined`.
+
+**Added December 21 (proposed; `answers-2.md`, item 5, and its section on arghos's feedback):** each outcome in the conformance report
+carries the check's level, and a rule that couldn't run on the product (a missing command, exit code 2 on
+the probe itself) reports `error`, apart from `failed` and `skipped`. `--fail-on-undetermined` makes the
+exit code carry the gate. `grade`, `must_forfeited` and `failed` keep their names through 0.14.0.
 
 ### Step J5 · MCP checks (3 to 4 days, D4; the definitions wait on arghos's T1 and the standard)
 
@@ -482,6 +501,11 @@ one with a token.
 
 **Done when:** the cross-check runs against `miri serve` and arghos's server, and the family's rules run
 against both once the definitions are released.
+
+**Added December 21, from arghos's feedback:** the run takes a fixture workspace, because `arghos mcp` serves
+the panel its working folder names (`arghos -C <fixture> mcp`). A plan tool that fetches a URL gets a local
+file instead, or is left out. Check 2 pairs a tool with its command from a declared twin, not by name:
+11 of arghos's tools expose a read-only part of a mutating command, which is honest.
 
 ### Step J6 · Proposals to the standard (1 to 1.5 days)
 
@@ -518,6 +542,10 @@ Rows, annotations, output schemas, and a parity test where a CLI twin exists.
 
 **Done when:** `tools/list` on `miri mcp` shows annotations on all 8 tools, and the table test covers them.
 
+**Settled December 21 by the standard (#33):** an omitted hint is not declared, so MIRI-MCP check 1 needs all
+four present on every tool. Both servers set `idempotentHint` explicitly: the producer server leaves it out
+today (`src/miri_py/app/mcp/server.py:240-247`), and the context server sets no hints at all.
+
 ### Step C4 · One table, all the way (half a day)
 
 `mutating` rolls up from flags as `destructive` does (`describe.py:426-428`), `--format pdf|html` on `score`
@@ -534,6 +562,10 @@ model ran.
 
 **Done when:** `miri score <wheel> --json` carries the wheel's digest, and two reports on the same bytes carry
 the same one.
+
+**Settled December 21 by the standard (for 0.10.0):** `lint-report-v1` declares `sha256` and `filename` in
+`artifact`, both optional, and keeps the object open. Build to those names now. The standard also asks
+implementers to label each report with its conformance profile, Core or Full, which J3's `--profile` writes.
 
 ### Step M1 · Say "no model", and mark what is untrusted (half a day to 1 day, D15)
 

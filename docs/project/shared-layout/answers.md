@@ -33,7 +33,8 @@ score with `MIRI-PY` and report the result; don't fail a build on it.
    product with both a CLI and a server also gets one cross-check between the two.
 5. miri-py goes public soon. Until then, the owner's own account, which reaches both owners' repos, gives the
    other repos' CI access.
-6. The layout standard has an error (feedback point 1), and it should be fixed before arghos starts that work.
+6. arghos's root test fails every tool that ships MIRI metadata (feedback point 1). The layout standard gains
+   a rule naming what the package root may hold, and the test follows it, before arghos starts that work.
 7. The judge is guarded first. `analyze_code` gets a plan and a confirm token, and miri refuses writes into its
    own rules and checks package (step J1).
 
@@ -113,7 +114,8 @@ Yes (D3, steps J3 and J4). Today it can't judge anyone else:
 - A small standalone file for what `--describe` can't say: a removed surface to call, and the tool's own
   error codes. It isn't a `pyproject.toml` table, because a CLI in another language has none.
 
-miri then runs the family with `miri conformance --family cli --subject <argv…>`.
+miri then runs the family with `miri conformance --family cli --subject <argv…>`. `answers-2.md`, item 2, splits this
+list into what Core asks and what Full adds, and item 3 gives the standalone file's format.
 
 **One limit to plan around.** Fifteen CLI MUSTs have no rule, so the family's grade is `undetermined` for
 every product, miri included (`miri conformance --family cli --json`: 24 passed, `must_forfeited: 15`).
@@ -150,6 +152,11 @@ What should happen:
 - The standard says the five are a floor. A tool raises each where it applies and may add documented
   codes of its own, but never gives a standard name another meaning. It should also adopt
   `RESOURCE_NOT_FOUND` and `INTERNAL`, which arghos and wayfinder both use.
+
+*The standard's answer, December 21:* it accepts the floor and declines to add the two codes. A defined code
+obliges every conforming CLI to raise it (`cli-lifecycle-specification.md:107`), so the tools that use them
+declare them as their own codes instead. It also rules that `CONFIRMATION_REQUIRED` covers a missing MCP
+confirm token.
 - miri raises the standard's codes, and keeps its own only where none applies. Since "codes are never
   renamed" is a promise, each changed error carries the old name in a `legacy_code` field for one minor
   release. The spec allows such a field.
@@ -243,11 +250,15 @@ miri's own profile:
 
 ## The nine feedback points
 
-### 1. The layout standard has an error: fix it before the work starts
+### 1. The root rule fails every tool that ships metadata: fix it before the work starts
 
-As written, the layout standard's root rule fails every tool that ships MIRI metadata: `miri generate` writes
-`_miri.py` at the package root, and the rule allows no such file. arghos's layout work hasn't started, so
-this is the time to fix it.
+arghos's layout test allows only the layers at the package root (arghos's `tests/unit/test_layout.py:303-309`).
+`miri generate` writes `_miri.py` there, so the test fails every tool that ships MIRI metadata. arghos's
+layout work hasn't started, so this is the time to fix it.
+
+*Corrected on December 21, from arghos's feedback:* this answer first called it the layout standard's rule.
+The standard's five rules (arghos's `docs/design/layout-standard.md:70-93`) say nothing about the root. The
+rule is in arghos's test, and the fix is a sixth rule in the standard that names what the root may hold.
 
 The standard fits miri's front ends and features, and all nine features have moved. It doesn't fit
 in four places, and each should change in the standard (D13):

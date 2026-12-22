@@ -211,9 +211,10 @@ draft of its definitions from arghos's maintainers.
 
 ### Scenario 4: a CLI and an MCP server together
 
-**What ships:** a CLI and an MCP server over one core, installed from a Python wheel. miri itself, arghos
+**What ships:** a CLI and an MCP server over one core, built as a Python wheel. miri itself, arghos
 (a prose checker and review panel) and wayfinder (which measures how hard a web app makes it to find an
-answer) are this kind. People and agents drive their wheels as tools and never import them.
+answer) are this kind. People and agents drive their wheels as tools and never import them. arghos installs from git through pipx,
+which builds the wheel.
 
 **Families, and the subject each takes:**
 
@@ -390,6 +391,22 @@ the first five in the order miri-py needs them:
 | miri-standard#33 | MIRI-MCP, a family for any MCP server | Scenarios 3 and 4 |
 | miri-standard#35 | Which families apply to a product, one grade per family, and the gate | Section 5's verdict, applied the same way by every linter |
 | miri-standard#36 | Five places where the overview pages give old check counts | Nothing; a docs fix |
+
+The standard answered on December 21 with a plan for 0.10.0. It accepts #30, #31, #32, #35 and #36, and
+moves #33 to 0.11.0:
+
+- #30 makes the five codes a floor, and declines to add `RESOURCE_NOT_FOUND` and `INTERNAL`, because a defined
+  code obliges every CLI to raise it. Tools declare those two as their own.
+- #32 ships its `destructive` clarification against `cli-describe-v1` at once. The new fields wait for v2.
+- #31 leans toward amending `lifecycle-v1` for `artifact_kind` rather than publishing a v2.
+- #35 accepts one grade per family and the gate. Which families apply comes from the describe document's
+  `identity.purl`: a CLI and a server with the same purl are one product. A server serves its describe
+  document through a reserved read-only MCP tool, and the schema loses its `cli-` name at v2.
+- For #33, a tool is gated when it spends, runs project code or is destructive, and every hint must be
+  present. A tool pairs with its command by a declared link, and a run pins a fixture workspace.
+- A Core run reports Core-conforming or not, with no Bronze, Silver or Gold band.
+- 0.10.0 also adds a schema for the CLI error envelope, `cli-error-v1.json`, and moves the error code table
+  to a section both MIRI-CLI and MIRI-MCP cite.
 
 Issue #35 asks the standard to adopt section 5's two recommendations, and to say whether a product declares
 its artifacts or the linter finds them. That answer also settles how MIRI-MCP's check 2 learns that a
