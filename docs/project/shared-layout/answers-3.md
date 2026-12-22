@@ -51,7 +51,7 @@ The gate on an attached app is above the floor, and we would keep it. An attache
 window (`src/wayfinder/app/mcp/names.py:165`), and they may have unsaved work in it. The rule requires a
 gate in three cases and forbids it in none.
 
-We propose that the owner ask questions 1 and 2 on #33. The MIRI-MCP draft can then answer them.
+Questions 1 and 2 are asked on #33 (comment 7934277330), so the MIRI-MCP draft can answer them.
 
 ## 3. The reserved describe tool's name
 
@@ -112,8 +112,7 @@ The checks don't care what writes the file, only when. Commit the inputs, `[tool
 **miri's recommendation.** If step T is coming, serve the wheels from a private index: a PEP 503 simple page
 is enough. Then use `pkg:pypi/wayfinder@<version>?repository_url=<that index>` in both documents. Both
 families pass, and the purl never changes. Without an index, use `pkg:generic` in `--describe` now. It fails
-016 on miri until J3, and step T waits for the standard. We propose to raise this gap with the standard: a
-wheel installed from git has no index to name.
+016 on miri until J3, and step T waits for the standard. The gap is filed as miri-standard#37: a wheel installed from git has no index to name.
 
 ## 7. Does MIRI-PY-014 become conditional with the others?
 
@@ -124,5 +123,5 @@ five (`release-0.10.0.md:90`). On our lifecycle-only probe wheel, 014 fails with
 ## What this adds for miri's owner
 
 - Two proposals for J4: `profile` and `accepted_codes` in the report, and `profile` as a stable field.
-- Three questions for the standard: questions 1 and 2 on #33, and the git-installed wheel with no index.
+- Three questions for the standard, now asked: questions 1 and 2 on #33, and the git-installed wheel in #37.
 - No change to miri's code.
