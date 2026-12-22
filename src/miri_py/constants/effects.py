@@ -12,9 +12,12 @@ from typing import Final
 
 # Destructive flags run artifact code (`--execute`) or overwrite data:
 # `--force` overwrites existing scaffold files, and `--attest` rewrites
-# the built wheel in place (core/wheel_enhancer.py).
+# the built wheel in place (core/wheel_enhancer.py). `conformance
+# --subject` starts another program, whose own code runs even though
+# the rules call it only with --help, --describe, --version and an option
+# its parser refuses; it writes nothing, so it is not mutating.
 DESTRUCTIVE_FLAGS: Final[frozenset[str]] = frozenset(
-    {"--execute", "--force", "--attest"}
+    {"--execute", "--force", "--attest", "--subject"}
 )
 # `build` runs the project's own build backend on every run, which is
 # untrusted code whatever the flags say. So does `analyze-code`: its miri

@@ -158,6 +158,29 @@
           }
         ],
         "removed": []
+      },
+      {
+        "version": "0.14.0",
+        "added": [
+          "conformance --subject runs the cli family against another program, given as one command line. A rule picks the commands it calls from that program's --describe: a command marked mutating runs only with --help, and a read-only one may also get an option no CLI has, which its parser refuses before doing any work",
+          "conformance --declarations names the subject's miri-cli.json, and --subject alone reads the one in the current folder: the error codes the program adds to the standard's five, and the surfaces it removed. The file's JSON Schema ships as miri_framework/operators/miri-cli-v1.json, and miri ships its own miri-cli.json",
+          "the conformance report's subject field: the command line judged, or null when miri judges itself. A check whose condition does not apply, such as removed surfaces when none is declared, counts as covered, and the summary shows how many",
+          "analyze-code --dry-run lists the tools a run would use, and which of them run the project's own build code, and runs nothing",
+          "serve's plan_analyze_code tool: analyze_code runs project code (its miri row builds a wheel, and pyroma builds the source folder), so it now needs that plan tool's confirm token like the other gated tools"
+        ],
+        "changed": [
+          "errors use the standard's code where one of its five covers the failure: USAGE_ERROR and INVALID_PACKAGE_PATH are published as VALIDATION, EXECUTE_NOT_CONFIRMED as CONFIRMATION_REQUIRED, SURFACE_REMOVED as FLAG_REMOVED, and BUSY and UPDATE_CHECK_UNAVAILABLE as TRANSIENT. Each envelope carries the old name as legacy_code, which the next minor release drops",
+          "a malformed trigger event fails with VALIDATION; VALIDATION_ERROR now means only that a project failed its gate or the validator failed",
+          "changelog --since refuses a value that is not a version with VALIDATION; it compared the value as text and answered ok: true",
+          "a usage error under --json leaves only the error envelope on stdout",
+          "a gated serve tool called without a confirm token is refused with CONFIRMATION_REQUIRED, naming its plan tool; the call failed MCP's argument validation",
+          "serve refuses a plan that would write into an installed package, a virtual environment, or miri's own rules, scoring code, schemas or miri.yaml, even when the project served is miri itself",
+          "--describe marks analyze-code destructive, since it runs the project's build code, and conformance's --subject flag, since it starts another program; conformance still writes nothing",
+          "miri.yaml pins the standard's checks package by commit and content digest, and the engine refuses any other package; the package's own digest does not cover its manifest",
+          "the cli family's rules no longer call commands only miri has, so another CLI can pass them. The check that --describe marks commands mutating read the destructive marks before, and now reads the mutating ones"
+        ],
+        "deprecated": [],
+        "removed": []
       }
     ]
   }

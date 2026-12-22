@@ -463,6 +463,7 @@ error prints on stdout.
 cli` still passes 24 of 24.
 
 **Status:** built, awaiting merge (`639c579`); the checks are in `tests/unit/cli/test_errors_follow_the_standard.py`.
+The owner decided on December 22 that `legacy_code` ships in 0.14.0 and goes in the next minor release.
 
 **Settled December 21 by the standard (#30, for 0.10.0):** `CONFIRMATION_REQUIRED` covers both a missing MCP
 confirm token and an unconfirmed `--execute`, so `EXECUTE_NOT_CONFIRMED` becomes it, with `legacy_code`.
@@ -494,11 +495,13 @@ read-only:
 |---|---|---|---|
 | miri | 24 | 0 | 0 |
 | arghos 0.10.1 | 23 | 0 | 1 (033: it declares no removed surface) |
-| wayfinder 0.1.0 | 21 | 2 (025 and 029: no `check-update`, no `changelog`) | 1 (033) |
+| wayfinder at `4072d9f` (branch `feat/layout-crud`, after its 0.1.0 tag) | 21 | 2 (025 and 029: no `check-update`, no `changelog`) | 1 (033) |
 
 Of the December 21 additions, J3 builds `miri-cli.json`, rule 033's condition, `--json` before the subcommand
 and rule 016's `pkg:generic`. On December 22 the owner accepted every choice in this status as built, kept the
-report's format name `conformance-preview-2`, and left `--profile` for a later change. A command `--describe` marks mutating runs only
+report's format name `conformance-preview-2`, and left `--profile` for a later change. The owner also had
+`--describe` mark `--subject` destructive, since it starts another program. That marks `conformance` itself
+destructive, as `--execute` marks `score`, so the read-only rules no longer call it. A command `--describe` marks mutating runs only
 with `--help`. A read-only command also gets an option no CLI has, and every CLI refuses that before doing any work.
 Rule 009 checks that each read-only command honours a root `--json`, the place the check's remediation names.
 The MCP `conformance` tool takes no subject: an agent can't use it to start an arbitrary program. Two files hold the tests.
@@ -534,6 +537,13 @@ exit code carry the gate. `grade`, `must_forfeited` and `failed` keep their name
 **Added December 21, from wayfinder's third round (proposed; `answers-3.md`, item 4):** the report's top
 level states `profile` (`core` or `full`) and `accepted_codes` (the product's codes from `miri-cli.json`,
 with the file's path), and `profile` joins the fields that keep their names through 0.14.0.
+
+**Added December 22, decided by the owner:** J4 also brings four rules up to the standard's own text. Rule 022
+checks only that `advisory_sources` exists and isn't empty. The standard also checks each entry's type, url and
+ecosystem, the `advisory_coverage` clause and the `support.security_policy` fallback. Rule 020 checks
+`support.status` but not the block's shape against `lifecycle-v1.json`. Rules 025 and 029 read `--help`, where the
+standard asks for the JSON output of `check-update --json` and `changelog --since <v> --json`. Until J4, a tool can
+pass these four and fail the standard. wayfinder's session found the 020 and 022 gaps while it checked its passes.
 
 ### Step J5 · MCP checks (3 to 4 days, D4; the definitions wait on arghos's T1 and the standard)
 
@@ -662,7 +672,9 @@ including what a front end may take from `miri_framework`.
 | X1 | 1 | D8 |
 | L1 | 6.5 to 9 | D13, release 0.14.0 |
 
-About 26.5 to 36.5 working days in 16 steps. The judge steps, J0 to J7, are 14 to 20 of them.
+About 26.5 to 36.5 working days in 16 steps. The judge steps, J0 to J7, are 14 to 20 of them. After J1 to J3
+merge, the owner's order (December 22) is J7, then J4, then J5: J7's install comes first because arghos and
+wayfinder need it to run `miri conformance` in their own CI.
 
 What the other two wait on, and the step that ends the wait:
 
