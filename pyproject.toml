@@ -85,15 +85,9 @@ include = [
     # Explicit wheel format: gitignored files need it to enter the archive.
     { path = "src/miri_py/agent-metadata/*.json", format = ["sdist", "wheel"] },
     { path = "src/miri_py/agent-metadata/*.md", format = ["sdist", "wheel"] },
-    "src/miri_py/features/score/engine/data/*.yaml",
-    "src/miri_py/features/score/engine/data/*.json",
-    "src/miri_py/features/score/engine/bindings.yaml",
     "src/miri_py/features/score/engine/templates/*.j2",
     "src/miri_py/assets/*.png",
     "src/miri_py/templates/**/*.py",
-    "src/miri_py/templates/**/*.md",
-    "src/miri_py/templates/**/*.toml",
-    "src/miri_py/templates/**/*.json",
 ]
 
 [tool.poetry.group.dev.dependencies]
@@ -119,9 +113,10 @@ radon = "^5.1.0"
 # pyroma = {version = "^5.0", markers = "python_version >= '3.9'"}
 # pydistcheck = {version = "^0.10.0", markers = "python_version >= '3.9'"}
 # check-wheel-contents = {version = "^0.6.3", markers = "python_version >= '3.10'"}
-google-generativeai = "^0.8.5"
-openai = "^1.106.1"
 interrogate = "^1.7.0"
+# tests/integration/test_mcp_http.py posts raw requests to the HTTP transport.
+# It used to arrive through openai; it is named here now that openai is gone.
+httpx = "^0.28.1"
 
 [tool.poetry.group.docs.dependencies]
 mkdocs = "^1.6.0"
@@ -291,7 +286,6 @@ src = ["src", "miri-framework/src", "miri-framework/tests"]
 extend-exclude = [
     "tests/fixtures/consumption",
     "tests/fixtures/python",
-    "src/miri_py/features/score/engine/data",
     # Not source. See archive/README.md.
     "archive",
 ]

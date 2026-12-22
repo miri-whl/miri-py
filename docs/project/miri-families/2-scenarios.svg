@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 700 343" width="700" height="343" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif">
+  <rect width="700" height="343" fill="#ffffff"/>
+  <defs>
+    <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7080"/></marker>
+    <marker id="ma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c8102e"/></marker>
+  </defs>
+  <text x="14" y="24" font-size="12.5" font-weight="700" fill="#c8102e" text-anchor="start" letter-spacing=".06em">WHAT SHIPS</text>
+  <text x="234" y="24" font-size="12.5" font-weight="700" fill="#c8102e" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">MIRI-PY</text>
+  <text x="351" y="24" font-size="12.5" font-weight="700" fill="#c8102e" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">MIRI-CLI</text>
+  <text x="468" y="24" font-size="12.5" font-weight="700" fill="#c8102e" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">MIRI-MCP</text>
+  <text x="585" y="24" font-size="12.5" font-weight="700" fill="#c8102e" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">MIRI-SURFACE</text>
+  <rect x="12" y="40" width="676" height="63" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="24" y="70" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">1. A wheel only</text>
+  <text x="24" y="94" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Patitur&#x27;s libraries</text>
+  <rect x="234" y="54" width="46" height="19" rx="9.5" fill="#e3f2e8"/>
+  <text x="257.0" y="68" font-size="12.5" font-weight="700" fill="#25693f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">runs</text>
+  <text x="234" y="92" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">as a library</text>
+  <rect x="351" y="54" width="31" height="19" rx="9.5" fill="#eceef2"/>
+  <text x="366.5" y="68" font-size="12.5" font-weight="700" fill="#5f6675" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <rect x="468" y="54" width="31" height="19" rx="9.5" fill="#eceef2"/>
+  <text x="483.5" y="68" font-size="12.5" font-weight="700" fill="#5f6675" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <rect x="585" y="54" width="31" height="19" rx="9.5" fill="#eceef2"/>
+  <text x="600.5" y="68" font-size="12.5" font-weight="700" fill="#5f6675" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <rect x="12" y="111" width="676" height="63" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="24" y="141" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">2. A CLI only</text>
+  <text x="24" y="165" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">a Go or Rust binary</text>
+  <rect x="234" y="125" width="31" height="19" rx="9.5" fill="#eceef2"/>
+  <text x="249.5" y="139" font-size="12.5" font-weight="700" fill="#5f6675" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <rect x="351" y="125" width="46" height="19" rx="9.5" fill="#e3f2e8"/>
+  <text x="374.0" y="139" font-size="12.5" font-weight="700" fill="#25693f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">runs</text>
+  <text x="351" y="163" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">any language</text>
+  <rect x="468" y="125" width="31" height="19" rx="9.5" fill="#eceef2"/>
+  <text x="483.5" y="139" font-size="12.5" font-weight="700" fill="#5f6675" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <rect x="585" y="125" width="31" height="19" rx="9.5" fill="#eceef2"/>
+  <text x="600.5" y="139" font-size="12.5" font-weight="700" fill="#5f6675" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <rect x="12" y="182" width="676" height="63" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="24" y="212" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">3. An MCP server only</text>
+  <text x="24" y="236" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">a server, any language</text>
+  <rect x="234" y="196" width="31" height="19" rx="9.5" fill="#eceef2"/>
+  <text x="249.5" y="210" font-size="12.5" font-weight="700" fill="#5f6675" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <rect x="351" y="196" width="31" height="19" rx="9.5" fill="#eceef2"/>
+  <text x="366.5" y="210" font-size="12.5" font-weight="700" fill="#5f6675" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <rect x="468" y="196" width="46" height="19" rx="9.5" fill="#e3f2e8"/>
+  <text x="491.0" y="210" font-size="12.5" font-weight="700" fill="#25693f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">runs</text>
+  <text x="468" y="234" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">on its own</text>
+  <rect x="585" y="196" width="31" height="19" rx="9.5" fill="#eceef2"/>
+  <text x="600.5" y="210" font-size="12.5" font-weight="700" fill="#5f6675" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no</text>
+  <rect x="12" y="253" width="676" height="82" rx="7" fill="#eef7f1" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="24" y="283" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">4. A CLI and a server</text>
+  <text x="24" y="307" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">miri, arghos, wayfinder</text>
+  <rect x="234" y="267" width="83" height="19" rx="9.5" fill="#e6eefb"/>
+  <text x="275.5" y="281" font-size="12.5" font-weight="700" fill="#2d4f86" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">tool kind</text>
+  <text x="234" y="305" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">five MUSTs</text>
+  <text x="234" y="324" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">conditional</text>
+  <rect x="351" y="267" width="46" height="19" rx="9.5" fill="#e3f2e8"/>
+  <text x="374.0" y="281" font-size="12.5" font-weight="700" fill="#25693f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">runs</text>
+  <text x="351" y="305" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">their CLIs</text>
+  <rect x="468" y="267" width="46" height="19" rx="9.5" fill="#e3f2e8"/>
+  <text x="491.0" y="281" font-size="12.5" font-weight="700" fill="#25693f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">runs</text>
+  <text x="468" y="305" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">plus the</text>
+  <text x="468" y="324" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">cross-check</text>
+  <rect x="585" y="267" width="83" height="19" rx="9.5" fill="#fbeed6"/>
+  <text x="626.5" y="281" font-size="12.5" font-weight="700" fill="#8f540a" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">miri only</text>
+  <text x="585" y="305" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">its discovery</text>
+  <text x="585" y="324" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">server</text>
+</svg>

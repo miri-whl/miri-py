@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 700 262" width="700" height="262" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif">
+  <rect width="700" height="262" fill="#ffffff"/>
+  <defs>
+    <marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7080"/></marker>
+    <marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c8102e"/></marker>
+  </defs>
+  <rect x="12" y="8" width="163" height="246" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="22" y="32" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">MIRI-PY</text>
+  <text x="22" y="56" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">any wheel, by</text>
+  <text x="22" y="75" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">miri score; it</text>
+  <text x="22" y="94" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">assumes a library</text>
+  <text x="22" y="132" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Today</text>
+  <rect x="22" y="138" width="83" height="19" rx="9.5" fill="#e3f2e8"/>
+  <text x="63.5" y="152" font-size="12.5" font-weight="700" fill="#25693f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">any wheel</text>
+  <text x="22" y="180" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Planned</text>
+  <rect x="22" y="186" width="83" height="19" rx="9.5" fill="#e6eefb"/>
+  <text x="63.5" y="200" font-size="12.5" font-weight="700" fill="#2d4f86" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">tool kind</text>
+  <text x="22" y="238" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">std #31</text>
+  <rect x="183" y="8" width="163" height="246" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="193" y="32" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">MIRI-CLI</text>
+  <text x="193" y="56" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">subject fixed to</text>
+  <text x="193" y="75" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">miri; 24 rules for</text>
+  <text x="193" y="94" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">43 checks</text>
+  <text x="193" y="132" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Today</text>
+  <rect x="193" y="138" width="83" height="19" rx="9.5" fill="#f9e1df"/>
+  <text x="234.5" y="152" font-size="12.5" font-weight="700" fill="#a82c27" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">miri only</text>
+  <text x="193" y="180" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Planned</text>
+  <rect x="193" y="186" width="75" height="19" rx="9.5" fill="#e6eefb"/>
+  <text x="230.5" y="200" font-size="12.5" font-weight="700" fill="#2d4f86" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">any argv</text>
+  <text x="193" y="238" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">#82, #83</text>
+  <rect x="354" y="8" width="163" height="246" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="364" y="32" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">MIRI-MCP</text>
+  <text x="364" y="56" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">no family yet;</text>
+  <text x="364" y="75" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">nothing checks a</text>
+  <text x="364" y="94" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">server&#x27;s behaviour</text>
+  <text x="364" y="132" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Today</text>
+  <rect x="364" y="138" width="68" height="19" rx="9.5" fill="#eceef2"/>
+  <text x="398.0" y="152" font-size="12.5" font-weight="700" fill="#5f6675" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">nothing</text>
+  <text x="364" y="180" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Planned</text>
+  <rect x="364" y="186" width="90" height="19" rx="9.5" fill="#e6eefb"/>
+  <text x="409.0" y="200" font-size="12.5" font-weight="700" fill="#2d4f86" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">any server</text>
+  <text x="364" y="238" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">#84, std #33</text>
+  <rect x="525" y="8" width="163" height="246" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="535" y="32" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">MIRI-SURFACE</text>
+  <text x="535" y="56" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">subject fixed to</text>
+  <text x="535" y="75" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">miri mcp; 12 rules</text>
+  <text x="535" y="94" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">for 18 checks</text>
+  <text x="535" y="132" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Today</text>
+  <rect x="535" y="138" width="83" height="19" rx="9.5" fill="#f9e1df"/>
+  <text x="576.5" y="152" font-size="12.5" font-weight="700" fill="#a82c27" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">miri only</text>
+  <text x="535" y="180" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Planned</text>
+  <rect x="535" y="186" width="105" height="19" rx="9.5" fill="#eceef2"/>
+  <text x="587.5" y="200" font-size="12.5" font-weight="700" fill="#5f6675" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no issue yet</text>
+</svg>

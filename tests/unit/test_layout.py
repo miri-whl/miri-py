@@ -1,7 +1,7 @@
 """The package layout: one folder per feature, shared code in core.
 
 miri-py follows the shared layout standard (arghos's
-`docs/layout-standard.md`; the audit against it is
+`docs/design/layout-standard.md`; the audit against it is
 `docs/project/layout-audit.md`). Its import rules are held here, read off
 each module's imports with `ast`:
 
@@ -14,13 +14,15 @@ each module's imports with `ast`:
 4. Nothing imports a front end, except the command that starts the MCP
    server (`test_layers.py` names it).
 
-The package is not in that layout yet: the features still live in
-`cli/`, `service/`, `linter/`, `core/` and the rest. So each module is
-tagged with the feature it serves in `FEATURE_OF`, and every import that
-breaks a rule today is listed by name, with the step of the audit that
-removes it. A listed exception that no longer happens fails the test, so
-each step deletes its own entries. A new module must be given a feature,
-and a new crossing must be listed or avoided.
+Every feature has moved to `features/<name>/` (audit steps L1 to L8).
+What has not moved is the old linter, `linter/`, which 0.14.0 deletes,
+and the old module paths, which `_aliases.py` keeps until then. So each
+module is still tagged with the feature it serves in `FEATURE_OF`, and
+every import that breaks a rule today is listed by name in `PENDING` or
+`CLI_REACHES_ENGINE`, with the step or release that removes it. A listed
+exception that no longer happens fails the test, so each step deletes its
+own entries. A new module must be given a feature, and a new crossing
+must be listed or avoided.
 
 `miri_framework` is a dependency with its own layout, so imports of it
 are not crossings here.

@@ -33,6 +33,7 @@ nav:
     - MCP readiness audit: project/mcp-readiness-audit.md
     - "MCP plan: install to clean-up": project/mcp-plan.md
     - "Shared layout: the judge comes first": project/shared-layout.md
+    - "The MIRI families: what each one judges": project/miri-families.md
     - Validation pre-registration (draft): validation/kill-or-validate-preregistration.md
 
 theme:

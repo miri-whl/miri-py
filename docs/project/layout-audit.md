@@ -1,7 +1,8 @@
 # Package layout: what miri-py is, and what it should be
 
-**Status: an audit, nothing moved.** Measured on `phase-0.12.0-mcp-tools` at `5f1b228` on December 16,
-2026, against the shared standard in arghos (`arghos/docs/layout-standard.md`): one folder per feature,
+**Status: steps L1 to L8 are done; L9 waits for 0.14.0.** Every feature has moved to `features/`, and the
+step notes below record each move. The audit was measured on `phase-0.12.0-mcp-tools` at `5f1b228` on
+December 16, 2026, against the shared standard in arghos (`arghos/docs/design/layout-standard.md`): one folder per feature,
 shared code in `core/`, the CLI and the MCP server assembled in `app/`, import rules held by one test.
 
 ## Contents
