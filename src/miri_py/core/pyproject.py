@@ -293,6 +293,8 @@ class LifecycleTable(BaseModel):
         advisory_sources: Where vulnerabilities for it are published.
         update_check: How a consumer learns a newer version exists.
         vex: URL of a VEX document, when one exists.
+        artifact_kind: `library` or `tool` (lifecycle-v1, 0.10.0). A tool
+            is excluded from the five checks that judge an import API.
     """
 
     # `extra="allow"` is load-bearing rather than lax: `ignore` drops an
@@ -309,6 +311,7 @@ class LifecycleTable(BaseModel):
     advisory_sources: tuple[JsonObject, ...] | None = Field(default=None)
     update_check: JsonObject | None = Field(default=None)
     vex: str | None = Field(default=None)
+    artifact_kind: str | None = Field(default=None)
 
     def unknown_keys(self) -> tuple[UnknownKey, ...]:
         """The keys this table accepted but does not define.

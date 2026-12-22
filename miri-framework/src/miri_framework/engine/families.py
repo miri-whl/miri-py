@@ -111,6 +111,21 @@ class CheckTarget(StrEnum):
         }[self]
 
     @property
+    def id_prefixes(self) -> tuple[str, ...]:
+        """Every prefix a check in this family starts with.
+
+        A family's extension checks (health only, weight 0) take the
+        family's name with an X: `MIRI-CLIX-001` belongs to the cli
+        family. The loader read only `MIRI-CLI-`, so 0.10.0's first CLIX
+        check was dropped without a word, and its weight of 0 left the
+        family's total unchanged, which is why nothing noticed.
+
+        Returns:
+            The core prefix and the extension prefix.
+        """
+        return (self.id_prefix, f"{self.id_prefix.rstrip('-')}X-")
+
+    @property
     def manifest_key(self) -> str:
         """How the standard's manifest names this family.
 
@@ -300,7 +315,11 @@ def family_source(target: CheckTarget) -> tuple[Path, CheckProvenance]:
         )
     family = standard.families()[target.manifest_key]
     directory = standard.root() / family[FIELD_DIRECTORY]
-    definitions = list(directory.glob(f"{target.id_prefix}*.yaml"))
+    definitions = [
+        path
+        for prefix in target.id_prefixes
+        for path in directory.glob(f"{prefix}*.yaml")
+    ]
     return directory, CheckProvenance(
         upstream_repo=UPSTREAM_REPO,
         upstream_path=family[FIELD_DIRECTORY],
@@ -335,7 +354,7 @@ def load_family(target: CheckTarget) -> CheckFamily:
         definition = CheckDefinition.model_validate(yaml.safe_load(entry.read_text()))
         # Surface and consumer share one directory in the standard's
         # package, so the family is the prefix, not the folder.
-        if not definition.id.startswith(target.id_prefix):
+        if not definition.id.startswith(target.id_prefixes):
             continue
         checks[definition.id] = definition
 

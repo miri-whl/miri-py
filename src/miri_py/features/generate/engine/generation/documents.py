@@ -215,6 +215,7 @@ class DocumentGeneration:
             advisory_sources=lifecycle.advisory_sources,
             update_check=lifecycle.update_check,
             vex=lifecycle.vex,
+            artifact_kind=lifecycle.artifact_kind,
         )
         self.output_dir.mkdir(parents=True, exist_ok=True)
         output_path = self.output_dir / "lifecycle.json"

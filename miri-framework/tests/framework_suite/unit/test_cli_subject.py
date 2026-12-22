@@ -53,13 +53,16 @@ def statuses(subject: CliSubject) -> dict[str, OutcomeStatus]:
         subject: The subject.
 
     Returns:
-        Each check's status, for the checks a rule covers.
+        Each check's status, for the checks a rule covers and the subject
+        is in scope for. fixcli emits describe-v1, so MIRI-CLIX-001, which
+        judges describe-v2 only, is excluded rather than judged.
     """
     get_family_rules.cache_clear()
     return {
         o.check_id: o.status
         for o in run_family_checks(FAMILY, subject)
-        if o.skip_reason is not SkipReason.EXECUTION_DISABLED
+        if o.skip_reason
+        not in (SkipReason.EXECUTION_DISABLED, SkipReason.CONDITION_NOT_APPLICABLE)
     }
 
 
@@ -90,8 +93,11 @@ class TestAnotherProduct:
 
         removed = next(o for o in outcomes if o.check_id == "MIRI-CLI-033")
         assert removed.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+        excluded = sum(
+            o.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE for o in outcomes
+        )
         report = build_report(FAMILY, outcomes, subject=list(PROGRAM))
-        assert report.covered == report.passed + report.failed + 1
+        assert report.covered == report.passed + report.failed + excluded
 
 
 @pytest.mark.unit

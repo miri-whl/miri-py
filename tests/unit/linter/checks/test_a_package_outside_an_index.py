@@ -65,13 +65,18 @@ PRIVATE_INDEX = "https://pypi.internal.example.net/simple/"
 #: Release assets: a page a person reads, not an index pip queries.
 RELEASE_PAGE = "https://github.com/acme/example-pkg/releases"
 
+#: The repository the package is built from, and its releases as JSON.
+REPOSITORY = "https://github.com/acme/example-pkg"
+RELEASES_API = "https://api.github.com/repos/acme/example-pkg/releases"
+
 
 def outside_an_index(document: dict) -> None:
-    """Declare the package as shipped through release assets.
+    """Declare the package as shipped through release assets, as 0.9.0 allowed.
 
-    Every value here is one the reporting team could write truthfully,
-    which is the point: the only remaining failure must be the one the
-    standard cannot yet express.
+    Every value here is one the reporting team could write truthfully
+    before standard 0.10.0. The purl names no channel, the registry is a
+    release page, and the update check is an index type pointed at that
+    page, because the standard had no truthful value for any of them.
 
     Args:
         document: The lifecycle document to mutate in place.
@@ -89,6 +94,24 @@ def outside_an_index(document: dict) -> None:
         }
     ]
     document["update_check"] = {"type": "pep700-index", "url": RELEASE_PAGE}
+
+
+def from_its_repository(document: dict) -> None:
+    """Declare the package the way standard 0.10.0 allows.
+
+    `pkg:generic` with a `repository_url`, that repository as the
+    registry, and a `vcs-tags` update check reading the repository's
+    releases as JSON (MIRI-PY-019, 020 and 023 at 0.10.0).
+
+    Args:
+        document: The lifecycle document to mutate in place.
+    """
+    outside_an_index(document)
+    document["identity"].update(
+        purl=f"pkg:generic/example-pkg@1.2.0?repository_url={REPOSITORY}",
+        registry=REPOSITORY,
+    )
+    document["update_check"] = {"type": "vcs-tags", "url": RELEASES_API}
 
 
 def on_a_private_index(document: dict) -> None:
@@ -190,9 +213,22 @@ class TestThePurlTypeIsJudgedAgainstTheChannel:
     def test_a_generic_purl_is_accepted_off_an_index(
         self, tmp_path: Path, registry: CheckRegistry
     ):
-        """A package not on an index may name its own purl type."""
-        wheel = lifecycle_wheel(tmp_path, outside_an_index)
+        """A package not on an index names its repository as its channel.
+
+        The qualifier is not part of the version: the purl's `1.2.0` is
+        compared with METADATA's, not `1.2.0?repository_url=...`.
+        """
+        wheel = lifecycle_wheel(tmp_path, from_its_repository)
         assert outcome_map(wheel, registry)[CHECK_PURL].status is OutcomeStatus.PASSED
+
+    def test_a_generic_purl_without_a_repository_fails(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """0.10.0's fifth clause: no `repository_url` names no channel."""
+        wheel = lifecycle_wheel(tmp_path, outside_an_index)
+        outcome = outcome_map(wheel, registry)[CHECK_PURL]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "repository_url" in outcome.violations[0].message
 
     def test_a_generic_purl_on_an_index_still_fails(
         self, tmp_path: Path, registry: CheckRegistry
@@ -309,6 +345,93 @@ class TestTheUpdateEndpointMustAnswerTheQuestion:
 
 
 @pytest.mark.unit
+class TestTheRepositoryAsTheUpdateChannel:
+    """MIRI-PY-023 at 0.10.0: `vcs-tags`, and one channel for both fields."""
+
+    def test_a_releases_api_passes(self, tmp_path: Path, registry: CheckRegistry):
+        """The forge's JSON listing answers the version query."""
+        wheel = lifecycle_wheel(tmp_path, from_its_repository)
+        assert outcome_map(wheel, registry)[CHECK_UPDATE].status is OutcomeStatus.PASSED
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            RELEASE_PAGE,
+            "https://api.github.com/repos/acme/example-pkg",
+            "https://gitlab.example.net/acme/example-pkg/-/tags",
+        ],
+        ids=["release-page", "repo-not-a-listing", "tags-page"],
+    )
+    def test_a_page_or_a_repository_is_not_a_listing(
+        self, tmp_path: Path, registry: CheckRegistry, url: str
+    ):
+        """A page a person reads, or the repository itself, lists no versions."""
+
+        def mutate(document: dict) -> None:
+            from_its_repository(document)
+            document["update_check"]["url"] = url
+
+        outcome = outcome_map(lifecycle_wheel(tmp_path, mutate), registry)[CHECK_UPDATE]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "listing" in outcome.violations[0].message
+
+    def test_a_gitlab_api_listing_passes(self, tmp_path: Path, registry: CheckRegistry):
+        """An `/api/` path is a forge's JSON as much as an `api.` host is."""
+
+        def mutate(document: dict) -> None:
+            from_its_repository(document)
+            document["update_check"]["url"] = (
+                "https://gitlab.example.net/api/v4/projects/acme%2Fexample-pkg"
+                "/repository/tags"
+            )
+
+        wheel = lifecycle_wheel(tmp_path, mutate)
+        assert outcome_map(wheel, registry)[CHECK_UPDATE].status is OutcomeStatus.PASSED
+
+    def test_another_repository_fails(self, tmp_path: Path, registry: CheckRegistry):
+        """Currency read off somebody else's releases."""
+
+        def mutate(document: dict) -> None:
+            from_its_repository(document)
+            document["update_check"]["url"] = (
+                "https://api.github.com/repos/acme/other-thing/releases"
+            )
+
+        outcome = outcome_map(lifecycle_wheel(tmp_path, mutate), registry)[CHECK_UPDATE]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "other-thing" in outcome.violations[0].message
+
+    def test_vcs_tags_on_an_index_purl_fails(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """The repository's releases are the wrong channel for an indexed wheel."""
+
+        def mutate(document: dict) -> None:
+            on_a_private_index(document)
+            document["update_check"] = {"type": "vcs-tags", "url": RELEASES_API}
+
+        outcome = outcome_map(lifecycle_wheel(tmp_path, mutate), registry)[CHECK_UPDATE]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "index channel" in outcome.violations[0].message
+
+    def test_an_index_type_on_a_generic_purl_fails(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """An index the wheel does not come from is the wrong channel too."""
+
+        def mutate(document: dict) -> None:
+            from_its_repository(document)
+            document["update_check"] = {
+                "type": "pep700-index",
+                "url": PRIVATE_INDEX + "example-pkg/",
+            }
+
+        outcome = outcome_map(lifecycle_wheel(tmp_path, mutate), registry)[CHECK_UPDATE]
+        assert outcome.status is OutcomeStatus.FAILED
+        assert "pkg:generic" in outcome.violations[-1].message
+
+
+@pytest.mark.unit
 class TestAPrivatePackageOnAPrivateIndex:
     """The case that must not regress, checked as a block."""
 
@@ -335,38 +458,27 @@ class TestAPrivatePackageOnAPrivateIndex:
         )
         assert not still, f"declared a describable channel and still failing: {still}"
 
-    def test_the_remaining_failure_is_the_registry_field(
+    def test_a_package_from_its_repository_owes_nothing(
         self, tmp_path: Path, registry: CheckRegistry
     ):
-        """What is still owed, named so a change to it is deliberate.
+        """The standard moved, and the excuse list went with it.
 
-        For a package shipped as release assets, `identity.registry`
-        has no truthful value: the field means "the index this artifact
-        is published to" and there is no index. That is the one thing
-        we cannot fix on this side, and it is filed upstream. If this
-        test starts failing because MIRI-PY-020 passes, the standard
-        moved and the excuse list goes with it.
+        Until 0.10.0 a package shipped from its repository had no
+        truthful `identity.registry` or `update_check`, and this test
+        pinned those two as owed. 0.10.0 gave it `pkg:generic` with a
+        `repository_url`, the repository as its registry, and a
+        `vcs-tags` update check, so the whole block now comes back.
         """
         without = _failing_without_the_document(_in(tmp_path, "bare"), registry)
         outcomes = outcome_map(
-            lifecycle_wheel(_in(tmp_path, "declared"), outside_an_index), registry
+            lifecycle_wheel(_in(tmp_path, "declared"), from_its_repository), registry
         )
-        still = {
+        still = sorted(
             check
             for check in without
             if outcomes[check].status is not OutcomeStatus.PASSED
-        }
-        # Named by the field that has no truthful value rather than by
-        # check number: the standard's vocabulary is what the upstream
-        # ask is written in, and what will change when it lands.
-        messages = " ".join(
-            violation.message
-            for check in still
-            for violation in outcomes[check].violations
         )
-        assert len(still) == 2, f"expected two owed, got {sorted(still)}"
-        assert "identity.registry" in messages
-        assert "update_check" in messages
+        assert not still, f"declared its repository and still failing: {still}"
 
 
 @pytest.mark.unit

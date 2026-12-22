@@ -10,8 +10,8 @@
     "format": "conformance-preview-2",
     "family": "cli",
     "subject": null,
-    "checks": 43,
-    "covered": 24,
+    "checks": 44,
+    "covered": 25,
     "passed": 24,
     "failed": 0,
     "must_forfeited": 15,
@@ -229,6 +229,11 @@
       },
       {
         "check_id": "MIRI-CLI-043",
+        "status": "skipped",
+        "violations": []
+      },
+      {
+        "check_id": "MIRI-CLIX-001",
         "status": "skipped",
         "violations": []
       }

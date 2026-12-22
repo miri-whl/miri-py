@@ -35,6 +35,12 @@ from ..json_types import JsonObject, JsonValue
 INVOKE_TIMEOUT_SECONDS: Final[float] = 60.0
 #: The introspection flag every subject is asked first.
 DESCRIBE_FLAG: Final[str] = "--describe"
+#: How a describe-v2 document says what it is: its `$schema` names the
+#: schema file, or, without one, its `schema_version` is "2".
+SCHEMA_KEY: Final[str] = "$schema"
+SCHEMA_VERSION_KEY: Final[str] = "schema_version"
+DESCRIBE_V2_MARK: Final[str] = "describe-v2"
+DESCRIBE_V2_VERSION: Final[str] = "2"
 #: What a subject's owner names the declarations file, in the folder the
 #: run starts from unless a path is given.
 DECLARATIONS_FILENAME: Final[str] = "miri-cli.json"
@@ -223,6 +229,11 @@ class DescribedCommand(BaseModel):
         name: The command.
         mutating: Whether it changes state.
         destructive: Whether it runs untrusted code or destroys data.
+        open_world: Whether it reaches off the machine (describe-v2);
+            None when the entry does not say.
+        uses_model: Whether it calls a language model (describe-v2);
+            None when the entry does not say, which MIRI-CLIX-001 tells
+            apart from false.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -230,6 +241,8 @@ class DescribedCommand(BaseModel):
     name: str
     mutating: bool = False
     destructive: bool = False
+    open_world: bool | None = None
+    uses_model: bool | None = None
 
 
 class CommandSelector(BaseModel):
@@ -299,6 +312,23 @@ class DescribeReading:
     document: JsonObject | None = None
     commands: tuple[DescribedCommand, ...] = ()
     problem: str = ""
+
+    @property
+    def is_v2(self) -> bool:
+        """Whether the document is describe-v2.
+
+        Decided as MIRI-CLIX-001 says a linter decides it: by `$schema`,
+        or by `schema_version` where the document declares no `$schema`.
+
+        Returns:
+            True for a describe-v2 document.
+        """
+        if self.document is None:
+            return False
+        schema = self.document.get(SCHEMA_KEY)
+        if isinstance(schema, str):
+            return DESCRIBE_V2_MARK in schema
+        return self.document.get(SCHEMA_VERSION_KEY) == DESCRIBE_V2_VERSION
 
 
 @dataclass(frozen=True)

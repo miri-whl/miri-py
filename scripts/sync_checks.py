@@ -101,6 +101,12 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
     # shipped in released wheels; `dependencies` is the field
     # MIRI-PY-015's second clause reads.
     "agent-examples-v1.json",
+    # describe-v2, new in 0.10.0: the describe document for a command
+    # line and an MCP server alike. It adds `open_world`, `uses_model`
+    # and `error_codes` per command, which cli-describe-v1 closes out.
+    # miri's own --describe validates against it from J4, and the cli
+    # rules read those fields to decide what may run bare.
+    "describe-v2.json",
 )
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
@@ -115,7 +121,7 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
 # sync_fixtures.py, which imports it. Full sha, not abbreviated: the
 # fixtures mirror records whatever it is handed, and a short one there
 # against a full one in the checks mirror fails the pins-agree guard.
-PINNED_SHA: Final[str] = "20af27dd751b5fdde28aed777c1d0adc81717e19"
+PINNED_SHA: Final[str] = "8dadecc139b4033aa61bb3666a6f0b85ce2f5579"
 
 # Every family carries its own 100-point scale, so the weight invariant is
 # per family and never global.

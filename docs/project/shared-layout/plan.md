@@ -524,6 +524,28 @@ service and miri's own `miri-cli.json`.
   (`cli-lifecycle-specification.md:138,451` on `release/0.10.0`). Ship it in the same week as the
   standard's #37 fix to MIRI-PY-019, 020 and 023, so no adopter finds one side fixed and the other not.
 
+### Step S1 · Adopt standard 0.10.0 (about 1 day; decided by the owner on December 22, before J4)
+
+J4's rules read describe-v2, which arrived with standard 0.10.0, and miri pinned the 0.9.0 checks package. The
+sync moves the pin to `miri_standard_checks-0.10.0` (commit `8dadecc`) and vendors `describe-v2.json`. It also
+brings changes J4 doesn't cover, and the owner chose to adopt them first, as their own step:
+- MIRI-PY-007, 008, 014, 015 and 036 apply only to a library. A wheel whose `lifecycle.json`
+  declares `artifact_kind: "tool"` is excluded from them, with the reason reported. An absent field or file means
+  library. The runner settles this from policy data before any capability, as the precedence rule asks, so 015
+  joins the checks that decide for themselves.
+- MIRI-PY-019 accepts `pkg:generic` with a `repository_url`, and fails `pkg:generic`
+  without one. MIRI-PY-020's project-page clause doesn't fire when the purl is `pkg:generic`. MIRI-PY-023 accepts
+  a `vcs-tags` update check, and fails one that names a different channel from the purl.
+- MIRI-CLI-041 also asks whether each command leaves the machine (`open_world`). Judging that
+  clause means watching a command run, so it moves to J4 with the other observed checks. The new
+  MIRI-CLIX-001 (SHOULD, weight 0) asks every describe-v2 command for `uses_model`. The cli family dropped it,
+  because it loaded only ids beginning `MIRI-CLI-`.
+- miri's own `lifecycle.json` moves to `pkg:generic` with the repository URL and a `vcs-tags` update
+  check, which 0.10.0 now allows. That closes J7's open item.
+
+**Done when:** the full suite passes on the 0.10.0 package, each change above has a test that fails on 0.9.0's
+behaviour, and `miri score` on miri's own wheel reports standard 0.10.0.
+
 ### Step J4 · The 15 missing CLI MUSTs (3 to 5 days)
 
 Rules for 006, 021, 023, 024, 026, 027, 028, 030, 031, 032, 034, 035, 036, 037 and 038. Several are
@@ -547,6 +569,34 @@ ecosystem, the `advisory_coverage` clause and the `support.security_policy` fall
 `support.status` but not the block's shape against `lifecycle-v1.json`. Rules 025 and 029 read `--help`, where the
 standard asks for the JSON output of `check-update --json` and `changelog --since <v> --json`. Until J4, a tool can
 pass these four and fail the standard. wayfinder's session found the 020 and 022 gaps while it checked its passes.
+
+**Added December 22, decided by the owner:** rule 024 fetches the URL in `identity.sbom` and checks that it is a
+CycloneDX or SPDX document. It sends `GH_TOKEN` or `GITHUB_TOKEN` only to `api.github.com`, the way `check-update`
+does. With no token, or an answer it can't read, the outcome is a forfeit (`network_unavailable`) rather than a pass
+or a fail. A private repository's release assets answer 404 without a token. wayfinder's session raised this. The
+owner also asked for a feedback draft on 024's scope, held in `standards-contribution/cli-024-scope.md` until the
+owner says to send it.
+
+**Added December 22, decided by the owner:** `check-update` keeps reading GitHub's releases API. Spec §8.3 asks a
+private CLI to consult "an internal release manifest", a static JSON file beside the release artifacts, which could
+also carry `urgency`. §7.1 names the forge's releases API for open source tools. The owner chose to stay with the
+releases API, so the rules for 025 and 028 judge the JSON that `check-update --json` prints, wherever it reads from.
+
+**Decided by the owner on December 22, as J4 started:**
+- J3 let a rule run a command only with `--help`, or with `--dry-run` when the command
+  is mutating, until `--describe` could say which commands spend. describe-v2 now says so for each command. A rule
+  may run a command with no arguments, with stdin closed and in an empty temporary folder. The command qualifies
+  only when `--describe` declares it false on all four of `mutating`, `destructive`, `open_world` and
+  `uses_model`. A describe-v1 document lacks the fields, so nothing in it runs bare. A rule may also run the
+  invocations a check names itself: `check-update --json` and `changelog --since <v> --json`.
+- miri moves to describe-v2. Its `--describe` declares `open_world` and `uses_model` for each command, with
+  `schema_version` "2", so miri's own run can judge 006 and 026.
+- `miri conformance --previous FILE` takes the previous release's saved `--describe`
+  JSON. Without it, 030, 035, 036 and 037 skip as `previous_release_unavailable` and count as forfeits. J4's done
+  when is measured with the file.
+- `miri conformance --network` lets the judge reach the network itself, as `score --network`
+  does. Without it, 024's SBOM fetch and 028's advisory query skip as `network_unavailable`. The subject's own
+  `check-update` in 025 and 027 runs either way, since the subject does that fetching.
 
 ### Step J5 · MCP checks (3 to 4 days, D4; the definitions wait on arghos's T1 and the standard)
 

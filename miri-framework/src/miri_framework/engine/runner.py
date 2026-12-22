@@ -115,7 +115,15 @@ def run_checks(
     # policy/capabilities.yaml.
     offline_fallbacks = get_policy().offline_fallbacks
     outcomes: list[CheckOutcome] = []
+    policy = get_policy()
     for definition in registry.active():
+        # The condition first (0.5.0's precedence rule): a declaration in
+        # the artifact that takes the check out of scope settles it, and
+        # the capability is then irrelevant.
+        exclusion = policy.exclusion_for(definition.id, context)
+        if exclusion:
+            outcomes.append(CheckOutcome.excluded(definition, exclusion))
+            continue
         unsatisfied = [
             requirement
             for requirement in definition.requirements

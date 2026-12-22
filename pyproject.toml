@@ -49,7 +49,7 @@ dependencies = [
     # holding only the runtime dependencies, which is what every user
     # gets.
     "build>=1.2,<2",
-    "miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.9.0/miri_standard_checks-0.9.0-py3-none-any.whl#sha256=a59426834bbb8771ac7a29cce33c2ba9acfb0cdd5bcc6fb29c3164d9de76a5a6",
+    "miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.10.0/miri_standard_checks-0.10.0-py3-none-any.whl#sha256=318e592e2d577960aefd5a8d2a4f4f8e6fe00be146929e6ff9beeb46b1587b5c",
 ]
 
 [project.optional-dependencies]
@@ -397,11 +397,31 @@ exclude = [
 # against the built wheel, never self-declared.
 [tool.miri]
 enabled = true
-version = "0.9.0"
+version = "0.10.0"
 # The command modules: a shell runs them and nothing imports them, so they
 # stay out of api_index (Agent Metadata §5.4). `cli/` is excluded by
 # convention; each feature's own commands live in features/<name>/cli.
 exclude = ["features/*/cli.py", "features/*/cli/*"]
+
+# What lifecycle.json says about where miri comes from. miri is on no
+# index: it is installed from its private repository's releases, so the
+# PyPI defaults the generator otherwise writes were all false (J7 left
+# this open). Standard 0.10.0 gave such a wheel a truthful shape: a
+# pkg:generic purl naming the repository, that repository as the
+# registry, and its releases listing as a vcs-tags update check
+# (MIRI-PY-019, 020 and 023). The advisories match --describe's: the
+# osv-local archive each release attaches is authoritative, and public
+# OSV covers the dependency tree only. miri ships an import API as well
+# as its commands, so it is a library and declares no artifact_kind.
+[tool.miri.lifecycle]
+distribution = "private"
+purl = "pkg:generic/miri-py@{version}?repository_url=https://github.com/miri-whl/miri-py"
+registry = "https://github.com/miri-whl/miri-py"
+update_check = { type = "vcs-tags", url = "https://api.github.com/repos/miri-whl/miri-py/releases/latest" }
+advisory_sources = [
+    { type = "osv-local", url = "https://github.com/miri-whl/miri-py/releases/latest/download/osv-advisories.zip" },
+    { type = "osv", ecosystem = "PyPI", url = "https://api.osv.dev/v1/query", authoritative = false },
+]
 
 [tool.miri.agent-metadata]
 generate = true

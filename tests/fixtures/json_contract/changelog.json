@@ -167,7 +167,10 @@
           "the conformance report's subject field: the command line judged, or null when miri judges itself. A check whose condition does not apply, such as removed surfaces when none is declared, counts as covered, and the summary shows how many",
           "analyze-code --dry-run lists the tools a run would use, and which of them run the project's own build code, and runs nothing",
           "serve's plan_analyze_code tool: analyze_code runs project code (its miri row builds a wheel, and pyroma builds the source folder), so it now needs that plan tool's confirm token like the other gated tools",
-          "each release attaches a CycloneDX SBOM of what the wheel installs (miri_py-<version>.cdx.json) and osv-advisories.zip, an OSV archive of miri's own advisories; SHA256SUMS covers both"
+          "each release attaches a CycloneDX SBOM of what the wheel installs (miri_py-<version>.cdx.json) and osv-advisories.zip, an OSV archive of miri's own advisories; SHA256SUMS covers both",
+          "[tool.miri.lifecycle] artifact_kind = \"tool\" marks a wheel that ships no import API; generate writes it to lifecycle.json, and score excludes such a wheel from the five checks the standard says judge a library (the sdk manifest, usage patterns, the quickstart, runnable examples and the discovery API), naming the reason. A wheel that declares nothing is a library",
+          "a declared purl may carry {version}, which generate replaces with the release version, so the purl is written once",
+          "conformance judges the cli family's first extension check (SHOULD): every command in a describe-v2 document says whether it calls a model. A describe-v1 document is excluded from it"
         ],
         "changed": [
           "errors use the standard's code where one of its five covers the failure: USAGE_ERROR and INVALID_PACKAGE_PATH are published as VALIDATION, EXECUTE_NOT_CONFIRMED as CONFIRMATION_REQUIRED, SURFACE_REMOVED as FLAG_REMOVED, and BUSY and UPDATE_CHECK_UNAVAILABLE as TRANSIENT. Each envelope carries the old name as legacy_code, which the next minor release drops",
@@ -180,7 +183,12 @@
           "miri.yaml pins the standard's checks package by commit and content digest, and the engine refuses any other package; the package's own digest does not cover its manifest",
           "--describe names the channel miri is on: identity.purl is pkg:generic with the repository's URL, distribution is private, identity.sbom names the release's SBOM, and the authoritative advisory source is the release's osv-advisories.zip. OSV's PyPI feed stays, for miri's dependencies only. It said pkg:pypi and open-source, where miri has never been",
           "check-update reads the latest release from GitHub's API with a token from GH_TOKEN or GITHUB_TOKEN, sent to api.github.com only, and the advisories from that release's archive. It read PyPI, which answered 404, so update_available was always null",
-          "the cli family's rules no longer call commands only miri has, so another CLI can pass them. The check that --describe marks commands mutating read the destructive marks before, and now reads the mutating ones"
+          "the cli family's rules no longer call commands only miri has, so another CLI can pass them. The check that --describe marks commands mutating read the destructive marks before, and now reads the mutating ones",
+          "miri judges against standard 0.10.0 (checks package miri_standard_checks-0.10.0, commit 8dadecc), and upgrade-metadata targets 0.10.0",
+          "the purl check accepts pkg:generic with a repository_url qualifier and fails pkg:generic without one; the registry check asks no project page of a pkg:generic package; the update-check check accepts a vcs-tags update check, and fails one that names a different channel from the purl",
+          "miri's own lifecycle.json names the channel --describe already did: pkg:generic with the repository's URL, private distribution, and a vcs-tags update check on GitHub's releases",
+          "a purl with qualifiers is read as a purl: generate and the purl check matched it with a regular expression that took ?repository_url=... as part of the version",
+          "an osv-local advisory source is written without an empty ecosystem field"
         ],
         "deprecated": [],
         "removed": []

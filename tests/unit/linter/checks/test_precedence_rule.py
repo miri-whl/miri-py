@@ -37,6 +37,7 @@ from miri_py.features.score.engine.implementations.history import _absent_prior_
 from miri_py.features.score.engine.implementations.network import (
     check_publish_attestations,
 )
+from tests.unit.linter.checks.test_library_only import LIBRARY_ONLY
 
 DUAL_FLAGGED = (
     "MIRI-PY-005",
@@ -47,6 +48,15 @@ DUAL_FLAGGED = (
     # 0.6.0: uncovered-delta joins - conditional on a real delta AND
     # needing the previous release.
     "MIRI-PY-043",
+    # 0.10.0: examples and discovery APIs judge a library only, and keep
+    # needing execution. The condition is a declaration the runner reads
+    # from policy, so it settles them before the capability. The standard
+    # names them in their own fires_when, read here rather than spelled.
+    *sorted(
+        check.id
+        for check in get_registry().active()
+        if check.id in LIBRARY_ONLY and check.requirements
+    ),
 )
 
 
@@ -69,8 +79,8 @@ def wheel() -> Path:
 class TestDualFlaggedChecks:
     """The five the standard names, and which the runner defers to."""
 
-    def test_the_standard_still_names_six(self, registry: CheckRegistry):
-        """A sixth would need its own decision, not this list's default."""
+    def test_the_standard_still_names_eight(self, registry: CheckRegistry):
+        """A ninth would need its own decision, not this list's default."""
         dual = sorted(
             check.id
             for check in registry.active()
@@ -79,7 +89,7 @@ class TestDualFlaggedChecks:
         assert dual == sorted(DUAL_FLAGGED), dual
 
     @pytest.mark.parametrize("check_id", DUAL_FLAGGED)
-    def test_every_dual_flagged_check_decides_for_itself(self, check_id: str):
+    def test_every_dual_flagged_check_settles_its_condition_first(self, check_id: str):
         """The runner hands all five over rather than skipping them.
 
         MIRI-PY-005 was held out while its implementation reported an
@@ -88,8 +98,16 @@ class TestDualFlaggedChecks:
         the runner masked that rather than fixing it. The implementation
         now excludes a private distribution and forfeits a public one it
         cannot reach, so the exception is gone.
+
+        Either the implementation decides (it is an offline fallback), or
+        the runner does, from a declared exclusion in the policy, before
+        it looks at capabilities. Both evaluate the condition first.
         """
-        assert check_id in get_policy().offline_fallbacks
+        policy = get_policy()
+        declared = frozenset().union(
+            *(exclusion.checks for exclusion in policy.declared_exclusions)
+        )
+        assert check_id in policy.offline_fallbacks | declared
 
 
 @pytest.mark.unit

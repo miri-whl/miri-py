@@ -256,6 +256,19 @@ RELEASES: Final[tuple[Release, ...]] = (
             "each release attaches a CycloneDX SBOM of what the wheel "
             "installs (miri_py-<version>.cdx.json) and osv-advisories.zip, "
             "an OSV archive of miri's own advisories; SHA256SUMS covers both",
+            '[tool.miri.lifecycle] artifact_kind = "tool" marks a wheel '
+            "that ships no import API; generate writes it to "
+            "lifecycle.json, and score excludes such a wheel from the five "
+            "checks the standard says judge a library (the sdk manifest, "
+            "usage patterns, the quickstart, runnable examples and the "
+            "discovery API), naming the reason. A wheel that declares "
+            "nothing is a "
+            "library",
+            "a declared purl may carry {version}, which generate replaces "
+            "with the release version, so the purl is written once",
+            "conformance judges the cli family's first extension check "
+            "(SHOULD): every command in a describe-v2 document says whether "
+            "it calls a model. A describe-v1 document is excluded from it",
         ],
         changed=[
             "errors use the standard's code where one of its five covers "
@@ -298,6 +311,22 @@ RELEASES: Final[tuple[Release, ...]] = (
             "so another CLI can pass them. The check that --describe marks "
             "commands mutating read the destructive marks before, and now "
             "reads the mutating ones",
+            "miri judges against standard 0.10.0 (checks package "
+            "miri_standard_checks-0.10.0, commit 8dadecc), and "
+            "upgrade-metadata targets 0.10.0",
+            "the purl check accepts pkg:generic with a repository_url "
+            "qualifier and fails pkg:generic without one; the registry "
+            "check asks no project page of a pkg:generic package; the "
+            "update-check check accepts a vcs-tags update check, and fails "
+            "one that names a different channel from the purl",
+            "miri's own lifecycle.json names the channel --describe already "
+            "did: pkg:generic with the repository's URL, private "
+            "distribution, and a vcs-tags update check on GitHub's releases",
+            "a purl with qualifiers is read as a purl: generate and the "
+            "purl check matched it with a regular expression that took "
+            "?repository_url=... as part of the version",
+            "an osv-local advisory source is written without an empty "
+            "ecosystem field",
         ],
     ),
 )

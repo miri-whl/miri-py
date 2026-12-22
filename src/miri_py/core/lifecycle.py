@@ -91,6 +91,22 @@ class UpdateCheckType(StrEnum):
 
     PYPI_JSON = "pypi-json"
     PEP700_INDEX = "pep700-index"
+    #: 0.10.0: the source repository's tags or releases listing, for a
+    #: wheel no index distributes. It pairs with a `pkg:generic` purl.
+    VCS_TAGS = "vcs-tags"
+
+
+class ArtifactKind(StrEnum):
+    """What a wheel is for: `lifecycle-v1.json`'s `artifact_kind` (0.10.0).
+
+    A library offers an import API, and five MIRI-PY checks judge it. A
+    tool is driven through a command line or an MCP server, with no
+    import API it asks anyone to use, and is excluded from them. Absent
+    means library; a wheel that ships both is a library.
+    """
+
+    LIBRARY = "library"
+    TOOL = "tool"
 
 
 class AdvisorySourceKind(StrEnum):
@@ -132,7 +148,10 @@ class AdvisorySource(BaseModel):
     model_config = ConfigDict(frozen=True, extra="allow")
 
     type: str = Field(default="")
-    ecosystem: str = Field(default="")
+    # None, not "": an osv-local archive or an internal endpoint indexes
+    # no ecosystem, and the builder wrote `"ecosystem": ""` for one,
+    # which says a field is set that means nothing.
+    ecosystem: str | None = Field(default=None)
     url: str = Field(default="")
     authoritative: bool | None = Field(default=None)
 

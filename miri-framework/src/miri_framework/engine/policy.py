@@ -29,8 +29,9 @@ from pathlib import Path
 from typing import Final
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from ..artifact import ArtifactContext
 from ..config import current
 from .registry import CheckRegistry, get_registry
 
@@ -47,6 +48,7 @@ KEY_VACUOUS_ARTIFACT: Final[str] = "artifact"
 KEY_VACUOUS_NOTE: Final[str] = "note"
 KEY_CORE_PROFILE: Final[str] = "core"
 KEY_OFFLINE_FALLBACKS: Final[str] = "offline_fallbacks"
+KEY_DECLARED_EXCLUSIONS: Final[str] = "declared_exclusions"
 
 
 class CheckPolicyError(Exception):
@@ -68,6 +70,48 @@ class VacuousPassNote(BaseModel):
     note: str = ""
 
 
+class DeclaredExclusion(BaseModel):
+    """Checks a declaration in the artifact takes out of scope.
+
+    Standard 0.10.0 made five MIRI-PY checks apply to a library only, and
+    a wheel says it is not one by declaring `artifact_kind: "tool"` in
+    `lifecycle.json`. The kind is read from the declaration and never
+    inferred. Being data, the condition is settled before any capability,
+    as the precedence rule asks, for a declarative rule as much as a
+    native one.
+
+    Attributes:
+        document: The metadata document holding the declaration.
+        field: The top-level field read.
+        equals: The value that excludes.
+        reason: What a reader is told, the standard's "the exclusion and
+            its reason".
+        checks: The checks it excludes.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    document: str
+    field: str
+    equals: str
+    reason: str
+    checks: frozenset[str]
+
+    def applies(self, context: ArtifactContext) -> bool:
+        """Whether the artifact makes this declaration.
+
+        Args:
+            context: The artifact.
+
+        Returns:
+            True only when the document parses and the field holds the
+            value. An absent or unreadable document declares nothing, so
+            the checks stay in scope and judge it themselves.
+        """
+        document, _problem = context.document(self.document)
+        return document is not None and document.get(self.field) == self.equals
+
+
 class CheckPolicy(BaseModel):
     """What miri-py decides about the committee's checks.
 
@@ -80,6 +124,8 @@ class CheckPolicy(BaseModel):
             regenerate command when any is a failure root.
         core_profile: The check ids making up the ``core`` conformance
             profile. Core-conforming = every MUST in this set passes.
+        declared_exclusions: Checks an artifact's own declaration takes
+            out of scope, settled before any capability.
         offline_fallbacks: Checks with a normative offline fallback —
             the runner hands them to their implementation even when a
             declared capability is missing, because the standard says
@@ -102,6 +148,22 @@ class CheckPolicy(BaseModel):
     offline_fallbacks: frozenset[str] = Field(default_factory=frozenset)
     vacuous_pass_notes: dict[str, VacuousPassNote] = Field(default_factory=dict)
     conditional_documents: dict[str, str] = Field(default_factory=dict)
+    declared_exclusions: tuple[DeclaredExclusion, ...] = Field(default=())
+
+    def exclusion_for(self, check_id: str, context: ArtifactContext) -> str:
+        """Why the artifact's own declarations take a check out of scope.
+
+        Args:
+            check_id: The check about to run.
+            context: The artifact.
+
+        Returns:
+            The reason, or an empty string when nothing excludes it.
+        """
+        for exclusion in self.declared_exclusions:
+            if check_id in exclusion.checks and exclusion.applies(context):
+                return exclusion.reason
+        return ""
 
     def cascade_root(self, check_id: str, failed_ids: frozenset[str]) -> str:
         """The furthest failed prerequisite a failed check traces to.
@@ -207,8 +269,19 @@ def load_policy(registry: CheckRegistry, directory: Path | None = None) -> Check
     )
     profiles = _read(directory, FILE_PROFILES, frozenset({KEY_CORE_PROFILE}))
     capabilities = _read(
-        directory, FILE_CAPABILITIES, frozenset({KEY_OFFLINE_FALLBACKS})
+        directory,
+        FILE_CAPABILITIES,
+        frozenset({KEY_OFFLINE_FALLBACKS, KEY_DECLARED_EXCLUSIONS}),
     )
+    try:
+        declared_exclusions = tuple(
+            DeclaredExclusion.model_validate(entry)
+            for entry in capabilities.get(KEY_DECLARED_EXCLUSIONS) or []
+        )
+    except ValidationError as error:
+        raise CheckPolicyError(
+            f"{FILE_CAPABILITIES}:{KEY_DECLARED_EXCLUSIONS}: {error}"
+        ) from error
 
     prerequisites: dict[str, str] = relations.get(KEY_PREREQUISITES) or {}
     policy = CheckPolicy(
@@ -218,6 +291,7 @@ def load_policy(registry: CheckRegistry, directory: Path | None = None) -> Check
         ),
         core_profile=frozenset(profiles.get(KEY_CORE_PROFILE) or []),
         offline_fallbacks=frozenset(capabilities.get(KEY_OFFLINE_FALLBACKS) or []),
+        declared_exclusions=declared_exclusions,
         conditional_documents={
             check_id: str((entry or {}).get(KEY_VACUOUS_ARTIFACT, ""))
             for check_id, entry in (
@@ -258,6 +332,12 @@ def load_policy(registry: CheckRegistry, directory: Path | None = None) -> Check
         registry,
         f"{FILE_CAPABILITIES}:{KEY_OFFLINE_FALLBACKS}",
     )
+    for exclusion in policy.declared_exclusions:
+        _require_active(
+            exclusion.checks,
+            registry,
+            f"{FILE_CAPABILITIES}:{KEY_DECLARED_EXCLUSIONS}",
+        )
 
     for check_id, parent in policy.prerequisites.items():
         if check_id == parent:
