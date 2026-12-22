@@ -28,9 +28,10 @@ from miri_framework.engine.runner import run_family_checks
 
 FAMILY: Final[str] = "cli"
 CORE_FLAG: Final[str] = "--core"
-FULL_ONLY: Final[frozenset[str]] = frozenset(
-    {"MIRI-CLI-025", "MIRI-CLI-029", "MIRI-CLI-033"}
-)
+#: The Core profile, by check number, as `standards/cli/linter-checklist.md`
+#: defines it: 001 to 024 and 039 to 043. Numbers, not ids, so a check is
+#: never named by its spelling here.
+CORE_NUMBERS: Final[frozenset[int]] = frozenset((*range(1, 25), *range(39, 44)))
 PASSED: Final[frozenset[str]] = frozenset({"pass", "passed"})
 SKIPPED: Final[frozenset[str]] = frozenset({"skip", "skipped"})
 MESSAGE_WIDTH: Final[int] = 110
@@ -71,7 +72,7 @@ def main(argv: list[str]) -> int:
         status = row.get("status")
         if status in SKIPPED:
             continue
-        if core and check_id in FULL_ONLY:
+        if core and int(str(check_id).rsplit("-", 1)[-1]) not in CORE_NUMBERS:
             continue
         violations = row.get("violations") or row.get("violation_detail") or []
         message = violations[0].get("message", "")[:MESSAGE_WIDTH] if violations else ""

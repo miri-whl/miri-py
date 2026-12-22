@@ -4,7 +4,7 @@
 
 **Status: audit complete, no code changed.** It ran on 2026-12-15 against `main` at
 `6bd9031` (miri-py 0.11.2 plus the 0.11.3 fixes). It measures miri-py against the arghos
-MCP blueprint (`arghos/docs/mcp-blueprint.md`, release 0.10.0 of arghos), which describes
+MCP blueprint (`arghos/docs/design/mcp-blueprint.md`, release 0.10.0 of arghos), which describes
 how a project with a CLI adds an MCP server that gives an agent the same operations.
 The plan that follows from it is phase 0.12.0 in the memory bank.
 

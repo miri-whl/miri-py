@@ -58,7 +58,7 @@ is missing. `analyze-code` keeps the integrations when 0.14.0 deletes the rest o
 The `rules/` engine described here until 0.7.4 is **gone**, and so is the `miri lint` command it backed
 (removed in 0.7.0). Nothing imports either; if you find a reference, it is stale.
 
-**Scoring** (`linter/scoring/`): four pluggable methods (weighted linear, exponential decay, tiered penalty,
+**Scoring** (`miri_framework.scoring`, in `miri-framework/src/`; `linter/scoring/` is a re-export shim until 0.14.0): four pluggable methods (weighted linear, exponential decay, tiered penalty,
 risk-weighted) with strict/balanced/lenient presets via `factory.py`.
 
 ## Current direction: Phase 0.7.4 (read this first for any linter/scoring work)
