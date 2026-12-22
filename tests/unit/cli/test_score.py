@@ -152,7 +152,8 @@ class TestArgumentEnvelope:
         assert result.exit_code == 2
         payload = json.loads(result.stdout)
         assert payload["ok"] is False
-        assert payload["error"]["code"] == "INVALID_PACKAGE_PATH"
+        assert payload["error"]["code"] == "VALIDATION"
+        assert payload["error"]["legacy_code"] == "INVALID_PACKAGE_PATH"
 
     def test_missing_wheel_rich_stays_human(self):
         """Without --json the failure is a plain human message, exit 2."""
@@ -173,7 +174,7 @@ class TestArgumentEnvelope:
             ],
         )
         assert result.exit_code == 2
-        assert json.loads(result.stdout)["error"]["code"] == "INVALID_PACKAGE_PATH"
+        assert json.loads(result.stdout)["error"]["code"] == "VALIDATION"
 
 
 @pytest.mark.unit
@@ -208,7 +209,8 @@ class TestExecuteConfirmationGate:
         assert result.exit_code == 2
         assert not gate.called
         payload = json.loads(result.stdout)
-        assert payload["error"]["code"] == "EXECUTE_NOT_CONFIRMED"
+        assert payload["error"]["code"] == "CONFIRMATION_REQUIRED"
+        assert payload["error"]["legacy_code"] == "EXECUTE_NOT_CONFIRMED"
 
     def test_yes_flag_is_consent(self, tmp_path, monkeypatch):
         """--yes passes the gate (run_checks is reached)."""

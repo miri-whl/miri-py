@@ -1,6 +1,10 @@
 # Structured errors: an induced failure answers on the machine channel
 # with ok false and a documented error.code, never Click prose.
 # Mirrors tests/unit/cli/test_score.py TestArgumentEnvelope.
+# A path that is not a wheel is invalid input, so the standard code is
+# VALIDATION (error-envelope.md §4). INVALID_INPUT is the Discovery
+# Contract's refinement of VALIDATION (§6), and a surface that raises it
+# instead has answered correctly, so the rule accepts it too.
 check: MIRI-CLI-013
 rule:
   operator: cli.invoke
@@ -9,5 +13,5 @@ rule:
     exit_code: {ne: 0}
     stdout_json:
       ok: {eq: false}
-      error.code: {eq: INVALID_PACKAGE_PATH}
+      error.code: {in: [VALIDATION, INVALID_INPUT]}
       schema_version: {matches: "^[0-9]+$"}

@@ -382,7 +382,8 @@ class TestRemovedSurfaces:
             payload = json.loads(completed.stdout)
             assert payload["ok"] is False
             error = payload["error"]
-            assert error["code"] == "SURFACE_REMOVED"
+            assert error["code"] == "FLAG_REMOVED"
+            assert error["legacy_code"] == "SURFACE_REMOVED"
             assert error["retryable"] is False
             assert error["suggestions"]
             assert error["details"]["removed_in"] == record.removed_in
@@ -400,7 +401,8 @@ class TestRemovedSurfaces:
     def test_a_typo_is_still_a_usage_error(self):
         """The removal path must not swallow ordinary mistakes."""
         payload = json.loads(_run("--json", "nonsense-command").stdout)
-        assert payload["error"]["code"] == "USAGE_ERROR"
+        assert payload["error"]["code"] == "VALIDATION"
+        assert payload["error"]["legacy_code"] == "USAGE_ERROR"
 
 
 class TestSafetyAnnotations:

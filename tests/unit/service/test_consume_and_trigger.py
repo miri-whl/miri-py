@@ -78,7 +78,8 @@ class TestTheConsumeCommand:
         document = json.loads(result.stdout)
         assert result.exit_code == 1
         assert document["ok"] is False
-        assert document["error"]["code"] == ErrorCode.INVALID_PACKAGE_PATH
+        assert document["error"]["code"] == ErrorCode.VALIDATION
+        assert document["error"]["legacy_code"] == ErrorCode.INVALID_PACKAGE_PATH
 
 
 @pytest.mark.unit
@@ -97,7 +98,8 @@ class TestRespondToEvent:
         with pytest.raises(ServiceError) as raised:
             respond_to_event(json.dumps({"kind": "no.such.kind"}))
 
-        assert raised.value.code is ErrorCode.VALIDATION_ERROR
+        assert raised.value.code is ErrorCode.VALIDATION
+        assert raised.value.legacy_code is ErrorCode.VALIDATION_ERROR
         assert raised.value.details is not None
         problems = raised.value.details["errors"]
         assert isinstance(problems, list)
@@ -119,7 +121,8 @@ class TestTheTriggerCommand:
 
         document = json.loads(result.stdout)
         assert result.exit_code == 1
-        assert document["error"]["code"] == ErrorCode.USAGE_ERROR
+        assert document["error"]["code"] == ErrorCode.VALIDATION
+        assert document["error"]["legacy_code"] == ErrorCode.USAGE_ERROR
 
     def test_an_answer_is_one_json_document(self) -> None:
         """The response envelope, on stdout, exit 0."""

@@ -128,6 +128,7 @@ def report_service_error(
             details=error.details,
             suggestions=error.suggestions,
             command=command,
+            legacy_code=error.legacy_code,
         )
     miri_ctx.console.print(f"[red]✗ {escape(error.message)}[/red]")
     for suggestion in error.machine_error(command).suggestions:

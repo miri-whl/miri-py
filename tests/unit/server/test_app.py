@@ -102,13 +102,14 @@ class TestAnswering:
         """A path out of the project is refused with the field named."""
         body = document(tmp_path, "check", {"path": ".."})
         assert body["ok"] is False
-        assert body["error"]["code"] == "USAGE_ERROR"
+        assert body["error"]["code"] == "VALIDATION"
         assert body["error"]["details"] == {"field": "path"}
 
     def test_a_missing_wheel_is_an_invalid_package_path(self, tmp_path: Path) -> None:
         """The code the command gives the same mistake."""
         body = document(tmp_path, "score", {"wheel": "dist/none.whl"})
-        assert body["error"]["code"] == "INVALID_PACKAGE_PATH"
+        assert body["error"]["code"] == "VALIDATION"
+        assert body["error"]["legacy_code"] == "INVALID_PACKAGE_PATH"
 
     def test_a_crash_keeps_its_trace_in_the_log(
         self,
@@ -141,7 +142,7 @@ class TestSuggestionsNameRealSurfaces:
     def test_run_status_points_at_no_command(self, tmp_path: Path) -> None:
         """`miri run_status` exits 2; the message says what to do instead."""
         body = document(tmp_path, "run_status", {"run": "build-00000000"})
-        assert body["error"]["code"] == "USAGE_ERROR"
+        assert body["error"]["code"] == "VALIDATION"
         assert "run_status without a run" in body["error"]["message"]
         assert not any(
             "miri run_status" in line for line in body["error"]["suggestions"]

@@ -307,24 +307,35 @@ instead of prose:
 
 ```json
 {"schema_version": "1", "ok": false,
- "error": {"code": "INVALID_PACKAGE_PATH", "message": "..."}}
+ "error": {"code": "VALIDATION", "legacy_code": "INVALID_PACKAGE_PATH",
+           "message": "...", "retryable": false, "suggestions": ["..."]}}
 ```
 
-Error codes are a closed, documented set — codes are added, never renamed —
-so agents and scripts can branch on `error.code` while the human-facing
-`message` stays free to change:
+Error codes are a closed, documented set, so agents and scripts can branch on `error.code` while the
+human-facing `message` stays free to change. miri raises the MIRI Standard's five codes wherever their meaning
+applies (`standards/error-envelope.md` §4), and its own codes only for situations none of the five covers. A
+caller that knows only the standard codes can branch on every miri error, and `retryable` says whether the
+same call can succeed later.
+
+The standard codes:
 
 | Code | Meaning |
 |------|---------|
-| `USAGE_ERROR` | Bad flags or arguments — the invocation itself was malformed |
-| `SURFACE_REMOVED` | The command existed in an earlier release and was removed; the payload names the replacement, so this is distinguishable from a typo |
-| `INVALID_PACKAGE_PATH` | Target is not a lintable package (.whl or project dir) |
-| `VALIDATION_ERROR` | Validation run failed before producing a result |
+| `VALIDATION` | Malformed or invalid input: a bad flag or argument, a path that is not a wheel or project, a `--since` that is not a version, an event that does not satisfy `agent-event-v1`. Fix the input |
+| `CONFIRMATION_REQUIRED` | A destructive action was called without the confirmation it needs: `--execute` on a non-interactive run without `--yes` or `MIRI_EXECUTE=1`, or a gated MCP tool of `miri serve` without a valid `confirm` token from its plan tool. Nothing was written or run |
+| `FLAG_REMOVED` | The command existed in an earlier release and was removed; `details` names the release, and the suggestions name the replacement, so this is distinguishable from a typo |
+| `TRANSIENT` | The same call may succeed later (`retryable: true`). A gated MCP tool was called while another gated run was under way: the token was not spent, so call again once that run ends (`run_status` follows it, `cancel_run` stops it). After a run that changed the project, such as a build, the retry is refused with `CONFIRMATION_REQUIRED`; plan again |
+
+`AUTH`, the fifth, is never raised: no miri surface takes credentials.
+
+miri's own codes:
+
+| Code | Meaning |
+|------|---------|
+| `VALIDATION_ERROR` | The project failed validation, so `build` refused to run, or the validator itself failed before producing a result. Not bad input, which is `VALIDATION` |
 | `INIT_FAILED` | Project initialization could not complete |
 | `DIAGNOSTICS_FAILED` | `doctor` could not complete its checks |
 | `RENDER_FAILED` | A report renderer (e.g. PDF) failed |
-| `UPDATE_CHECK_UNAVAILABLE` | Reserved: a manifest consultation failed in a non-recoverable way (an unreachable manifest is NOT an error — `check-update` reports the tri-state `update_available: null` and exits 0) |
-| `EXECUTE_NOT_CONFIRMED` | `--execute` refused on a non-interactive run without explicit consent (`--yes` or `MIRI_EXECUTE=1`) |
 | `CONFLICT` | `--expected-version` no longer holds — the metadata changed since you read it, and nothing was written. Exits `3` |
 | `ANALYSIS_FAILED` | `analyze-code` did not complete — reported instead of an empty result, which would read as "analyzed and found nothing" |
 | `GENERATION_FAILED` | `generate` stopped before or during writing metadata |
@@ -332,8 +343,21 @@ so agents and scripts can branch on `error.code` while the human-facing
 | `VERIFICATION_FAILED` | `build --verify` produced the wheel and the gate rejected it. Distinct from `BUILD_FAILED` because the artifact is on disk and `miri score` will explain why; `details.must_failures` names the checks |
 | `NOT_IMPLEMENTED` | Command or mode is not available in this build |
 | `INTERNAL_ERROR` | Unexpected failure; re-run with `--verbose` for details |
-| `CONFIRMATION_REQUIRED` | An MCP tool of `miri serve` that writes into the project or runs its code was called without a valid `confirm` token from its plan tool; nothing was written or run |
-| `BUSY` | A gated MCP tool of `miri serve` was called while another gated run was under way. Retryable: the token was not spent, so call again once that run ends (`run_status` follows it, `cancel_run` stops it). The retry still checks the token, and after a run that changed the project, such as a build, it is refused with `CONFIRMATION_REQUIRED`; plan again |
+
+Renamed to the standard codes. Each still appears, for one minor release, as `legacy_code` beside the
+standard code it became, so a caller branching on the old name keeps working (§7):
+
+| Code | Published as |
+|------|--------------|
+| `USAGE_ERROR` | `VALIDATION` |
+| `INVALID_PACKAGE_PATH` | `VALIDATION` |
+| `EXECUTE_NOT_CONFIRMED` | `CONFIRMATION_REQUIRED` |
+| `SURFACE_REMOVED` | `FLAG_REMOVED` |
+| `BUSY` | `TRANSIENT` |
+| `UPDATE_CHECK_UNAVAILABLE` | `TRANSIENT`. Reserved: an unreachable manifest is not an error, and `check-update` reports `update_available: null` and exits 0 |
+
+A malformed event to `miri trigger` used to be `VALIDATION_ERROR`; it is now `VALIDATION`, with
+`legacy_code: "VALIDATION_ERROR"`.
 
 ### 🚦 **Exit Codes**
 

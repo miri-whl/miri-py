@@ -14,8 +14,15 @@ from typing import Final
 from packaging.version import InvalidVersion, Version
 
 from miri_framework.cli.distribution import ChangelogPayload, Release
+from miri_framework.cli.output import ErrorCode
 
+from ....constants.errors import ExitCode
 from ....core.deprecations import deprecations_in
+from ....core.service import ServiceError
+
+ERROR_SINCE_NOT_A_VERSION: Final[str] = (
+    "--since {value!r} is not a version; give one such as 0.11.0"
+)
 
 # The authoritative release history, newest last. Surfaces named here are
 # CLI commands/flags; schema bumps and exit-code changes belong here too.
@@ -228,21 +235,27 @@ def changelog(since_version: str | None = None) -> ChangelogPayload:
 
     Args:
         since_version: Only releases after this version; None for all.
-            A string that is not a version is compared as text, so a
-            malformed `--since` narrows the list rather than failing.
 
     Returns:
         The change feed `miri changelog --json` publishes.
+
+    Raises:
+        ServiceError: VALIDATION when `since_version` is not a version. It
+            used to be compared as text, which answered `ok: true` with a
+            list a caller took for a delta; the standard's error envelope
+            (§4) forbids accepting an invalid value and reporting success.
     """
     releases = list(RELEASES)
     if since_version is None:
         return ChangelogPayload(releases=releases)
     try:
         threshold = Version(since_version)
-    except InvalidVersion:
-        return ChangelogPayload(
-            releases=[r for r in releases if r.version > since_version]
-        )
+    except InvalidVersion as error:
+        raise ServiceError(
+            ErrorCode.VALIDATION,
+            ERROR_SINCE_NOT_A_VERSION.format(value=since_version),
+            exit_code=ExitCode.INVALID_USAGE,
+        ) from error
     return ChangelogPayload(
         releases=[r for r in releases if Version(r.version) > threshold]
     )

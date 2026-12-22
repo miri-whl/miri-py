@@ -35,7 +35,12 @@ from tests.support.mcp_client import document  # noqa: E402
 pytestmark = [pytest.mark.integration]
 
 REFUSED: Final[str] = "CONFIRMATION_REQUIRED"
-BUSY: Final[str] = "BUSY"
+#: A gated call while another gated run is under way: the standard's
+#: TRANSIENT, carrying miri's old name BUSY as legacy_code (error-envelope.md §7).
+BUSY: Final[str] = "TRANSIENT"
+BUSY_LEGACY: Final[str] = "BUSY"
+#: Bad input, which miri called USAGE_ERROR before the standard's rename.
+BAD_INPUT: Final[str] = "VALIDATION"
 #: How long a test lets a run take before it calls the run stuck.
 RUN_SECONDS: Final[float] = 60.0
 ENDED: Final[frozenset[str]] = frozenset({"finished", "failed", "cancelled"})
@@ -447,6 +452,7 @@ class TestOneGatedRunAtATime:
         refused = document(served, "init", arguments)
 
         assert refused["error"]["code"] == BUSY
+        assert refused["error"]["legacy_code"] == BUSY_LEGACY
         assert refused["error"]["retryable"] is True
         assert going.run in refused["error"]["message"]
         assert _snapshot(served) == before
@@ -485,7 +491,7 @@ class TestOneGatedRunAtATime:
     def test_a_run_this_server_did_not_start_is_named(self, served: Path) -> None:
         """An unknown id is a usage error, not an empty answer."""
         body = document(served, "run_status", {"run": "build-00000000"})
-        assert body["error"]["code"] == "USAGE_ERROR"
+        assert body["error"]["code"] == BAD_INPUT
         assert "did not start run" in body["error"]["message"]
 
 
@@ -532,7 +538,7 @@ class TestNothingThroughALinkOut:
         """No token is issued for a run that would write outside."""
         _door(served, inside, elsewhere)
         body = document(served, tool, {"path": PROJECT})
-        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert body["error"]["code"] == BAD_INPUT, body
         assert "symbolic link" in body["error"]["message"]
         assert "confirm" not in body
         assert list(elsewhere.iterdir()) == []
@@ -548,7 +554,7 @@ class TestNothingThroughALinkOut:
             served, "generate", {"path": PROJECT, "confirm": planned["confirm"]}
         )
 
-        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert body["error"]["code"] == BAD_INPUT, body
         assert list(elsewhere.iterdir()) == []
 
     def test_a_linked_package_init_is_refused(
@@ -568,7 +574,7 @@ class TestNothingThroughALinkOut:
 
         body = document(served, "plan_generate", {"path": PROJECT})
 
-        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert body["error"]["code"] == BAD_INPUT, body
         assert str(init) in body["error"]["details"]["outside"]
         assert "confirm" not in body
         assert target.read_bytes() == before
@@ -584,7 +590,7 @@ class TestNothingThroughALinkOut:
 
         body = document(served, "plan_generate", {"path": PROJECT})
 
-        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert body["error"]["code"] == BAD_INPUT, body
         assert "confirm" not in body
         assert _snapshot(elsewhere) == before
 
@@ -594,5 +600,5 @@ class TestNothingThroughALinkOut:
         """The argument is checked through the link, as every path is."""
         (served / "dist").symlink_to(elsewhere, target_is_directory=True)
         body = document(served, "plan_build", {"path": PROJECT, "output_dir": "dist"})
-        assert body["error"]["code"] == "USAGE_ERROR", body
+        assert body["error"]["code"] == BAD_INPUT, body
         assert "outside the project folder" in body["error"]["message"]

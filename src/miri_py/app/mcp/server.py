@@ -67,8 +67,11 @@ and a path outside it is refused.
 Every tool returns the document the matching miri command prints with \
 --json. Most carry schema_version, ok and the command's own fields; score \
 returns the lint-report-v1 document itself. A failure returns ok: false and \
-an error with a machine code (USAGE_ERROR, INVALID_PACKAGE_PATH, ...) and \
-suggestions. A non-compliant project or a failing check is a result, not an \
+an error with a machine code and suggestions. The codes are the MIRI \
+Standard's (VALIDATION, CONFIRMATION_REQUIRED, TRANSIENT, FLAG_REMOVED) \
+wherever one applies, and miri's own otherwise; a renamed code also \
+carries its old name as legacy_code. retryable says whether the same call \
+can succeed later. A non-compliant project or a failing check is a result, not an \
 error.
 
 Start with score on the built wheel. Its first_move groups the failing MUST \
@@ -94,7 +97,7 @@ background: run_status (with wait_seconds to wait for the end) gives the \
 run's step and, once it ends, the document its command prints or its \
 error, and cancel_run stops it at its next step. The server makes one \
 gated run at a time; a gated call while one is under way is refused with \
-BUSY, which is retryable. The token is not spent, but the retry still \
+TRANSIENT, which is retryable. The token is not spent, but the retry still \
 checks it: after a run that changed the project (a build does) it is \
 refused, and you plan again.
 

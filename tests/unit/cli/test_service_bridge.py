@@ -108,7 +108,8 @@ class TestReportServiceError:
 
         document = json.loads(capsys.readouterr().out)
         assert document["ok"] is False
-        assert document["error"]["code"] == ErrorCode.INVALID_PACKAGE_PATH.value
+        assert document["error"]["code"] == ErrorCode.VALIDATION.value
+        assert document["error"]["legacy_code"] == ErrorCode.INVALID_PACKAGE_PATH.value
         assert exited.value.code == 2
 
     def test_a_person_reads_the_message_and_suggestions(self) -> None:
