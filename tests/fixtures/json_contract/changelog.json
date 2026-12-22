@@ -170,7 +170,10 @@
           "each release attaches a CycloneDX SBOM of what the wheel installs (miri_py-<version>.cdx.json) and osv-advisories.zip, an OSV archive of miri's own advisories; SHA256SUMS covers both",
           "[tool.miri.lifecycle] artifact_kind = \"tool\" marks a wheel that ships no import API; generate writes it to lifecycle.json, and score excludes such a wheel from the five checks the standard says judge a library (the sdk manifest, usage patterns, the quickstart, runnable examples and the discovery API), naming the reason. A wheel that declares nothing is a library",
           "a declared purl may carry {version}, which generate replaces with the release version, so the purl is written once",
-          "conformance judges the cli family's first extension check (SHOULD): every command in a describe-v2 document says whether it calls a model. A describe-v1 document is excluded from it"
+          "conformance judges the cli family's first extension check (SHOULD): every command in a describe-v2 document says whether it calls a model. A describe-v1 document is excluded from it",
+          "conformance --previous FILE takes the previous release's saved --describe, and the checks that compare releases run only with it; without it they are forfeited as previous_release_unavailable",
+          "conformance --network lets the judge reach the network itself; without it the checks that need it are forfeited as network_unavailable. serve's conformance tool takes both, and is marked open-world",
+          "each outcome in the conformance report carries skip_reason, so a skipped check says whether it has no rule yet, needs --previous or --network, or does not apply"
         ],
         "changed": [
           "errors use the standard's code where one of its five covers the failure: USAGE_ERROR and INVALID_PACKAGE_PATH are published as VALIDATION, EXECUTE_NOT_CONFIRMED as CONFIRMATION_REQUIRED, SURFACE_REMOVED as FLAG_REMOVED, and BUSY and UPDATE_CHECK_UNAVAILABLE as TRANSIENT. Each envelope carries the old name as legacy_code, which the next minor release drops",
@@ -188,7 +191,9 @@
           "the purl check accepts pkg:generic with a repository_url qualifier and fails pkg:generic without one; the registry check asks no project page of a pkg:generic package; the update-check check accepts a vcs-tags update check, and fails one that names a different channel from the purl",
           "miri's own lifecycle.json names the channel --describe already did: pkg:generic with the repository's URL, private distribution, and a vcs-tags update check on GitHub's releases",
           "a purl with qualifiers is read as a purl: generate and the purl check matched it with a regular expression that took ?repository_url=... as part of the version",
-          "an osv-local advisory source is written without an empty ecosystem field"
+          "an osv-local advisory source is written without an empty ecosystem field",
+          "the teaching-error check for removed surfaces follows the standard: it finds them by diffing the previous release's --describe against the current one, adds the ones miri-cli.json lists, and is forfeited without --previous. It ran from miri-cli.json alone",
+          "a cli check with no rule yet is reported as not_implemented; it said execution_disabled, which no flag recovers"
         ],
         "deprecated": [],
         "removed": []

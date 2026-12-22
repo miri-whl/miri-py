@@ -180,6 +180,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         title="Run a behavioural check family against miri",
         answer=meta.conformance,
         commands=("conformance",),
+        open_world=True,
     ),
     ToolSpec(
         name="version",

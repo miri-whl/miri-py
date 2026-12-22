@@ -49,21 +49,48 @@ COMMAND_NAME: Final[str] = "conformance"
     help="The subject's miri-cli.json: its own error codes and the surfaces "
     "it removed. Default: miri-cli.json in the current folder, if any.",
 )
+@click.option(
+    "--previous",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=None,
+    help="The previous release's --describe, saved as JSON. The checks that "
+    "compare releases (changelog coverage, the grace period, no silent "
+    "removals) are forfeited without it.",
+)
+@click.option(
+    "--network",
+    is_flag=True,
+    default=False,
+    help="Let the judge reach the network itself, to fetch the SBOM and "
+    "query the advisory sources the subject's --describe names. Without "
+    "it those checks are forfeited. The subject's own network use, such as "
+    "its check-update, happens either way.",
+)
 @json_output_option
 @click.pass_context
 def conformance(
-    ctx: click.Context, family: str, subject: str, declarations: Path | None
+    ctx: click.Context,
+    family: str,
+    subject: str,
+    declarations: Path | None,
+    previous: Path | None,
+    network: bool,
 ) -> None:
     """🧪 Run a standard check family against this CLI, or another with --subject.
 
     Examples:
         miri conformance --json
         miri conformance --subject arghos --json
+        miri conformance --previous describe-0.12.0.json --network --json
     """
     miri_ctx = MIRIContext.of(ctx)
     try:
         report = run_conformance(
-            DrivableFamily(family), shlex.split(subject), declarations
+            DrivableFamily(family),
+            shlex.split(subject),
+            declarations,
+            previous=previous,
+            network=network,
         )
     except ServiceError as error:
         report_service_error(miri_ctx, error, COMMAND_NAME)

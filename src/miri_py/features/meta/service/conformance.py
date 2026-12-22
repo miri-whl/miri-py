@@ -13,6 +13,7 @@ coverage is visible and never silently passed.
 
 from __future__ import annotations
 
+import dataclasses
 import shutil
 from collections.abc import Sequence
 from enum import StrEnum
@@ -22,13 +23,13 @@ from typing import Final
 from miri_framework.cli.conformance import ConformanceReport, build_report
 from miri_framework.cli.output import ErrorCode
 from miri_framework.engine.runner import run_family_checks
-from miri_framework.operators.cli_subject import (
+from miri_framework.operators.cli_declarations import (
     DECLARATIONS_FILENAME,
-    CliSubject,
     Declarations,
     DeclarationsError,
     load_declarations,
 )
+from miri_framework.operators.cli_subject import CliSubject, load_previous
 
 from ....constants.errors import ExitCode
 from ....core.service import ServiceError
@@ -39,6 +40,9 @@ ERROR_SUBJECT_FAMILY: Final[str] = (
 )
 ERROR_NO_PROGRAM: Final[str] = (
     "no program {program!r} to judge: it is not on PATH and is not a file"
+)
+ERROR_BAD_PREVIOUS: Final[str] = (
+    "--previous must be the previous release's saved --describe JSON: {problem}"
 )
 
 
@@ -112,10 +116,39 @@ def _declared(path: Path) -> Declarations:
         ) from error
 
 
+def _given(judged: CliSubject, previous: Path | None, network: bool) -> CliSubject:
+    """The subject, with what the run was given beyond the program itself.
+
+    Args:
+        judged: The subject.
+        previous: The previous release's saved `--describe`, or None.
+        network: Whether the judge may reach the network itself.
+
+    Returns:
+        The subject carrying both.
+
+    Raises:
+        ServiceError: VALIDATION when the previous release's file is not a
+            usable `--describe` document.
+    """
+    reading = None
+    if previous is not None:
+        reading = load_previous(previous)
+        if reading.problem:
+            raise ServiceError(
+                ErrorCode.VALIDATION,
+                ERROR_BAD_PREVIOUS.format(problem=reading.problem),
+                exit_code=ExitCode.INVALID_USAGE,
+            )
+    return dataclasses.replace(judged, previous=reading, network=network)
+
+
 def run_conformance(
     family: DrivableFamily = DrivableFamily.CLI,
     subject: Sequence[str] = (),
     declarations: Path | None = None,
+    previous: Path | None = None,
+    network: bool = False,
 ) -> ConformanceReport:
     """Run one check family against a CLI.
 
@@ -128,15 +161,24 @@ def run_conformance(
             for this CLI.
         declarations: The program's declarations file, when not the
             default.
+        previous: The previous release's saved `--describe` JSON. The
+            checks that compare releases forfeit without it.
+        network: Let the judge reach the network itself, to fetch what
+            the subject's `--describe` points at. The subject's own
+            network use doesn't depend on it.
 
     Returns:
         The report `miri conformance --json` publishes.
 
     Raises:
-        ServiceError: VALIDATION when the subject or its declarations
-            cannot be judged.
+        ServiceError: VALIDATION when the subject, its declarations or the
+            previous release's file cannot be judged.
     """
-    judged = _subject(family, subject, declarations)
+    judged = _given(
+        _subject(family, subject, declarations) or CliSubject.configured(family.value),
+        previous,
+        network,
+    )
     return build_report(
         family.value,
         run_family_checks(family.value, judged),

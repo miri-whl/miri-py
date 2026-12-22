@@ -17,15 +17,17 @@ import pytest
 
 import miri_py
 from miri_framework.cli.output import ErrorCode
-from miri_framework.operators.cli_subject import (
+from miri_framework.operators.cli_declarations import (
     STANDARD_CODES,
     Declarations,
     declarations_schema,
     load_declarations,
 )
+from miri_framework.operators.cli_subject import CliSubject
 from miri_py.constants.errors import ExitCode
 from miri_py.core.deprecations import REMOVALS
 from miri_py.core.service import ServiceError
+from miri_py.features.meta.service import conformance as conformance_service
 from miri_py.features.meta.service.conformance import (
     DrivableFamily,
     run_conformance,
@@ -122,3 +124,66 @@ class TestMiriDeclares:
         assert [
             (surface.argv, surface.removed_in) for surface in declared.removed_surfaces
         ] == removed
+
+
+class TestWhatTheRunIsGiven:
+    """--previous and --network reach the subject every rule receives."""
+
+    @pytest.fixture
+    def judged(self, monkeypatch: pytest.MonkeyPatch) -> list[CliSubject]:
+        """Capture the subject the service hands the runner, and run nothing.
+
+        Args:
+            monkeypatch: pytest's patcher.
+
+        Returns:
+            The subjects the runner was given.
+        """
+        seen: list[CliSubject] = []
+
+        def run(family: str, subject: CliSubject) -> list:
+            seen.append(subject)
+            return []
+
+        monkeypatch.setattr(conformance_service, "run_family_checks", run)
+        monkeypatch.setattr(conformance_service, "build_report", lambda *a, **k: None)
+        return seen
+
+    def test_a_saved_describe_is_the_previous_release(
+        self, tmp_path: Path, judged: list[CliSubject]
+    ) -> None:
+        """The file is read once, into the subject, with the network flag."""
+        saved = tmp_path / "describe-0.12.0.json"
+        saved.write_text(
+            json.dumps({"schema_version": "1", "commands": [{"name": "old"}]}),
+            encoding="utf-8",
+        )
+
+        run_conformance(previous=saved, network=True)
+
+        (subject,) = judged
+        assert subject.previous is not None
+        assert [c.name for c in subject.previous.commands] == ["old"]
+        assert subject.network
+        assert subject.argv  # miri itself, as configured
+
+    def test_without_them_the_run_has_neither(self, judged: list[CliSubject]) -> None:
+        """The default run has no previous release and no network of its own."""
+        run_conformance()
+
+        (subject,) = judged
+        assert subject.previous is None
+        assert not subject.network
+
+    @pytest.mark.parametrize(
+        "text", ["not json", json.dumps({"commands": []})], ids=["text", "empty"]
+    )
+    def test_a_file_that_is_not_a_describe(self, tmp_path: Path, text: str) -> None:
+        """Refused as a usage error before anything runs."""
+        saved = tmp_path / "previous.json"
+        saved.write_text(text, encoding="utf-8")
+
+        with pytest.raises(ServiceError, match="--previous") as raised:
+            run_conformance(previous=saved)
+
+        assert raised.value.code is ErrorCode.VALIDATION

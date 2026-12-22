@@ -10,8 +10,9 @@ A rule may name the commands it needs by what they are instead of by
 name: `command` selects from the subject's `--describe`, and `{command}`
 in the argv and the expectations stands for the one chosen, or for each
 of them with `each`. `{removed_surface}` in the argv stands for each
-surface the subject's declarations list as removed, `{declared_codes}` in
-an `in` list for the codes they add to the standard's, and
+surface a release removed (the previous release's `--describe` diffed
+against the current one, and the subject's declarations), `{declared_codes}`
+in an `in` list for the codes it adds to the standard's, and
 `{describe:<dotted.path>}` for a value in the subject's `--describe`.
 """
 
@@ -172,7 +173,7 @@ def _bind_field(expectation: dict, subject: CliSubject, command: str) -> dict:
         items: list = []
         for item in wanted:
             if item == DECLARED_CODES_TOKEN:
-                items.extend(subject.declarations.codes())
+                items.extend(subject.own_codes())
             elif isinstance(item, str):
                 items.append(_fill(item, subject, command, pattern=False))
             else:
@@ -307,7 +308,7 @@ def invoke(
 
     Returns:
         Pass; one violation per failed expectation in any case; or, when
-        the rule calls removed surfaces and the subject declares none, not
+        the rule calls removed surfaces and the release removed none, not
         applicable (MIRI-CLI-033 is conditional).
     """
     subject = subject or CliSubject.configured(definition.target)
@@ -338,7 +339,7 @@ def invoke(
         commands = names if each else names[:1]
     surfaces: list[list[str]] = [[]]
     if REMOVED_SURFACE_TOKEN in argv:
-        surfaces = [removed.argv for removed in subject.declarations.removed_surfaces]
+        surfaces = subject.removed_surfaces()
         if not surfaces:
             return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     try:

@@ -5,7 +5,8 @@ This program has other commands, another name, no Click and its own
 declarations file, and the family must judge it from what it says about
 itself. Run with `--variant broken` first, it breaks the contract the
 rewritten rules read, one way per rule, so the tests can show each rule
-fails when it should.
+fails when it should. Run with `--variant previous`, it is the release
+before: its `--describe` still lists the commands this one removed.
 
 Standard library only: the tests start it with the interpreter that runs
 them.
@@ -20,6 +21,10 @@ from typing import Final
 
 NAME: Final[str] = "fixcli"
 VERSION: Final[str] = "2.3.1"
+PREVIOUS_VERSION: Final[str] = "2.2.0"
+VARIANT_FLAG: Final[str] = "--variant"
+BROKEN: Final[str] = "broken"
+PREVIOUS: Final[str] = "previous"
 WIRE_VERSION: Final[str] = "1"
 EXIT_USAGE: Final[int] = 2
 BOLD: Final[str] = "\x1b[1m"
@@ -137,20 +142,29 @@ def command_help(command: Command, broken: bool) -> str:
     return f"Usage: {NAME} {command.name} [OPTIONS]\n\nOptions:\n{rows}\n  --help"
 
 
-def describe(broken: bool) -> dict[str, object]:
+def describe(variant: str) -> dict[str, object]:
     """The --describe document.
 
     Args:
-        broken: Whether to break identity and the command marks.
+        variant: `broken` breaks identity and the command marks;
+            `previous` is the release before, with its removed commands.
 
     Returns:
         The document.
     """
+    broken = variant == BROKEN
     version = "2.3.0" if broken else VERSION
+    if variant == PREVIOUS:
+        version = PREVIOUS_VERSION
+    commands = (
+        (*COMMANDS, *(Command(name, "Removed in 2.3.") for name in REMOVED))
+        if variant == PREVIOUS
+        else COMMANDS
+    )
     return {
         "schema_version": version if broken else WIRE_VERSION,
         "identity": {
-            "purl": f"{NAME} {version}" if broken else f"pkg:generic/{NAME}@{VERSION}",
+            "purl": f"{NAME} {version}" if broken else f"pkg:generic/{NAME}@{version}",
             "version": version,
             "distribution": "open-source",
         },
@@ -163,7 +177,7 @@ def describe(broken: bool) -> dict[str, object]:
                 "destructive": "no" if broken else c.destructive,
                 "flags": [{"name": option} for option in c.options],
             }
-            for c in COMMANDS
+            for c in commands
         ],
     }
 
@@ -177,8 +191,9 @@ def main(argv: list[str]) -> int:
     Returns:
         The exit status.
     """
-    broken = argv[:2] == ["--variant", "broken"]
-    args = argv[2:] if broken else argv
+    variant = argv[1] if argv[:1] == [VARIANT_FLAG] and len(argv) > 1 else ""
+    broken = variant == BROKEN
+    args = argv[2:] if variant else argv
     before, operands = (
         (args[: args.index("--")], args[args.index("--") + 1 :])
         if "--" in args
@@ -195,7 +210,7 @@ def main(argv: list[str]) -> int:
         print(f"This is {NAME}, version {VERSION}." if broken else f"{NAME} {VERSION}")
         return 0
     if words[0] == "--describe":
-        emit(describe(broken))
+        emit(describe(variant))
         return 0
     if words[0] in REMOVED and not broken:
         return fail(

@@ -79,13 +79,13 @@ class TestListing:
         assert destructive == {"init", "build", "score_execute", "analyze_code"}
 
     def test_only_the_network_tools_are_open_world(self, tmp_path: Path) -> None:
-        """score may reach endpoints when asked, check_update always does."""
+        """score and conformance may reach endpoints when asked, check_update always does."""
         open_world = {
             name
             for name, tool in _listed(tmp_path).items()
             if tool.annotations and tool.annotations.open_world_hint
         }
-        assert open_world == {"score", "score_execute", "check_update"}
+        assert open_world == {"score", "score_execute", "check_update", "conformance"}
 
 
 @pytest.mark.unit

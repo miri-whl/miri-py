@@ -598,6 +598,21 @@ releases API, so the rules for 025 and 028 judge the JSON that `check-update --j
   does. Without it, 024's SBOM fetch and 028's advisory query skip as `network_unavailable`. The subject's own
   `check-update` in 025 and 027 runs either way, since the subject does that fetching.
 
+**Decided by the owner on December 22, before J4's rules:**
+- The judge watches the network with a trap. It starts a listener on the loopback address and points
+  `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` at it, then records each connection and refuses it. 026 fails a
+  command that reaches the trap, 027 runs `check-update --json` against it as its blocked network, and 041 fails a
+  command declared `open_world: false` that reaches it. Clients that honour the proxy variables are caught, and one
+  that opens its own sockets is not; the outcome says so.
+- miri's describe-v2 lists each command's `error_codes`. The judge reads a subject's own codes from a describe-v2
+  document, and from `miri-cli.json` for a describe-v1 subject. `miri-cli.json` keeps `removed_surfaces`.
+- 029 asks `changelog --since <v> --json` for the previous release's version when `--previous` is given, and
+  otherwise for the second-newest release in the subject's own changelog. Only newer releases may come back.
+- J4 lands as one commit per area: J4a the judge's plumbing (`--previous`, `--network`, the trap, bare runs,
+  requirements, the MCP tool), J4b miri's describe-v2, then the rules for identity (020 to 024), updates and the
+  changelog (025 to 029), lifecycle blocks (031, 032, 034, 038), history (030, 035 to 037) and interaction (006,
+  041).
+
 ### Step J5 · MCP checks (3 to 4 days, D4; the definitions wait on arghos's T1 and the standard)
 
 First the cross-check that needs no new standard: tool annotations against `--describe`. Then an operator that

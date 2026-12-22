@@ -11,6 +11,7 @@ per rule, and check the pieces the rules are built from.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,24 +21,30 @@ import pytest
 from miri_framework.cli.conformance import build_report
 from miri_framework.engine.families import CheckTarget, checks_for
 from miri_framework.engine.findings import OutcomeStatus, SkipReason
+from miri_framework.engine.models import Requirement
 from miri_framework.engine.rules import get_family_rules
 from miri_framework.engine.runner import run_family_checks
 from miri_framework.operators.cli import invoke
-from miri_framework.operators.cli_subject import (
+from miri_framework.operators.cli_declarations import (
     SCHEMA_PATH,
-    CliSubject,
-    CommandSelector,
     Declarations,
     DeclarationsError,
-    DescribedCommand,
     declarations_schema,
     load_declarations,
+)
+from miri_framework.operators.cli_subject import (
+    CliSubject,
+    CommandSelector,
+    DescribedCommand,
+    DescribeReading,
+    read_describe,
 )
 
 FAMILY = "cli"
 FIXTURE = Path(__file__).parent / "fixcli"
 PROGRAM = (sys.executable, str(FIXTURE / "fixcli.py"))
 BROKEN = (*PROGRAM, "--variant", "broken")
+PREVIOUS = (*PROGRAM, "--variant", "previous")
 DECLARATIONS = FIXTURE / "miri-cli.json"
 #: The rules J3 rewrote: each must fail on the broken fixture.
 REWRITTEN = frozenset(
@@ -53,17 +60,43 @@ def statuses(subject: CliSubject) -> dict[str, OutcomeStatus]:
         subject: The subject.
 
     Returns:
-        Each check's status, for the checks a rule covers and the subject
-        is in scope for. fixcli emits describe-v1, so MIRI-CLIX-001, which
-        judges describe-v2 only, is excluded rather than judged.
+        Each check's status, for the checks a rule judged. A skip is left
+        out whatever its reason: no rule yet, a capability the run was not
+        given, or a condition that does not apply (fixcli emits
+        describe-v1, so MIRI-CLIX-001, which judges describe-v2 only, is
+        excluded rather than judged).
     """
     get_family_rules.cache_clear()
     return {
         o.check_id: o.status
         for o in run_family_checks(FAMILY, subject)
-        if o.skip_reason
-        not in (SkipReason.EXECUTION_DISABLED, SkipReason.CONDITION_NOT_APPLICABLE)
+        if o.status is not OutcomeStatus.SKIPPED
     }
+
+
+def o_requirements(check_id: str) -> list[Requirement]:
+    """What the standard says a cli check needs.
+
+    Args:
+        check_id: The check.
+
+    Returns:
+        Its requirements.
+    """
+    return checks_for(CheckTarget(FAMILY)).checks[check_id].requirements
+
+
+def previous_release() -> DescribeReading:
+    """fixcli's previous release, as `--previous FILE` would give it.
+
+    Returns:
+        The release before's `--describe`, which still lists the two
+        commands the current release removed.
+    """
+    ran = subprocess.run(
+        [*PREVIOUS, "--describe"], capture_output=True, text=True, check=True
+    )
+    return read_describe(ran.stdout)
 
 
 @pytest.mark.unit
@@ -73,7 +106,11 @@ class TestAnotherProduct:
 
     def test_it_passes_every_rule(self) -> None:
         """A conforming CLI that is not miri passes the whole family."""
-        found = statuses(CliSubject(PROGRAM, load_declarations(DECLARATIONS)))
+        found = statuses(
+            CliSubject(
+                PROGRAM, load_declarations(DECLARATIONS), previous=previous_release()
+            )
+        )
 
         assert found.keys() >= REWRITTEN
         failing = {i: s for i, s in found.items() if s is not OutcomeStatus.PASSED}
@@ -81,7 +118,11 @@ class TestAnotherProduct:
 
     def test_each_rewritten_rule_fails_when_broken(self) -> None:
         """Each rewritten rule fails the variant that breaks its check."""
-        found = statuses(CliSubject(BROKEN, load_declarations(DECLARATIONS)))
+        found = statuses(
+            CliSubject(
+                BROKEN, load_declarations(DECLARATIONS), previous=previous_release()
+            )
+        )
 
         passing = {i for i in REWRITTEN if found[i] is not OutcomeStatus.FAILED}
         assert not passing, f"rules that did not fail: {sorted(passing)}"
@@ -89,7 +130,8 @@ class TestAnotherProduct:
     def test_no_removed_surface_is_not_applicable(self) -> None:
         """MIRI-CLI-033 is conditional: no removals, nothing to call."""
         get_family_rules.cache_clear()
-        outcomes = run_family_checks(FAMILY, CliSubject(PROGRAM))
+        unchanged = CliSubject(PROGRAM).describe()
+        outcomes = run_family_checks(FAMILY, CliSubject(PROGRAM, previous=unchanged))
 
         removed = next(o for o in outcomes if o.check_id == "MIRI-CLI-033")
         assert removed.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
@@ -98,6 +140,76 @@ class TestAnotherProduct:
         )
         report = build_report(FAMILY, outcomes, subject=list(PROGRAM))
         assert report.covered == report.passed + report.failed + excluded
+
+
+@pytest.mark.unit
+class TestThePreviousRelease:
+    """The checks that compare releases need the release before."""
+
+    def test_without_it_they_forfeit(self) -> None:
+        """No --previous: the standard's reason, whatever the rule would say."""
+        get_family_rules.cache_clear()
+        outcomes = {
+            o.check_id: o for o in run_family_checks(FAMILY, CliSubject(PROGRAM))
+        }
+
+        assert (
+            outcomes["MIRI-CLI-033"].skip_reason
+            is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+        )
+
+    def test_a_check_that_needs_the_network_forfeits_without_it(self) -> None:
+        """No --network: the judge's own fetches are a capability, like the release."""
+        get_family_rules.cache_clear()
+        outcomes = run_family_checks(FAMILY, CliSubject(PROGRAM))
+        needs_network = [
+            o for o in outcomes if Requirement.NETWORK in o_requirements(o.check_id)
+        ]
+
+        assert needs_network
+        assert all(
+            o.skip_reason is SkipReason.NETWORK_UNAVAILABLE for o in needs_network
+        )
+
+    def test_the_report_says_why_each_skip(self) -> None:
+        """A row names its reason, so a reader knows which flag recovers it."""
+        get_family_rules.cache_clear()
+        outcomes = run_family_checks(FAMILY, CliSubject(PROGRAM))
+        report = build_report(FAMILY, outcomes)
+
+        rows = {row.check_id: row for row in report.outcomes}
+        for outcome in outcomes:
+            assert rows[outcome.check_id].skip_reason is outcome.skip_reason
+
+    def test_the_diff_finds_what_a_release_removed(self) -> None:
+        """Two commands the previous release had and this one does not."""
+        subject = CliSubject(PROGRAM, previous=previous_release())
+
+        assert subject.removed_surfaces() == [["export"], ["legacy"]]
+
+    def test_a_declared_surface_comes_first_and_once(self) -> None:
+        """miri-cli.json's argv leads, and the diff does not repeat it."""
+        subject = CliSubject(
+            PROGRAM, load_declarations(DECLARATIONS), previous=previous_release()
+        )
+
+        assert subject.removed_surfaces() == [["legacy"], ["export"]]
+
+    def test_a_removed_flag_is_its_command_and_the_flag(self) -> None:
+        """A flag the previous release had on a command that remains."""
+        current = CliSubject(PROGRAM).describe()
+        assert current.document is not None
+        older = json.loads(json.dumps(current.document))
+        older["commands"][0]["flags"] = [{"name": "--all"}]
+        subject = CliSubject(PROGRAM, previous=read_describe(json.dumps(older)))
+
+        assert subject.removed_surfaces() == [["list", "--all"]]
+
+    def test_no_previous_release_means_only_the_declared(self) -> None:
+        """Without the release before, the file is all there is."""
+        subject = CliSubject(PROGRAM, load_declarations(DECLARATIONS))
+
+        assert subject.removed_surfaces() == [["legacy"], ["export"]]
 
 
 @pytest.mark.unit

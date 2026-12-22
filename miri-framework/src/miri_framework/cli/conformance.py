@@ -25,6 +25,11 @@ class ConformanceOutcome(BaseModel):
             bare `str` the CLI compared with `OutcomeStatus.FAILED.value`.
             The wire value is unchanged.
         violations: One message per failed expectation.
+        skip_reason: Why a skipped check was not judged: no rule yet
+            (`not_implemented`), a capability the run was not given
+            (`previous_release_unavailable` until `--previous`,
+            `network_unavailable` until `--network`), or a condition that
+            does not apply. None for a judged check.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -32,6 +37,7 @@ class ConformanceOutcome(BaseModel):
     check_id: str
     status: OutcomeStatus
     violations: list[str] = Field(default_factory=list)
+    skip_reason: SkipReason | None = None
 
     def failed(self) -> bool:
         """Whether this check's rule did not hold.
@@ -139,6 +145,7 @@ def build_report(
             check_id=outcome.check_id,
             status=outcome.status,
             violations=[violation.message for violation in outcome.violations],
+            skip_reason=outcome.skip_reason,
         )
         for outcome in outcomes
     ]

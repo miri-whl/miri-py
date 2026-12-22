@@ -269,6 +269,17 @@ RELEASES: Final[tuple[Release, ...]] = (
             "conformance judges the cli family's first extension check "
             "(SHOULD): every command in a describe-v2 document says whether "
             "it calls a model. A describe-v1 document is excluded from it",
+            "conformance --previous FILE takes the previous release's saved "
+            "--describe, and the checks that compare releases run only with "
+            "it; without it they are forfeited as "
+            "previous_release_unavailable",
+            "conformance --network lets the judge reach the network itself; "
+            "without it the checks that need it are forfeited as "
+            "network_unavailable. serve's conformance tool takes both, and "
+            "is marked open-world",
+            "each outcome in the conformance report carries skip_reason, so "
+            "a skipped check says whether it has no rule yet, needs "
+            "--previous or --network, or does not apply",
         ],
         changed=[
             "errors use the standard's code where one of its five covers "
@@ -327,6 +338,13 @@ RELEASES: Final[tuple[Release, ...]] = (
             "?repository_url=... as part of the version",
             "an osv-local advisory source is written without an empty "
             "ecosystem field",
+            "the teaching-error check for removed surfaces follows the "
+            "standard: it finds them by diffing the previous release's "
+            "--describe against the current one, adds the ones miri-cli.json "
+            "lists, and is forfeited without --previous. It ran from "
+            "miri-cli.json alone",
+            "a cli check with no rule yet is reported as not_implemented; it "
+            "said execution_disabled, which no flag recovers",
         ],
     ),
 )

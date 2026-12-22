@@ -166,7 +166,9 @@ def run_family_checks(
         family: The family name as configuration declares it.
         subject: The program to judge; the family's configured one when
             None. Every rule receives it as its context, so it answers
-            `--describe` once for the whole run.
+            `--describe` once for the whole run. It also carries what the
+            run was given: the previous release's `--describe`, and
+            whether the judge may reach the network.
 
     Returns:
         One outcome per check in the vendored family, in id order.
@@ -178,13 +180,33 @@ def run_family_checks(
     definitions = checks_for(CheckTarget(family)).checks
     rule_set = get_family_rules(family)
     context = subject or Subject.configured(family)
+    # What the run was given decides what it can judge: a check that
+    # needs the previous release, or the judge's own network, forfeits
+    # without them, named by the standard's reason, whether or not a rule
+    # exists. The subject's own network use is the subject's business.
+    capabilities = LinterCapabilities(
+        network=context.network, previous_release=context.previous is not None
+    )
     outcomes: list[CheckOutcome] = []
     for check_id in sorted(definitions):
         definition = definitions[check_id]
         implementation = rule_set.implementation_for(check_id)
-        if implementation is None:
+        unsatisfied = [
+            requirement
+            for requirement in definition.requirements
+            if not capabilities.satisfies(requirement)
+        ]
+        if unsatisfied:
             outcomes.append(
-                CheckOutcome.skipped(definition, SkipReason.EXECUTION_DISABLED)
+                CheckOutcome.skipped(
+                    definition, REQUIREMENT_SKIP_REASONS[unsatisfied[0]]
+                )
+            )
+        elif implementation is None:
+            outcomes.append(
+                CheckOutcome.unimplemented(
+                    definition, blocker=NO_IMPLEMENTATION.format(check_id=check_id)
+                )
             )
         else:
             outcomes.append(implementation(context, definition))
