@@ -30,3 +30,10 @@ families:
   consumer:
     rules: features/score/engine/policy/rules/consumer
     subject: ["{python}", "-m", "miri_py"]
+# The miri-standard-checks package this release was tested against, as
+# its manifest names it. `make sync-checks` writes these two values; the
+# engine refuses a package whose manifest says otherwise, even one whose
+# files match the digest it declares.
+standard:
+  checks_commit_sha: 20af27dd751b5fdde28aed777c1d0adc81717e19
+  content_sha256: 762c3ba94e4c3013a628df5366deb8dc24fa71f78d15464aa6990770e89e6771

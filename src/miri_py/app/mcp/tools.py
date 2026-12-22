@@ -168,13 +168,6 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("validate",),
         access=Access.READS,
     ),
-    ToolSpec(
-        name="analyze_code",
-        title="Run the code-quality tools on a project",
-        answer=analyze.analyze_code,
-        commands=("analyze-code",),
-        access=Access.READS,
-    ),
     # --- miri itself ---
     ToolSpec(
         name="doctor",
@@ -236,6 +229,13 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("score",),
         access=Access.READS,
     ),
+    ToolSpec(
+        name="plan_analyze_code",
+        title="Plan running the code-quality tools on a project",
+        answer=analyze.plan_analyze_code,
+        commands=("analyze-code",),
+        access=Access.READS,
+    ),
     # --- the gated tools: each needs its plan's confirm token ---
     ToolSpec(
         name="init",
@@ -264,6 +264,12 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("score",),
         flags=("--execute",),
         open_world=True,
+    ),
+    ToolSpec(
+        name="analyze_code",
+        title="Run the code-quality tools on a project (runs project code)",
+        answer=analyze.analyze_code,
+        commands=("analyze-code",),
     ),
     # --- the gated runs under way: follow one, stop one ---
     ToolSpec(

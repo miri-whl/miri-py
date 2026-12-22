@@ -17,8 +17,11 @@ DESTRUCTIVE_FLAGS: Final[frozenset[str]] = frozenset(
     {"--execute", "--force", "--attest"}
 )
 # `build` runs the project's own build backend on every run, which is
-# untrusted code whatever the flags say.
-DESTRUCTIVE_COMMANDS: Final[frozenset[str]] = frozenset({"build"})
+# untrusted code whatever the flags say. So does `analyze-code`: its miri
+# row builds the project, and pyroma builds a source folder to read it
+# (features/analyze/service/plan.py). MIRI-CLI-040 counts running a
+# project's build code as destructive, whatever the command writes.
+DESTRUCTIVE_COMMANDS: Final[frozenset[str]] = frozenset({"build", "analyze-code"})
 # Mutating flags write a file the command would not otherwise write:
 # `--output` on score, analyze-code and validate, and `mcp --log`.
 MUTATING_FLAGS: Final[frozenset[str]] = frozenset(

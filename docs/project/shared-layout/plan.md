@@ -1,6 +1,6 @@
 # Shared layout: miri, the judge, against the pattern its sister tools use
 
-**Status: an audit and a plan. No code has moved yet. The owner decided D1 to D18 on December 20, 2026 (section 3).** Measured
+**Status, December 22, 2026: J0 is merged (#96); J1 and J2 are built on `feat/shared-layout-j2-error-codes` and not yet merged; no other step has started. The owner decided D1 to D18 on December 20, 2026 (section 3).** Measured
 December 20, 2026, on miri-py `main` at `7c802a8`, the merge that became release `v0.12.0`. Every `file:line`
 points to that commit and was checked with a command. Paths are relative to the miri-py repo root unless they
 are absolute.
@@ -434,6 +434,8 @@ the checks pin in `docs/install.md:111-114` (says 0.8.0; the pin is 0.9.0), the 
 and a new test that globs every `include` path in `pyproject.toml` finds at least one file for each.
 (`poetry build` stays silent about an include that matches nothing, so it can't be the check.)
 
+**Status:** merged in #96 (`6b0f225`); the test is `tests/unit/test_every_include_ships_a_file.py`.
+
 ### Step J1 · Guard the judge (1.5 to 2 days, D10, D18)
 
 `Workspace.refuse_writes_into_judge` beside `refuse_writes_outside`, called by the plan of every gated tool;
@@ -445,6 +447,11 @@ bad-input code (`USAGE_ERROR` today, `VALIDATION` after J2), a test proves it; a
 rewritten manifest makes `miri score` refuse to run; and `analyze_code` without a token is refused with
 `CONFIRMATION_REQUIRED`, leaving a project whose `setup.py` writes a marker unchanged.
 
+**Status:** built, awaiting merge. The refusals are tested in `tests/unit/server/test_workspace.py`,
+`tests/integration/test_mcp_serves_miri_itself.py` and `tests/integration/test_mcp_gated.py`; the pin lives in
+`miri.yaml` and is tested in `tests/integration/test_checks_pin.py`. The marker test also found what runs the
+project's code: the deprecated miri row (`pip wheel`) and pyroma, and no other tool.
+
 ### Step J2 · Error codes and a clean stdout (1.5 to 2 days, D2)
 
 The five standard codes, `legacy_code` for one minor release, `VALIDATION` for a malformed `--since`, the
@@ -454,6 +461,8 @@ error prints on stdout.
 **Done when:** `miri --json build --dry-run EXTRA` prints one JSON document on stdout with code
 `VALIDATION`; `miri --json changelog --since not-a-version` answers `ok: false`; `miri conformance --family
 cli` still passes 24 of 24.
+
+**Status:** built, awaiting merge (`639c579`); the checks are in `tests/unit/cli/test_errors_follow_the_standard.py`.
 
 **Settled December 21 by the standard (#30, for 0.10.0):** `CONFIRMATION_REQUIRED` covers both a missing MCP
 confirm token and an unconfirmed `--execute`, so `EXECUTE_NOT_CONFIRMED` becomes it, with `legacy_code`.

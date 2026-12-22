@@ -13,16 +13,20 @@ from .service import (
     DEFAULT_TOOL_TIMEOUT_SECONDS,
     AnalysisReport,
     AnalyzePayload,
+    AnalyzePlan,
     QualityTool,
     ToolStatus,
     analyze_code,
+    plan_analysis,
 )
 
 __all__ = [
     "DEFAULT_TOOL_TIMEOUT_SECONDS",
     "AnalysisReport",
     "AnalyzePayload",
+    "AnalyzePlan",
     "QualityTool",
     "ToolStatus",
     "analyze_code",
+    "plan_analysis",
 ]

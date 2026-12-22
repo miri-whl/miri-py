@@ -59,7 +59,7 @@ class TestListing:
             assert "Args:" not in tool.description
 
     def test_only_the_gated_tools_are_not_read_only(self, tmp_path: Path) -> None:
-        """A client asks before calling these four and cancel_run; the rest it may call freely."""
+        """A client asks before calling the gated tools and cancel_run; the rest it may call freely."""
         listed = _listed(tmp_path)
         writers = {
             name
@@ -69,14 +69,14 @@ class TestListing:
         assert writers == {tool.value for tool in GatedTool} | {"cancel_run"}
 
     def test_running_code_is_advertised_as_destructive(self, tmp_path: Path) -> None:
-        """build runs the backend and score_execute the examples; init can --force."""
+        """build and analyze_code run the project's build, score_execute the examples; init can --force."""
         listed = _listed(tmp_path)
         destructive = {
             name
             for name, tool in listed.items()
             if tool.annotations is not None and tool.annotations.destructive_hint
         }
-        assert destructive == {"init", "build", "score_execute"}
+        assert destructive == {"init", "build", "score_execute", "analyze_code"}
 
     def test_only_the_network_tools_are_open_world(self, tmp_path: Path) -> None:
         """score may reach endpoints when asked, check_update always does."""

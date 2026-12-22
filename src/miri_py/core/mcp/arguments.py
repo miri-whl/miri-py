@@ -41,7 +41,8 @@ Confirm = Annotated[
     Field(
         description="The confirm token the matching plan tool returned for these "
         "same arguments. Show the person the plan first; pass the token only once "
-        "they agree."
+        "they agree. Left out, the call is refused with CONFIRMATION_REQUIRED, "
+        "naming the plan tool."
     ),
 ]
 

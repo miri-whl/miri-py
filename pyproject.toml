@@ -87,6 +87,8 @@ include = [
     { path = "src/miri_py/agent-metadata/*.md", format = ["sdist", "wheel"] },
     "src/miri_py/features/score/engine/templates/*.j2",
     "src/miri_py/assets/*.png",
+    # The MCP server's instructions and prompts, read with importlib.resources.
+    "src/miri_py/app/mcp/texts/*.md",
     "src/miri_py/templates/**/*.py",
 ]
 

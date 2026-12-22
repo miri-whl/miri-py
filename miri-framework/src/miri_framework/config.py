@@ -40,6 +40,12 @@ KEY_ASSETS_PACKAGE: Final[str] = "assets_package"
 KEY_LOGO: Final[str] = "logo"
 KEY_PRODUCT_DIST: Final[str] = "product_distribution"
 KEY_SUBJECT: Final[str] = "subject"
+#: The checks package a product was tested against, named as its
+#: manifest names it. Optional: a product that pins nothing is trusted
+#: to the package's own digest check.
+KEY_STANDARD: Final[str] = "standard"
+KEY_CHECKS_COMMIT_SHA: Final[str] = "checks_commit_sha"
+KEY_CONTENT_SHA256: Final[str] = "content_sha256"
 
 #: Substituted in a family's subject argv with the running interpreter,
 #: so the wiring file stays machine-portable.
@@ -70,6 +76,23 @@ class FamilyConfig:
 
 
 @dataclass(frozen=True)
+class StandardPin:
+    """The checks package a product was tested against.
+
+    The package verifies its files against the digest its own manifest
+    declares, so a manifest rewritten with a new digest still verifies.
+    A pin the product carries is what such a package fails against.
+
+    Attributes:
+        checks_commit_sha: The standard's commit the package was built at.
+        content_sha256: The digest of the package's files.
+    """
+
+    checks_commit_sha: str
+    content_sha256: str
+
+
+@dataclass(frozen=True)
 class FrameworkConfig:
     """Resolved wiring for one family.
 
@@ -87,6 +110,9 @@ class FrameworkConfig:
         product_distribution: The installed distribution whose version
             stamps report provenance (scored by <product> <version>).
         logo_filename: The report logo inside the assets package.
+        families: Every family's wiring, by name.
+        standard_pin: The checks package the product was tested
+            against, or None when it pins none.
     """
 
     family: str
@@ -100,6 +126,7 @@ class FrameworkConfig:
     logo_filename: str
     product_distribution: str
     families: dict[str, FamilyConfig]
+    standard_pin: StandardPin | None = None
 
     def family_config(self, name: str) -> FamilyConfig:
         """One family's wiring.
@@ -182,6 +209,15 @@ def configure_from_package(package: str) -> FrameworkConfig:
         blocks = document[KEY_FAMILIES]
         block = blocks[family]
         engine = document.get(KEY_ENGINE, {})
+        pinned = document.get(KEY_STANDARD)
+        standard_pin = (
+            StandardPin(
+                checks_commit_sha=str(pinned[KEY_CHECKS_COMMIT_SHA]),
+                content_sha256=str(pinned[KEY_CONTENT_SHA256]),
+            )
+            if pinned
+            else None
+        )
         families = {}
         for name, declared in blocks.items():
             subject = tuple(
@@ -214,6 +250,7 @@ def configure_from_package(package: str) -> FrameworkConfig:
             logo_filename=engine.get(KEY_LOGO, ""),
             product_distribution=engine.get(KEY_PRODUCT_DIST, package),
             families=families,
+            standard_pin=standard_pin,
         )
     except KeyError as error:
         raise FrameworkConfigError(f"{path}: missing key {error}")

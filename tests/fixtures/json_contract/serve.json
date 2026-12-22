@@ -22,6 +22,7 @@
       "doctor",
       "generate",
       "init",
+      "plan_analyze_code",
       "plan_build",
       "plan_generate",
       "plan_init",

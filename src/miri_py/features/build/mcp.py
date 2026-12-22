@@ -131,7 +131,8 @@ def _build(
 
     Raises:
         ServiceError: USAGE_ERROR when the plan writes where a symbolic
-            link leads out of the project.
+            link leads out of the project, VALIDATION when it writes
+            into the judge or an installed package.
     """
     project = workspace.path(path, "path")
     releases = tuple(
@@ -164,8 +165,11 @@ def _build(
         wheel_only=wheel_only,
         expected_version=expected_version,
     )
-    # Before any token: a plan that would write out of the project is no plan.
-    workspace.refuse_writes_outside(job.build_plan.writes())
+    # Before any token: a plan that would write out of the project, or
+    # into the judge, is no plan.
+    writes = job.build_plan.writes()
+    workspace.refuse_writes_outside(writes)
+    workspace.refuse_writes_into_judge(writes)
     return job, arguments, (project, *releases)
 
 
@@ -222,7 +226,7 @@ def plan_build(
 
 def build(
     workspace: Workspace,
-    confirm: Confirm,
+    confirm: Confirm = "",
     path: Project = WORKSPACE_ROOT,
     output_dir: OutputDir = None,
     validate_first: ValidateFirst = False,

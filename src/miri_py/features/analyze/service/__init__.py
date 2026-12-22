@@ -24,6 +24,7 @@ from .code_quality import (
     CodeQualityAnalyzer,
     QualityTool,
 )
+from .plan import AnalyzePlan, plan_analysis
 from .report import AnalysisReport
 
 ERROR_ANALYSIS_FAILED: Final[str] = "analysis failed for {path}: {error}"
@@ -122,7 +123,9 @@ __all__ = [
     "DEFAULT_TOOL_TIMEOUT_SECONDS",
     "AnalysisReport",
     "AnalyzePayload",
+    "AnalyzePlan",
     "QualityTool",
     "ToolStatus",
     "analyze_code",
+    "plan_analysis",
 ]

@@ -153,6 +153,7 @@ class TestNothingWithoutAToken:
             ("init", {"path": PROJECT}),
             ("generate", {"path": PROJECT}),
             ("build", {"path": PROJECT}),
+            ("analyze_code", {"path": PROJECT}),
         ],
     )
     def test_the_call_is_refused_untouched(
@@ -162,6 +163,27 @@ class TestNothingWithoutAToken:
         before = _snapshot(served)
         body = document(served, tool, {**arguments, "confirm": ""})
         assert body["error"]["code"] == REFUSED
+        assert f"plan_{tool}" in body["error"]["message"]
+        assert _snapshot(served) == before
+
+    @pytest.mark.parametrize(
+        "tool", ["init", "generate", "build", "score_execute", "analyze_code"]
+    )
+    def test_a_missing_token_is_the_same_refusal(self, served: Path, tool: str) -> None:
+        """Left out, the token is refused with the standard's code and the way on.
+
+        A client that called analyze_code before it was gated sends no
+        token at all; it should learn about plan_analyze_code, not about
+        a missing field.
+        """
+        arguments = (
+            {"wheel": build_sample_wheel(served).name}
+            if tool == "score_execute"
+            else {"path": PROJECT}
+        )
+        before = _snapshot(served)
+        body = document(served, tool, arguments)
+        assert body["error"]["code"] == REFUSED, body
         assert f"plan_{tool}" in body["error"]["message"]
         assert _snapshot(served) == before
 
@@ -602,3 +624,106 @@ class TestNothingThroughALinkOut:
         body = document(served, "plan_build", {"path": PROJECT, "output_dir": "dist"})
         assert body["error"]["code"] == BAD_INPUT, body
         assert "outside the project folder" in body["error"]["message"]
+
+
+class TestNothingIntoAnEnvironment:
+    """A plan that writes into a virtual environment is no plan (J1)."""
+
+    @pytest.mark.parametrize("tool", ["plan_generate", "plan_build"])
+    def test_an_output_folder_in_the_venv_is_refused(
+        self, served: Path, tool: str
+    ) -> None:
+        """The project's `.venv` holds the installed judge, so nothing lands there."""
+        venv = served / ".venv"
+        (venv / "lib").mkdir(parents=True)
+        (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+        before = _snapshot(served)
+
+        body = document(
+            served, tool, {"path": PROJECT, "output_dir": ".venv/lib/planted"}
+        )
+
+        assert body["error"]["code"] == BAD_INPUT, body
+        assert "virtual environment" in body["error"]["message"]
+        assert "confirm" not in body
+        assert _snapshot(served) == before
+
+
+#: A build script that leaves a file behind when anything runs it.
+MARKING_SETUP: Final[str] = """import pathlib
+pathlib.Path(__file__).with_name("MARKER").write_text("ran")
+from setuptools import setup
+setup(name="marked", version="0.1", packages=["marked"])
+"""
+
+
+@pytest.fixture
+def marked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A served project whose setup.py writes MARKER when it runs.
+
+    Args:
+        tmp_path: pytest's per-test folder.
+        monkeypatch: Moves into the folder, as `miri serve` does.
+
+    Returns:
+        The served folder; the project is PROJECT inside it.
+    """
+    project = tmp_path / PROJECT
+    (project / "marked").mkdir(parents=True)
+    (project / "marked" / "__init__.py").write_text("VALUE = 1\n")
+    (project / "setup.py").write_text(MARKING_SETUP)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+class TestAnalyzeCodeIsGated:
+    """analyze_code runs the project's build, so it waits for a token (J1)."""
+
+    def test_no_token_runs_no_project_code(self, marked: Path) -> None:
+        """The miri row would build the project; without a token nothing runs."""
+        before = _snapshot(marked)
+
+        body = document(marked, "analyze_code", {"path": PROJECT})
+
+        assert body["error"]["code"] == REFUSED, body
+        assert "plan_analyze_code" in body["error"]["message"]
+        assert _snapshot(marked) == before
+        assert not (marked / PROJECT / "MARKER").exists()
+
+    def test_the_plan_names_what_runs_project_code(self, marked: Path) -> None:
+        """The person sees which rows build the project before saying yes."""
+        before = _snapshot(marked)
+
+        planned = _plan(marked, "plan_analyze_code", {"path": PROJECT})
+
+        assert planned["dry_run"] is True
+        assert planned["runs_project_code"] == ["pyroma", "miri"]
+        assert _snapshot(marked) == before
+
+    def test_the_token_runs_what_was_planned(self, marked: Path) -> None:
+        """ruff alone reads the source; its run builds nothing."""
+        arguments = {"path": PROJECT, "tools": ["ruff"], "include_miri": False}
+        planned = _plan(marked, "plan_analyze_code", arguments)
+        assert planned["runs_project_code"] == []
+
+        ran = document(
+            marked, "analyze_code", {**arguments, "confirm": planned["confirm"]}
+        )
+
+        assert ran["ok"] is True, ran
+        assert ran["results"]["tools_run"] == ["ruff"]
+        assert not (marked / PROJECT / "MARKER").exists()
+
+    def test_a_token_for_ruff_does_not_run_the_miri_row(self, marked: Path) -> None:
+        """The token binds include_miri, so it cannot be widened to the build."""
+        arguments = {"path": PROJECT, "tools": ["ruff"], "include_miri": False}
+        planned = _plan(marked, "plan_analyze_code", arguments)
+
+        body = document(
+            marked,
+            "analyze_code",
+            {**arguments, "include_miri": True, "confirm": planned["confirm"]},
+        )
+
+        assert "other arguments" in body["error"]["message"]
+        assert not (marked / PROJECT / "MARKER").exists()

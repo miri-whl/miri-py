@@ -83,6 +83,7 @@ class GatedTool(StrEnum):
     GENERATE = "generate"
     BUILD = "build"
     SCORE_EXECUTE = "score_execute"
+    ANALYZE_CODE = "analyze_code"
 
     def plan_tool(self) -> str:
         """The plan tool that issues this tool's token.

@@ -14,6 +14,12 @@ lead one of those out while the plan shows it inside. A person at a shell
 can already read any file; an agent on the other end of a pipe should
 reach only the project it was given.
 
+Inside the project, a plan may still not write into the judge
+(`refuse_writes_into_judge`): the installed packages, a virtual
+environment, and the parts of miri that decide a score, which lie inside
+the project when the project is miri itself. A tool that could rewrite the
+rules could pass any wheel.
+
 The check covers what miri writes itself, which is what the plan lists:
 generate's plan names the package `__init__.py` it adds imports to. The
 build backend and the examples `score_execute` runs are the project's own code:
@@ -22,9 +28,13 @@ they write where that code says, which is why the person confirms them.
 
 from __future__ import annotations
 
+import functools
+import site
+import sysconfig
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Final
 
@@ -48,8 +58,106 @@ ERROR_WRITES_OUTSIDE: Final[str] = (
     "outside the project folder {root}; nothing was written. Remove the link, "
     "or run the command at a shell"
 )
+ERROR_WRITES_INTO_JUDGE: Final[str] = (
+    "the run would write {path}, inside {place} ({resolved}); a tool never "
+    "writes there, so nothing was written. Name an output folder among the "
+    "project's own files"
+)
 FIELD_ARGUMENT: Final[str] = "field"
 FIELD_OUTSIDE: Final[str] = "outside"
+FIELD_PROTECTED: Final[str] = "protected"
+
+# The packages that judge a project wherever they are installed: the
+# engine and its scoring, and the standard's check definitions.
+JUDGE_PACKAGES: Final[tuple[str, ...]] = ("miri_framework", "miri_standard_checks")
+# The product package, and the parts of it that judge: the rules and the
+# code that applies them, the schemas a document is validated against,
+# and the wiring. The rest of it, such as its own agent-metadata, is a
+# project's files like any other when miri serves itself.
+PRODUCT_PACKAGE: Final[str] = "miri_py"
+JUDGE_PARTS: Final[tuple[str, ...]] = ("features/score/engine", "schemas", "miri.yaml")
+# The file every virtual environment has at its top.
+VENV_MARKER: Final[str] = "pyvenv.cfg"
+# The folders installers put packages in, by name, for an interpreter
+# other than the one running.
+INSTALL_FOLDER_NAMES: Final[frozenset[str]] = frozenset(
+    {"site-packages", "dist-packages"}
+)
+# The sysconfig paths an installer writes packages to.
+INSTALL_SCHEMES: Final[tuple[str, ...]] = ("purelib", "platlib")
+
+
+class Protected(StrEnum):
+    """A place no gated tool writes into, as a refusal names it."""
+
+    JUDGE = (
+        "what decides a score: the standard's checks, or miri's rules, "
+        "scoring code, schemas or wiring"
+    )
+    INSTALLED = "an installed package folder"
+    ENVIRONMENT = "a virtual environment"
+
+
+def _package_folder(name: str) -> Path | None:
+    """Where a package is installed, without importing it.
+
+    Args:
+        name: The top-level package.
+
+    Returns:
+        Its folder, resolved, or None when it is not installed.
+    """
+    spec = find_spec(name)
+    if spec is None or not spec.submodule_search_locations:
+        return None
+    return Path(next(iter(spec.submodule_search_locations))).resolve()
+
+
+@functools.cache
+def judge_folders() -> tuple[Path, ...]:
+    """The folders and files that decide a score, wherever they are.
+
+    Returns:
+        Each one, resolved.
+    """
+    folders = [folder for name in JUDGE_PACKAGES if (folder := _package_folder(name))]
+    product = _package_folder(PRODUCT_PACKAGE)
+    if product is not None:
+        folders.extend(product / part for part in JUDGE_PARTS)
+    return tuple(folders)
+
+
+@functools.cache
+def install_folders() -> tuple[Path, ...]:
+    """The folders the running interpreter installs packages into.
+
+    Returns:
+        Each one, resolved.
+    """
+    found = {sysconfig.get_paths()[scheme] for scheme in INSTALL_SCHEMES}
+    found.update(site.getsitepackages())
+    found.add(site.getusersitepackages())
+    return tuple(Path(folder).resolve() for folder in sorted(found))
+
+
+def protected_place(resolved: Path) -> Protected | None:
+    """The protected place a path lies in, if any.
+
+    Args:
+        resolved: The path, absolute and resolved.
+
+    Returns:
+        The place, the judge first, or None.
+    """
+    if any(resolved.is_relative_to(folder) for folder in judge_folders()):
+        return Protected.JUDGE
+    if INSTALL_FOLDER_NAMES.intersection(resolved.parts) or any(
+        resolved.is_relative_to(folder) for folder in install_folders()
+    ):
+        return Protected.INSTALLED
+    if any((folder / VENV_MARKER).is_file() for folder in resolved.parents):
+        return Protected.ENVIRONMENT
+    return None
 
 
 class WorkspaceSource(StrEnum):
@@ -187,4 +295,36 @@ class Workspace:
             ErrorCode.USAGE_ERROR,
             ERROR_WRITES_OUTSIDE.format(path=path, resolved=resolved, root=self.root),
             details={FIELD_OUTSIDE: [str(path) for path, _ in outside]},
+        )
+
+    def refuse_writes_into_judge(self, paths: Iterable[str]) -> None:
+        """Refuse a plan that writes into the judge or an installed package.
+
+        The judge is what decides a score: miri's rules and the code that
+        applies them, its schemas and its wiring, and the standard's check
+        definitions. An installed package is anything in the interpreter's
+        package folders or in a virtual environment, the project's own
+        `.venv` included. Each path is resolved as `refuse_writes_outside`
+        resolves it, through every link.
+
+        Args:
+            paths: What the plan writes, absolute or relative to the project.
+
+        Raises:
+            ServiceError: VALIDATION naming the first path that lands in
+                one, with every such path in its details.
+        """
+        reached = ((path, (self.root / path).resolve()) for path in paths)
+        protected = [
+            (path, resolved, place)
+            for path, resolved in reached
+            if (place := protected_place(resolved)) is not None
+        ]
+        if not protected:
+            return
+        path, resolved, place = protected[0]
+        raise ServiceError(
+            ErrorCode.VALIDATION,
+            ERROR_WRITES_INTO_JUDGE.format(path=path, place=place, resolved=resolved),
+            details={FIELD_PROTECTED: [str(path) for path, _, _ in protected]},
         )
