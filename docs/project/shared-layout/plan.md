@@ -497,6 +497,9 @@ read-only:
 | arghos 0.10.1 | 23 | 0 | 1 (033: it declares no removed surface) |
 | wayfinder at `4072d9f` (branch `feat/layout-crud`, after its 0.1.0 tag) | 21 | 2 (025 and 029: no `check-update`, no `changelog`) | 1 (033) |
 
+On December 22 wayfinder's owner decided to build both commands to the standard's text, as wayfinder's step V.
+It comes after wayfinder's step U, and an open decision there (D21) picks where `latest` comes from.
+
 Of the December 21 additions, J3 builds `miri-cli.json`, rule 033's condition, `--json` before the subcommand
 and rule 016's `pkg:generic`. On December 22 the owner accepted every choice in this status as built, kept the
 report's format name `conformance-preview-2`, and left `--profile` for a later change. The owner also had
@@ -579,6 +582,23 @@ https://miri-whl.github.io/simple/ --extra-index-url https://pypi.org/simple mir
 index serves only miri's packages, so dependencies come from PyPI). Either way, `miri check-update --json`
 answers with `update_available` set rather than `null`.
 
+**Status, December 22:** built on the token option, not yet merged. The owner chose its three parts.
+`check-update` reads GitHub's latest-release API with `GH_TOKEN` or `GITHUB_TOKEN`, sent to `api.github.com` only.
+With a token it answers `update_available: false` on 0.12.0. Without one it answers `null` and names the two
+variables. `--describe` says `pkg:generic/miri-py@<version>?repository_url=https://github.com/miri-whl/miri-py` and
+`distribution: private`. The install recipe in `docs/install.md` ("In another repository's CI") downloads the
+release wheel with `gh`, checks `SHA256SUMS`, and installs it.
+
+Two standard checks came with D17. A `pkg:generic` purl brings MIRI-CLI-024 into scope. release.yml now attaches a
+CycloneDX SBOM, and `identity.sbom` names it. Declaring miri private brings MIRI-CLI-023, which needs a source other
+than public OSV. `security/advisories/` now holds miri's own OSV records, none yet. release.yml zips them into
+`osv-advisories.zip`, `--describe` lists that file as the authoritative `osv-local` source, and `check-update` reads
+the latest release's copy.
+
+The wheel's own `lifecycle.json` still claims `pkg:pypi` and a PyPI registry. This step leaves it alone. Changing it
+moves miri's MIRI-PY lifecycle checks, and `build --verify` gates the release on them. The first half of "done when"
+waits on the owner, who has to run a throwaway workflow with a token in another owner's repository.
+
 ### Step C1 · `uses_model` and `open_world` in `--describe` (half a day, after the standard accepts D7)
 
 The new schema is `describe-v2.json`, without the `cli-` prefix, so a server can validate against it too.
@@ -622,6 +642,11 @@ the same one.
 **Settled December 21 by the standard (for 0.10.0):** `lint-report-v1` declares `sha256` and `filename` in
 `artifact`, both optional, and keeps the object open. Build to those names now. The standard also asks
 implementers to label each report with its conformance profile, Core or Full, which J3's `--profile` writes.
+
+**Drafted December 22, not yet public:** the rest of D9 has no named field. `linter` is open, and the draft
+(`standards-contribution/report-records-how-it-judged.md`) proposes `linter.uses_model` and `linter.elapsed_ms`
+instead of a `run` object. B1 writes them under `linter` until the standard names them. The draft went to
+arghos's session for feedback, and goes upstream only with the owner's OK.
 
 ### Step M1 · Say "no model", and mark what is untrusted (half a day to 1 day, D15)
 

@@ -129,9 +129,7 @@ class TestCheckUpdate:
         monkeypatch.setattr(
             http,
             "http_fetch",
-            lambda url, accept=None, json_body=None: http.FetchResult(
-                status=http.REQUEST_FAILED, body=""
-            ),
+            lambda url, **_: http.FetchResult(status=http.REQUEST_FAILED, body=""),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         assert result.exit_code == 0
@@ -144,14 +142,11 @@ class TestCheckUpdate:
         """A newer manifest version reports update_available with hint."""
         from miri_py.core import http
 
-        body = json.dumps({"info": {"version": "99.0.0"}})
+        body = json.dumps({"tag_name": "v99.0.0", "assets": []})
         monkeypatch.setattr(
             http,
             "http_fetch",
-            lambda url, accept=None, json_body=None: http.FetchResult(
-                status=HTTPStatus.OK,
-                body=body if json_body is None else '{"vulns": []}',
-            ),
+            lambda url, **_: http.FetchResult(status=HTTPStatus.OK, body=body),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         assert result.exit_code == 0
@@ -171,14 +166,11 @@ class TestCheckUpdate:
         from miri_py.core import http
         from miri_py.core.version_manager import VersionManager
 
-        body = json.dumps({"info": {"version": VersionManager.get_version()}})
+        body = json.dumps({"tag_name": f"v{VersionManager.get_version()}"})
         monkeypatch.setattr(
             http,
             "http_fetch",
-            lambda url, accept=None, json_body=None: http.FetchResult(
-                status=HTTPStatus.OK,
-                body=body if json_body is None else '{"vulns": []}',
-            ),
+            lambda url, **_: http.FetchResult(status=HTTPStatus.OK, body=body),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         payload = json.loads(result.stdout)

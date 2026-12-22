@@ -12,6 +12,7 @@ engine here uses.
 from __future__ import annotations
 
 from collections.abc import Callable
+from enum import StrEnum
 from typing import Final
 
 import click
@@ -39,6 +40,15 @@ FIELD_COMMANDS: Final[str] = "commands"
 FIELD_FLAGS: Final[str] = "flags"
 FIELD_DESTRUCTIVE: Final[str] = "destructive"
 FIELD_MUTATING: Final[str] = "mutating"
+#: What `support.status` says when a product declares nothing else.
+SUPPORT_STATUS_ACTIVE: Final[str] = "active"
+
+
+class Distribution(StrEnum):
+    """How a CLI is licensed and shipped: `identity.distribution`'s enum."""
+
+    OPEN_SOURCE = "open-source"
+    PRIVATE = "private"
 
 
 class FlagLifecycle(BaseModel):
@@ -123,7 +133,8 @@ class DescribeIdentity(BaseModel):
 
     purl: str = Field(default="")
     version: str = Field(default="")
-    distribution: str = Field(default="open-source")
+    distribution: Distribution = Field(default=Distribution.OPEN_SOURCE)
+    sbom: str | None = Field(default=None)
 
 
 class AdvisorySource(BaseModel):
@@ -132,9 +143,27 @@ class AdvisorySource(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     type: str = Field(default="osv")
-    ecosystem: str = Field(default="PyPI")
+    # Required for `osv`, meaningless for an archive or an internal
+    # endpoint, where None leaves it out of the document.
+    ecosystem: str | None = Field(default="PyPI")
     url: str = Field(default=OSV_QUERY_URL)
     authoritative: bool = Field(default=True)
+
+
+class DescribeSupport(BaseModel):
+    """The support block (schema definition support).
+
+    Attributes:
+        status: Where the product is in its lifecycle.
+        security_policy: Where to report a vulnerability; required by the
+            schema when `advisory_coverage` is `none`, so the human channel
+            is named where no machine one reaches.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    status: str = Field(default=SUPPORT_STATUS_ACTIVE)
+    security_policy: str | None = Field(default=None)
 
 
 class UpdateCheckPointer(BaseModel):
@@ -211,10 +240,11 @@ class DescribeDocument(BaseModel):
 
     schema_version: str = Field(default=SCHEMA_VERSION)
     identity: DescribeIdentity = Field(default_factory=DescribeIdentity)
-    support: dict[str, str] = Field(default_factory=lambda: {"status": "active"})
+    support: DescribeSupport = Field(default_factory=DescribeSupport)
     advisory_sources: list[AdvisorySource] = Field(
         default_factory=lambda: [AdvisorySource()]
     )
+    advisory_coverage: str | None = Field(default=None)
     update_check: UpdateCheckPointer = Field(default_factory=UpdateCheckPointer)
     commands: list[DescribeCommand] = Field(default_factory=list)
 
@@ -353,8 +383,14 @@ class DescribeConfig(BaseModel):
 
     Attributes:
         purl_template: The product purl with a ``{version}`` slot.
+        distribution: How the product is licensed and shipped.
+        sbom_template: Where the release's SBOM is, with a ``{version}``
+            slot; empty when the product publishes none.
         update_check: Where a consumer checks for a newer release.
         advisory_sources: The declared advisory sources.
+        advisory_coverage: `none` when no source covers the product
+            itself; None to leave the schema's default, `authoritative`.
+        security_policy: Where to report a vulnerability.
         destructive_flags: Flags that make a command destructive: they
             run artifact code with the caller's privileges or overwrite
             data (MIRI-CLI-040).
@@ -372,10 +408,14 @@ class DescribeConfig(BaseModel):
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     purl_template: str = Field(default="")
+    distribution: Distribution = Field(default=Distribution.OPEN_SOURCE)
+    sbom_template: str = Field(default="")
     update_check: UpdateCheckPointer = Field(default_factory=UpdateCheckPointer)
     advisory_sources: tuple[AdvisorySource, ...] = Field(
         default_factory=lambda: (AdvisorySource(),)
     )
+    advisory_coverage: str | None = Field(default=None)
+    security_policy: str | None = Field(default=None)
     destructive_flags: frozenset[str] = Field(default=frozenset())
     destructive_commands: frozenset[str] = Field(default=frozenset())
     mutating_flags: frozenset[str] = Field(default=frozenset())
@@ -433,9 +473,13 @@ def build_describe_document(
         identity=DescribeIdentity(
             purl=config.purl_template.format(version=version),
             version=version,
+            distribution=config.distribution,
+            sbom=config.sbom_template.format(version=version) or None,
         ),
+        support=DescribeSupport(security_policy=config.security_policy),
         update_check=config.update_check,
         advisory_sources=list(config.advisory_sources),
+        advisory_coverage=config.advisory_coverage,
         commands=commands,
     )
     # The safety annotations are dropped at the dump rather than popped

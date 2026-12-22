@@ -231,12 +231,18 @@ class TestIdentityAndIntrospection:
 
     @pytest.mark.conformance("MIRI-CLI-016")
     def test_purl_is_well_formed_and_matches_the_channel(self, described):
-        """identity.purl names the distribution channel we actually ship on."""
-        purl = described["identity"]["purl"]
-        assert purl.startswith("pkg:pypi/")
-        name, _, version = purl.removeprefix("pkg:pypi/").partition("@")
-        assert name == name.lower() and "_" not in name  # PEP 503 normalized
-        assert version == described["identity"]["version"]
+        """identity.purl names the channel miri ships on: its GitHub releases.
+
+        miri is on no index, so its purl is the schema's form for direct
+        distribution, `pkg:generic` with a `repository_url`. It said
+        `pkg:pypi`, which named a channel miri was never on.
+        """
+        identity = described["identity"]
+        assert identity["purl"] == (
+            f"pkg:generic/miri-py@{identity['version']}"
+            "?repository_url=https://github.com/miri-whl/miri-py"
+        )
+        assert identity["distribution"] == "private"
 
     @pytest.mark.conformance("MIRI-CLI-017")
     def test_identity_version_equals_version_flag(self, runner, described):
@@ -299,12 +305,15 @@ class TestIdentityAndIntrospection:
         distribution = described["identity"]["distribution"]
 
         if distribution == "private":
-            for source in described["advisory_sources"]:
-                assert source["type"] != "osv", (
-                    "a privately distributed tool cannot rely on public OSV: "
-                    "the advisory database has no records for it, so an empty "
-                    "result reads as 'no known vulnerabilities'"
-                )
+            sources = described["advisory_sources"]
+            private = [s for s in sources if s["type"] in {"osv-internal", "osv-local"}]
+            assert private, (
+                "a privately distributed tool cannot rely on public OSV: "
+                "the advisory database has no records for it, so an empty "
+                "result reads as 'no known vulnerabilities'"
+            )
+            authoritative = [s for s in sources if s.get("authoritative", True)]
+            assert any(s["type"] != "osv" for s in authoritative)
             return
 
         # Not private, so the rule does not bind — but that must be a
@@ -328,9 +337,7 @@ class TestUpdateAndChangelog:
         monkeypatch.setattr(
             http,
             "http_fetch",
-            lambda url, accept=None, json_body=None: http.FetchResult(
-                status=http.REQUEST_FAILED, body=""
-            ),
+            lambda url, **_: http.FetchResult(status=http.REQUEST_FAILED, body=""),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         assert result.exit_code == 0
@@ -432,66 +439,90 @@ class TestSafetyAnnotations:
 
 
 class TestSecurityUrgency:
-    """MIRI-CLI-028: urgency is computed, not assumed."""
+    """MIRI-CLI-028: urgency is computed, not assumed.
 
-    def _patched(self, monkeypatch, manifest_version: str, vulns: list[dict]):
-        """Answer the manifest and the advisory source from fixtures."""
+    miri's authoritative source is the OSV archive attached to its latest
+    release, so these answer the release document and the archive.
+    """
+
+    ARCHIVE_URL = "https://api.github.com/repos/miri-whl/miri-py/releases/assets/1"
+
+    def _patched(
+        self, monkeypatch, manifest_version: str, covering: list[str], archive_ok=True
+    ):
+        """Answer the release and its advisory archive from fixtures.
+
+        Args:
+            monkeypatch: pytest's monkeypatch.
+            manifest_version: The latest release's version.
+            covering: Ids of records that cover the running version.
+            archive_ok: False to make the archive download fail.
+        """
+        import io
+        import zipfile
+
         from miri_py.core import http
 
-        def _fetch(url, accept=None, json_body=None):
-            if json_body is not None:  # the advisory query
-                return http.FetchResult(
-                    status=HTTPStatus.OK, body=json.dumps({"vulns": vulns})
-                )
-            return http.FetchResult(
-                status=HTTPStatus.OK,
-                body=json.dumps({"info": {"version": manifest_version}}),
-            )
+        release = {
+            "tag_name": f"v{manifest_version}",
+            "assets": [{"name": "osv-advisories.zip", "url": self.ARCHIVE_URL}],
+        }
+        bundle = io.BytesIO()
+        with zipfile.ZipFile(bundle, "w") as archive:
+            for advisory_id in covering:
+                record = {
+                    "id": advisory_id,
+                    "affected": [{"versions": [package_version()]}],
+                }
+                archive.writestr(f"{advisory_id}.json", json.dumps(record))
 
-        monkeypatch.setattr(http, "http_fetch", _fetch)
+        monkeypatch.setattr(
+            http,
+            "http_fetch",
+            lambda url, **_: http.FetchResult(
+                status=HTTPStatus.OK, body=json.dumps(release)
+            ),
+        )
+        monkeypatch.setattr(
+            http,
+            "http_fetch_bytes",
+            lambda url, **_: http.BinaryFetchResult(
+                status=HTTPStatus.OK if archive_ok else http.REQUEST_FAILED,
+                content=bundle.getvalue() if archive_ok else b"",
+            ),
+        )
 
     @pytest.mark.conformance("MIRI-CLI-028")
     def test_covering_advisory_sets_security_urgency(self, runner, monkeypatch):
         """A record covering the running version outranks 'routine'."""
-        self._patched(monkeypatch, "99.0.0", [{"id": "GHSA-xxxx-yyyy-zzzz"}])
+        self._patched(monkeypatch, "99.0.0", ["MIRI-2026-0001"])
         payload = json.loads(runner.invoke(miri, ["check-update", "--json"]).stdout)
         assert payload["urgency"] == "security"
-        assert payload["advisories"] == ["GHSA-xxxx-yyyy-zzzz"]
+        assert payload["advisories"] == ["MIRI-2026-0001"]
 
     @pytest.mark.conformance("MIRI-CLI-028")
     def test_security_outranks_even_when_up_to_date(self, runner, monkeypatch):
         """Being current does not clear an advisory against that version."""
-        from miri_py.core.version_manager import VersionManager
-
-        self._patched(
-            monkeypatch, VersionManager.get_version(), [{"id": "ACME-2026-0007"}]
-        )
+        self._patched(monkeypatch, package_version(), ["MIRI-2026-0007"])
         payload = json.loads(runner.invoke(miri, ["check-update", "--json"]).stdout)
         assert payload["update_available"] is False
         assert payload["urgency"] == "security"
-        assert payload["advisories"] == ["ACME-2026-0007"]
+        assert payload["advisories"] == ["MIRI-2026-0007"]
 
     @pytest.mark.conformance("MIRI-CLI-028")
     def test_no_covering_record_leaves_urgency_routine(self, runner, monkeypatch):
-        """No advisory means routine — not a claim of safety."""
+        """An empty archive means routine, not a claim of safety."""
         self._patched(monkeypatch, "99.0.0", [])
-        payload = json.loads(runner.invoke(miri, ["check-update", "--json"]).stdout)
+        result = runner.invoke(miri, ["check-update", "--json"])
+        payload = json.loads(result.stdout)
         assert payload["urgency"] == "routine"
         assert payload["advisories"] == []
+        assert "unreachable" not in result.stderr
 
     @pytest.mark.conformance("MIRI-CLI-028")
     def test_unreachable_source_warns_and_never_claims_clean(self, runner, monkeypatch):
         """Silence from the advisory source is not a clean bill of health."""
-        from miri_py.core import http
-
-        def _fetch(url, accept=None, json_body=None):
-            if json_body is not None:
-                return http.FetchResult(status=http.REQUEST_FAILED, body="")
-            return http.FetchResult(
-                status=HTTPStatus.OK, body=json.dumps({"info": {"version": "99.0.0"}})
-            )
-
-        monkeypatch.setattr(http, "http_fetch", _fetch)
+        self._patched(monkeypatch, "99.0.0", [], archive_ok=False)
         result = runner.invoke(miri, ["check-update", "--json"])
         payload = json.loads(result.stdout)
         assert payload["advisories"] == []
@@ -501,42 +532,39 @@ class TestSecurityUrgency:
 
 
 class TestCompositionLegibility:
-    """MIRI-CLI-024, a conditional check whose trigger we do not meet."""
+    """MIRI-CLI-024: the composition of a directly distributed tool is legible."""
 
     @pytest.mark.conformance("MIRI-CLI-024")
-    def test_registry_distribution_means_the_condition_never_fires(self) -> None:
-        """The check is about standalone binaries, which miri is not.
+    def test_direct_distribution_brings_the_check_into_scope(self) -> None:
+        """miri's purl is `pkg:generic` with a `repository_url`: 024 binds.
 
-        MIRI-CLI-024's first trigger is `identity.purl` indicating direct
-        binary distribution — `pkg:generic/` with a `repository_url`. A
-        registry-distributed CLI passes automatically, because the
-        registry already carries the dependency data an SBOM would.
-
-        This pins the *predicate*, not the conclusion. The day miri
-        ships a standalone binary the purl type changes, this fails, and
-        the automatic pass stops being claimed on our behalf — which is
-        the only way a conditional check can be pinned honestly.
-        """
-        result = _run("--describe")
-        assert result.returncode == 0
-
-        purl = json.loads(result.stdout)["identity"]["purl"]
-        purl_type = purl.removeprefix("pkg:").split("/", 1)[0]
-
-        assert purl_type == "pypi", f"no longer registry-distributed: {purl}"
-        assert not purl.startswith("pkg:generic/")
-
-    @pytest.mark.conformance("MIRI-CLI-024")
-    def test_no_sbom_claim_is_made_while_the_condition_is_inapplicable(self) -> None:
-        """An unearned `identity.sbom` would be a claim we cannot honour.
-
-        The check resolves the referenced URL. Advertising an SBOM we do
-        not publish fails 024 harder than omitting it, since omitting it
-        is correct for a registry-distributed CLI.
+        This pinned the opposite while the purl said `pkg:pypi`, so the
+        day the purl changed it failed, and the check stopped being
+        skipped on miri's behalf. It now pins the predicate the other way:
+        miri is directly distributed, so it must name an SBOM.
         """
         identity = json.loads(_run("--describe").stdout)["identity"]
 
-        assert "sbom" not in identity
+        assert identity["purl"].startswith("pkg:generic/")
+        assert "?repository_url=" in identity["purl"]
+
+    @pytest.mark.conformance("MIRI-CLI-024")
+    def test_the_sbom_named_is_the_one_the_release_attaches(self) -> None:
+        """`identity.sbom` names the CycloneDX file release.yml writes.
+
+        The URL can only resolve if the release workflow attaches a file
+        by exactly that name, so the two are read together here.
+        """
+        identity = json.loads(_run("--describe").stdout)["identity"]
+        version = identity["version"]
+        workflow = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text()
+
+        assert identity["sbom"] == (
+            "https://github.com/miri-whl/miri-py/releases/download/"
+            f"v{version}/miri_py-{version}.cdx.json"
+        )
+        assert 'miri_py-${GITHUB_REF_NAME#v}.cdx.json"' in workflow
+        assert "dist/*.cdx.json" in workflow
 
 
 class TestNoSilentRemovals:

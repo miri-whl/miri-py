@@ -20,6 +20,7 @@ from miri_framework.cli.describe import (  # noqa: F401
     DescribeDocument,
     DescribeFlag,
     DescribeIdentity,
+    Distribution,
     FlagLifecycle,
     SchemaDefinitions,
     UpdateCheckPointer,
@@ -29,7 +30,11 @@ from miri_framework.cli.describe import (
     build_describe_document as _build_describe_document,
 )
 
-from ....constants.cli import PYPI_JSON_URL
+from ....constants.cli import (
+    PURL_TEMPLATE,
+    SBOM_URL_TEMPLATE,
+    SECURITY_POLICY_URL,
+)
 from ....constants.effects import (
     DESTRUCTIVE_COMMANDS,
     DESTRUCTIVE_FLAGS,
@@ -39,8 +44,7 @@ from ....constants.effects import (
 from ....constants.files import ProjectDirectory
 from ....core.deprecations import RECORD
 from ....core.version_manager import VersionManager
-
-PURL_TEMPLATE: Final[str] = "pkg:pypi/miri-py@{version}"
+from ..service.identity import ADVISORY_SOURCES, UPDATE_CHECK
 
 # Machine-readable safety annotations (MIRI-CLI-040/041), feature-detected
 # against the vendored cli-describe-v1 schema so an upstream change lights
@@ -52,8 +56,11 @@ _declares_safety_fields = declares_safety_fields
 
 CONFIG: Final[DescribeConfig] = DescribeConfig(
     purl_template=PURL_TEMPLATE,
-    update_check=UpdateCheckPointer(url=PYPI_JSON_URL),
-    advisory_sources=(AdvisorySource(),),
+    distribution=Distribution.PRIVATE,
+    sbom_template=SBOM_URL_TEMPLATE,
+    update_check=UPDATE_CHECK,
+    advisory_sources=ADVISORY_SOURCES,
+    security_policy=SECURITY_POLICY_URL,
     destructive_flags=DESTRUCTIVE_FLAGS,
     destructive_commands=DESTRUCTIVE_COMMANDS,
     mutating_flags=MUTATING_FLAGS,

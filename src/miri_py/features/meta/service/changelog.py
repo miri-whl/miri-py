@@ -253,6 +253,9 @@ RELEASES: Final[tuple[Release, ...]] = (
             "(its miri row builds a wheel, and pyroma builds the source "
             "folder), so it now needs that plan tool's confirm token like "
             "the other gated tools",
+            "each release attaches a CycloneDX SBOM of what the wheel "
+            "installs (miri_py-<version>.cdx.json) and osv-advisories.zip, "
+            "an OSV archive of miri's own advisories; SHA256SUMS covers both",
         ],
         changed=[
             "errors use the standard's code where one of its five covers "
@@ -281,6 +284,16 @@ RELEASES: Final[tuple[Release, ...]] = (
             "miri.yaml pins the standard's checks package by commit and "
             "content digest, and the engine refuses any other package; the "
             "package's own digest does not cover its manifest",
+            "--describe names the channel miri is on: identity.purl is "
+            "pkg:generic with the repository's URL, distribution is private, "
+            "identity.sbom names the release's SBOM, and the authoritative "
+            "advisory source is the release's osv-advisories.zip. OSV's PyPI "
+            "feed stays, for miri's dependencies only. It said pkg:pypi and "
+            "open-source, where miri has never been",
+            "check-update reads the latest release from GitHub's API with a "
+            "token from GH_TOKEN or GITHUB_TOKEN, sent to api.github.com "
+            "only, and the advisories from that release's archive. It read "
+            "PyPI, which answered 404, so update_available was always null",
             "the cli family's rules no longer call commands only miri has, "
             "so another CLI can pass them. The check that --describe marks "
             "commands mutating read the destructive marks before, and now "

@@ -80,3 +80,112 @@ class TestFetchSsrfHardening:
             handler.redirect_request(
                 None, None, 302, "Found", {}, "https://internal.example/loot"
             )
+
+
+class _Response:
+    """A stand-in for urllib's response: a status and a body to read.
+
+    Attributes:
+        status: The HTTP status.
+        body: What `read` returns.
+    """
+
+    def __init__(self, body: bytes) -> None:
+        self.status = 200
+        self.body = body
+
+    def __enter__(self) -> "_Response":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+    def read(self, limit: int) -> bytes:
+        """The body, cut at `limit`.
+
+        Args:
+            limit: The most bytes to return.
+
+        Returns:
+            The bytes.
+        """
+        return self.body[:limit]
+
+
+@pytest.mark.unit
+class TestBearerToken:
+    """A release token reaches the host it was sent to, and no other."""
+
+    def _capture(self, monkeypatch, body: bytes = b"{}") -> list:
+        """Replace the opener with one that records each request.
+
+        Args:
+            monkeypatch: pytest's monkeypatch.
+            body: What every request answers.
+
+        Returns:
+            The list the requests are appended to.
+        """
+        from miri_py.core import http as net
+
+        seen: list = []
+
+        class _Opener:
+            def open(self, request, timeout):
+                seen.append(request)
+                return _Response(body)
+
+        monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["140.82.112.6"])
+        monkeypatch.setattr(net, "_OPENER", _Opener())
+        return seen
+
+    def test_the_token_is_an_unredirected_header(self, monkeypatch):
+        """Sent with the request, kept off any request a redirect makes."""
+        from miri_py.core.http import http_fetch
+
+        seen = self._capture(monkeypatch)
+        http_fetch(
+            "https://api.github.com/repos/o/r/releases/latest", bearer_token="t0k"
+        )
+
+        request = seen[0]
+        assert request.unredirected_hdrs == {"Authorization": "Bearer t0k"}
+        assert "Authorization" not in request.headers
+
+    def test_no_token_sends_no_authorization(self, monkeypatch):
+        """Without a token the request carries no Authorization at all."""
+        from miri_py.core.http import http_fetch
+
+        seen = self._capture(monkeypatch)
+        http_fetch("https://api.github.com/repos/o/r/releases/latest")
+
+        assert not seen[0].has_header("Authorization")
+
+    def test_a_redirect_leaves_the_token_behind(self, monkeypatch):
+        """The request urllib builds for a redirect has no Authorization."""
+        import urllib.request
+
+        from miri_py.core import http as net
+
+        monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["185.199.108.133"])
+        original = urllib.request.Request(
+            "https://api.github.com/repos/o/r/releases/assets/1"
+        )
+        original.add_unredirected_header("Authorization", "Bearer t0k")
+
+        followed = net._ValidatedRedirectHandler().redirect_request(
+            original, None, 302, "Found", {}, "https://objects.githubusercontent.com/x"
+        )
+
+        assert followed is not None
+        assert not followed.has_header("Authorization")
+
+    def test_bytes_come_back_as_bytes(self, monkeypatch):
+        """A binary body is returned whole, not decoded as text."""
+        from miri_py.core.http import http_fetch_bytes
+
+        self._capture(monkeypatch, body=b"PK\x05\x06" + b"\x00" * 18)
+        result = http_fetch_bytes("https://api.github.com/repos/o/r/releases/assets/1")
+
+        assert result.ok()
+        assert result.content.startswith(b"PK")

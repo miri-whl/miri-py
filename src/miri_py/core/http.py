@@ -40,6 +40,9 @@ REQUEST_FAILED: Final[int] = 0
 # How much of a response body a check ever needs to read. Was a bare
 # 65536 at the one call site.
 MAX_BODY_BYTES: Final[int] = 65536
+#: How much of a binary download (an advisory archive) is read. A larger
+#: archive is cut short, fails to open, and reads as unreachable.
+MAX_BINARY_BYTES: Final[int] = 8 * 1024 * 1024
 
 
 class FetchResult(BaseModel):
@@ -89,6 +92,16 @@ class FetchResult(BaseModel):
         return self.status >= HTTPStatus.BAD_REQUEST or self.status == REQUEST_FAILED
 
 
+class BinaryFetchResult(FetchResult):
+    """A response read as bytes, for a body that is not text.
+
+    Attributes:
+        content: The response bytes, cut at `MAX_BINARY_BYTES`.
+    """
+
+    content: bytes = Field(default=b"")
+
+
 class UnsafeFetchUrl(Exception):
     """A URL failed the fetcher's SSRF safety rules."""
 
@@ -110,6 +123,8 @@ def _resolve_addresses(host: str) -> list[str]:
 
 # The one media type this linter sends.
 CONTENT_TYPE_JSON: Final[str] = "application/json"
+#: The Authorization scheme a token-bearing API (GitHub's) expects.
+BEARER_SCHEME: Final[str] = "Bearer"
 
 
 class HttpHeader(StrEnum):
@@ -123,6 +138,7 @@ class HttpHeader(StrEnum):
 
     USER_AGENT = "User-Agent"
     ACCEPT = "Accept"
+    AUTHORIZATION = "Authorization"
     CONTENT_TYPE = "Content-Type"
 
 
@@ -217,7 +233,10 @@ _OPENER: Final[urllib.request.OpenerDirector] = urllib.request.build_opener(
 
 
 def http_fetch(
-    url: str, accept: str | None = None, json_body: dict | None = None
+    url: str,
+    accept: str | None = None,
+    json_body: dict | None = None,
+    bearer_token: str | None = None,
 ) -> FetchResult:
     """Fetch a URL with a hard timeout and SSRF safety rules.
 
@@ -233,13 +252,73 @@ def http_fetch(
             need it, and routing them through this seam keeps them under
             the same SSRF guard as every other fetch rather than growing
             a second, unguarded path.
+        bearer_token: When given, sent as `Authorization: Bearer` to this
+            URL's host only. It is an unredirected header, which urllib
+            leaves off a redirected request, so a redirect cannot carry
+            the token to another host.
 
     Returns:
         The status/body pair; refusals and failures yield status 0, HTTP
         errors their status.
     """
+    status, content = _request(
+        url,
+        accept=accept,
+        json_body=json_body,
+        bearer_token=bearer_token,
+        limit=MAX_BODY_BYTES,
+    )
+    return FetchResult(status=status, body=content.decode("utf-8", "replace"))
+
+
+def http_fetch_bytes(
+    url: str, accept: str | None = None, bearer_token: str | None = None
+) -> BinaryFetchResult:
+    """Fetch a binary document under the same rules as `http_fetch`.
+
+    Args:
+        url: The URL to request.
+        accept: Optional Accept header (`application/octet-stream` for a
+            GitHub release asset).
+        bearer_token: Sent to this URL's host only, as `http_fetch` sends it.
+
+    Returns:
+        The status and the bytes, cut at `MAX_BINARY_BYTES`.
+    """
+    status, content = _request(
+        url,
+        accept=accept,
+        json_body=None,
+        bearer_token=bearer_token,
+        limit=MAX_BINARY_BYTES,
+    )
+    return BinaryFetchResult(status=status, content=content)
+
+
+def _request(
+    url: str,
+    *,
+    accept: str | None,
+    json_body: dict | None,
+    bearer_token: str | None,
+    limit: int,
+) -> tuple[int, bytes]:
+    """Make one request under the safety rules, and read at most `limit` bytes.
+
+    Args:
+        url: The URL to request.
+        accept: Optional Accept header.
+        json_body: When given, sent as a JSON POST body.
+        bearer_token: When given, an unredirected Authorization header.
+        limit: The most bytes read from the body.
+
+    Returns:
+        The status and the bytes read; status 0 and no bytes when the URL
+        is refused or the request never reached a server, and no bytes
+        with an HTTP error's status.
+    """
     if _unsafe_url_reason(url) is not None:
-        return FetchResult(status=REQUEST_FAILED, body="")
+        return REQUEST_FAILED, b""
     headers = {HttpHeader.USER_AGENT.value: USER_AGENT}
     if accept:
         headers[HttpHeader.ACCEPT] = accept
@@ -248,13 +327,14 @@ def http_fetch(
         payload = json.dumps(json_body).encode("utf-8")
         headers[HttpHeader.CONTENT_TYPE] = CONTENT_TYPE_JSON
     request = urllib.request.Request(url, data=payload, headers=headers)  # noqa: S310
+    if bearer_token:
+        request.add_unredirected_header(
+            HttpHeader.AUTHORIZATION, f"{BEARER_SCHEME} {bearer_token}"
+        )
     try:
         with _OPENER.open(request, timeout=HTTP_TIMEOUT_SECONDS) as response:
-            return FetchResult(
-                status=response.status,
-                body=response.read(MAX_BODY_BYTES).decode("utf-8", "replace"),
-            )
+            return response.status, response.read(limit)
     except urllib.error.HTTPError as exc:
-        return FetchResult(status=exc.code, body="")
+        return exc.code, b""
     except (UnsafeFetchUrl, urllib.error.URLError, OSError, ValueError):
-        return FetchResult(status=REQUEST_FAILED, body="")
+        return REQUEST_FAILED, b""
