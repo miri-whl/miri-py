@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 700 404" width="700" height="404" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif">
+  <rect width="700" height="404" fill="#ffffff"/>
+  <defs>
+    <marker id="t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7080"/></marker>
+    <marker id="ta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c8102e"/></marker>
+  </defs>
+  <text x="14" y="20" font-size="12.5" font-weight="700" fill="#c8102e" text-anchor="start" letter-spacing=".06em">WHAT CAN WRITE</text>
+  <text x="686" y="20" font-size="12.5" font-weight="700" fill="#c8102e" text-anchor="end" letter-spacing=".06em">WHAT WOULD STOP IT</text>
+  <rect x="12" y="34" width="196" height="96" rx="7" fill="#fbeeee" stroke="#e0b4b1" stroke-width="1.3"/>
+  <text x="24" y="60" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">An agent over MCP</text>
+  <text x="24" y="84" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">generate or init with an</text>
+  <text x="24" y="103" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">output folder in the judge</text>
+  <path d="M208,82 L252,82" fill="none" stroke="#c8102e" stroke-width="1.6" marker-end="url(#ta)"/>
+  <rect x="12" y="156" width="196" height="96" rx="7" fill="#fbeeee" stroke="#e0b4b1" stroke-width="1.3"/>
+  <text x="24" y="182" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">An agent&#x27;s own file tools</text>
+  <text x="24" y="206" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Edit and Write on any</text>
+  <text x="24" y="225" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">file in the project</text>
+  <path d="M208,204 L252,204" fill="none" stroke="#c8102e" stroke-width="1.6" marker-end="url(#ta)"/>
+  <rect x="12" y="278" width="196" height="96" rx="7" fill="#fbeeee" stroke="#e0b4b1" stroke-width="1.3"/>
+  <text x="24" y="304" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Code miri runs</text>
+  <text x="24" y="328" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">the build backend; the</text>
+  <text x="24" y="347" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">examples --execute runs</text>
+  <path d="M208,326 L252,326" fill="none" stroke="#c8102e" stroke-width="1.6" marker-end="url(#ta)"/>
+  <rect x="256" y="34" width="188" height="340" rx="7" fill="#fdf3f4" stroke="#c8102e" stroke-width="1.6"/>
+  <text x="350" y="62" font-size="14.5" font-weight="700" fill="#1d1d1f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">The judge</text>
+  <text x="270" y="96" font-size="12.5" font-weight="600" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">rules/</text>
+  <text x="270" y="96" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif"></text>
+  <text x="270" y="117" font-size="12.5" font-weight="600" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">score/engine/</text>
+  <text x="270" y="117" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif"></text>
+  <text x="270" y="138" font-size="12.5" font-weight="600" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">miri.yaml</text>
+  <text x="270" y="138" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif"></text>
+  <text x="270" y="159" font-size="12.5" font-weight="600" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">.venv/…/</text>
+  <text x="270" y="159" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif"></text>
+  <text x="270" y="196" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">the rule YAML, the</text>
+  <text x="270" y="215" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">scoring code, the</text>
+  <text x="270" y="234" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">wiring, and the</text>
+  <text x="270" y="253" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">vendored checks</text>
+  <text x="270" y="272" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">package with its</text>
+  <text x="270" y="291" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">manifest</text>
+  <rect x="492" y="34" width="196" height="96" rx="7" fill="#eef7f1" stroke="#9fcfb1" stroke-width="1.3" stroke-dasharray="6 4"/>
+  <text x="504" y="60" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">J1: refuse writes</text>
+  <text x="504" y="84" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">into installed packages,</text>
+  <text x="504" y="103" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">the judge&#x27;s folders</text>
+  <path d="M488,82 L448,82" fill="none" stroke="#6b7080" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#t)"/>
+  <rect x="492" y="156" width="196" height="96" rx="7" fill="#eef7f1" stroke="#9fcfb1" stroke-width="1.3" stroke-dasharray="6 4"/>
+  <text x="504" y="182" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">J1: pin the checks</text>
+  <text x="504" y="206" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">compare commit and digest</text>
+  <text x="504" y="225" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">with what miri ships</text>
+  <path d="M488,204 L448,204" fill="none" stroke="#6b7080" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#t)"/>
+  <rect x="492" y="278" width="196" height="96" rx="7" fill="#eef7f1" stroke="#9fcfb1" stroke-width="1.3" stroke-dasharray="6 4"/>
+  <text x="504" y="304" font-size="12.5" font-weight="700" fill="#1d1d1f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">X1: sandbox profile</text>
+  <text x="504" y="328" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">mounts the judge</text>
+  <text x="504" y="347" font-size="12.5" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">read-only</text>
+  <path d="M488,326 L448,326" fill="none" stroke="#6b7080" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#t)"/>
+</svg>
