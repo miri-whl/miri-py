@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://miri-whl.github.io/schemas/miri-cli-v1.json",
+  "$defs": {
+    "DeclaredCode": {
+      "additionalProperties": false,
+      "description": "An error code a tool adds to the standard's five.",
+      "properties": {
+        "code": {
+          "description": "The code, UPPER_SNAKE, and not one of the standard's five.",
+          "not": {
+            "enum": [
+              "AUTH",
+              "CONFIRMATION_REQUIRED",
+              "FLAG_REMOVED",
+              "TRANSIENT",
+              "VALIDATION"
+            ]
+          },
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "title": "Code",
+          "type": "string"
+        },
+        "meaning": {
+          "default": "",
+          "description": "What it says happened.",
+          "title": "Meaning",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "description": "Whether the same call can succeed later.",
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "title": "DeclaredCode",
+      "type": "object"
+    },
+    "DeclaredRemoval": {
+      "additionalProperties": false,
+      "description": "A command or flag a release removed, which must still answer with a teaching error.",
+      "properties": {
+        "argv": {
+          "description": "What to call, after the program's own argv.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        },
+        "removed_in": {
+          "default": "",
+          "description": "The release that removed it.",
+          "title": "Removed In",
+          "type": "string"
+        },
+        "replacement": {
+          "default": "",
+          "description": "What to use instead, if anything.",
+          "title": "Replacement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "argv"
+      ],
+      "title": "DeclaredRemoval",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What a CLI says about itself that its --describe can't: miri-cli.json.",
+  "properties": {
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "description": "The file format's version.",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "profile": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The profile the tool claims; recorded, not yet acted on.",
+      "title": "Profile"
+    },
+    "error_codes": {
+      "description": "The error codes the tool adds to the standard's five.",
+      "items": {
+        "$ref": "#/$defs/DeclaredCode"
+      },
+      "title": "Error Codes",
+      "type": "array"
+    },
+    "removed_surfaces": {
+      "description": "Surfaces a release removed; the cli rule for removed surfaces calls each.",
+      "items": {
+        "$ref": "#/$defs/DeclaredRemoval"
+      },
+      "title": "Removed Surfaces",
+      "type": "array"
+    }
+  },
+  "title": "Declarations",
+  "type": "object"
+}

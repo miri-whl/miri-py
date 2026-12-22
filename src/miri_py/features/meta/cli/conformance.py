@@ -1,34 +1,73 @@
-"""miri conformance — run a behavioural check family against this CLI.
+"""miri conformance — run a behavioural check family against a CLI.
 
 The run lives in the meta feature's `service/conformance.py`; this command renders the
-report and exits 1 when a check failed.
+report and exits 1 when a check failed. Without `--subject` it judges miri
+itself; with one, any program.
 """
 
 from __future__ import annotations
 
+import shlex
+from pathlib import Path
+from typing import Final
+
 import click
+from rich.markup import escape
 
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.output import emit_success, json_output_option
 
+from ....core.service import ServiceError
+from ....core.service_bridge import report_service_error
 from ..service.conformance import DrivableFamily, run_conformance
 
+COMMAND_NAME: Final[str] = "conformance"
 
-@click.command()
+
+@click.command(COMMAND_NAME)
 @click.option(
     "--family",
     type=click.Choice([member.value for member in DrivableFamily]),
     default=DrivableFamily.CLI.value,
     show_default=True,
-    help="Which behavioural check family to run against this CLI.",
+    help="Which behavioural check family to run.",
+)
+@click.option(
+    "--subject",
+    default="",
+    help="The command that starts the CLI to judge, as one string with shell "
+    "quoting, such as 'arghos' or 'python -m mytool'. This CLI when left "
+    "out. The rules read its --help, --version and --describe, call its "
+    "read-only commands with an option no CLI has, and call the surfaces its "
+    "miri-cli.json lists as removed. A command --describe marks as writing "
+    "runs only with --help.",
+)
+@click.option(
+    "--declarations",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=None,
+    help="The subject's miri-cli.json: its own error codes and the surfaces "
+    "it removed. Default: miri-cli.json in the current folder, if any.",
 )
 @json_output_option
 @click.pass_context
-def conformance(ctx: click.Context, family: str) -> None:
-    """🧪 Run a standard check family against this CLI itself."""
-    report = run_conformance(DrivableFamily(family))
+def conformance(
+    ctx: click.Context, family: str, subject: str, declarations: Path | None
+) -> None:
+    """🧪 Run a standard check family against this CLI, or another with --subject.
 
+    Examples:
+        miri conformance --json
+        miri conformance --subject arghos --json
+    """
     miri_ctx = MIRIContext.of(ctx)
+    try:
+        report = run_conformance(
+            DrivableFamily(family), shlex.split(subject), declarations
+        )
+    except ServiceError as error:
+        report_service_error(miri_ctx, error, COMMAND_NAME)
+
     if miri_ctx.json_output:
         emit_success(report)
     else:
@@ -38,9 +77,15 @@ def conformance(ctx: click.Context, family: str) -> None:
             if report.must_forfeited
             else ""
         )
+        judged = escape(f" [{subject}]") if subject else ""
+        not_applicable = (
+            f"{report.not_applicable()} not applicable / "
+            if report.not_applicable()
+            else ""
+        )
         lines = [
-            f"{family}: {report.passed} pass / {report.failed} fail / "
-            f"{report.uncovered()} not yet covered "
+            f"{family}{judged}: {report.passed} pass / {report.failed} fail / "
+            f"{not_applicable}{report.uncovered()} not yet covered "
             f"(of {report.checks}) — grade: {report.grade}{forfeited}"
         ]
         lines.extend(

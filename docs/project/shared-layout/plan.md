@@ -1,6 +1,6 @@
 # Shared layout: miri, the judge, against the pattern its sister tools use
 
-**Status, December 22, 2026: J0 is merged (#96); J1 and J2 are built on `feat/shared-layout-j2-error-codes` and not yet merged; no other step has started. The owner decided D1 to D18 on December 20, 2026 (section 3).** Measured
+**Status, December 22, 2026: J0 is merged (#96); J1, J2 and J3's core are built on `feat/shared-layout-j2-error-codes` and not yet merged; no other step has started. The owner decided D1 to D18 on December 20, 2026 (section 3).** Measured
 December 20, 2026, on miri-py `main` at `7c802a8`, the merge that became release `v0.12.0`. Every `file:line`
 points to that commit and was checked with a command. Paths are relative to the miri-py repo root unless they
 are absolute.
@@ -482,6 +482,28 @@ script: neither arghos nor wayfinder has a `__main__`, so `python -m <tool>` fai
 
 **Done when:** `miri conformance --family cli --subject arghos --json` runs and reports per check; miri still
 passes all it passed; a test runs the family against a fixture CLI that is not miri.
+
+**Status:** core built, awaiting merge. `miri conformance` takes `--subject` and `--declarations`. A cli rule
+chooses its commands from the subject's `--describe` (`command`, `each`), and `miri-cli.json` ships with a JSON
+Schema, `miri-cli-v1.json`. The five rules are loosened to their checks, and eleven more no longer call
+commands only miri has (004, 005, 009, 010, 011, 013, 014, 017, 018, 033 and 039). 041 looked for
+`destructive`; it now reads `mutating`. wayfinder has a `--describe` now. The runs below are from December 22,
+read-only:
+
+| Subject | Passed | Failed | Not applicable |
+|---|---|---|---|
+| miri | 24 | 0 | 0 |
+| arghos 0.10.1 | 23 | 0 | 1 (033: it declares no removed surface) |
+| wayfinder 0.1.0 | 21 | 2 (025 and 029: no `check-update`, no `changelog`) | 1 (033) |
+
+Of the December 21 additions, J3 builds `miri-cli.json`, rule 033's condition, `--json` before the subcommand
+and rule 016's `pkg:generic`. `--profile` waits for the owner. A command `--describe` marks mutating runs only
+with `--help`. A read-only command also gets an option no CLI has, and every CLI refuses that before doing any work.
+Rule 009 checks that each read-only command honours a root `--json`, the place the check's remediation names.
+The MCP `conformance` tool takes no subject: an agent can't use it to start an arbitrary program. Two files hold the tests.
+`miri-framework/tests/framework_suite/unit/test_cli_subject.py` runs every rule against a fixture CLI, fixcli. Each
+rewritten rule fails on a broken variant of it. `tests/unit/features/meta/test_conformance_subject.py` covers the
+service and miri's own `miri-cli.json`.
 
 **Added December 21, from wayfinder's and arghos's feedback (proposed; `answers-2.md`, items 1 and 3, and its section on arghos's feedback):**
 - `--profile core|full`. Under `core`, the report counts only checks 001 to 024 and 039 to 043.

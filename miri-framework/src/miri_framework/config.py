@@ -40,6 +40,9 @@ KEY_ASSETS_PACKAGE: Final[str] = "assets_package"
 KEY_LOGO: Final[str] = "logo"
 KEY_PRODUCT_DIST: Final[str] = "product_distribution"
 KEY_SUBJECT: Final[str] = "subject"
+#: A behavioural family's own declarations file (miri-cli.json), for its
+#: configured subject: what that subject's `--describe` can't say.
+KEY_DECLARATIONS: Final[str] = "declarations"
 #: The checks package a product was tested against, named as its
 #: manifest names it. Optional: a product that pins nothing is trusted
 #: to the package's own digest check.
@@ -67,12 +70,15 @@ class FamilyConfig:
         subject: How to invoke the artifact under test, for behavioural
             families (the cli family runs its own product); empty for
             artifact families.
+        declarations: The configured subject's declarations file, or
+            None when it declares nothing beyond its `--describe`.
     """
 
     name: str
     definitions_dir: Path
     rules_dir: Path
     subject: tuple[str, ...] = ()
+    declarations: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -233,6 +239,11 @@ def configure_from_package(package: str) -> FrameworkConfig:
                 ),
                 rules_dir=root / declared[KEY_RULES],
                 subject=subject,
+                declarations=(
+                    root / declared[KEY_DECLARATIONS]
+                    if declared.get(KEY_DECLARATIONS)
+                    else None
+                ),
             )
         config = FrameworkConfig(
             family=family,

@@ -264,7 +264,7 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri changelog --since V` | Machine-readable release changes with structured deprecations |
 | `miri --describe` | CLI introspection document (cli-describe-v1) for agents |
 | `miri analyze-code PATH` | Code-quality analysis through the external tools that are installed. `--include-miri`, on by default, adds a row from the old layered linter; it is deprecated in 0.12.0 and removed in 0.14.0, and `--no-include-miri` leaves it out. `miri score` runs the standard's checks. The `--include-miri` row and pyroma build the project, which runs its `setup.py` or build backend, so `--describe` marks the command destructive; `--dry-run` lists what would run |
-| `miri conformance` | Run a standard check family (`--family cli|surface|consumer`) against this CLI itself |
+| `miri conformance` | Run a standard check family (`--family cli|surface|consumer`) against miri itself, or the CLI family against another program with `--subject` |
 | `miri trigger` | Answer one Agent Integration Contract event; reads `agent-event-v1`, always JSON |
 
 Run `miri <command> --help` for each command's options.

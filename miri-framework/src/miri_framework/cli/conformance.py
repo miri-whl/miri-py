@@ -12,7 +12,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..engine.families import CheckTarget, checks_for
-from ..engine.findings import CheckOutcome, OutcomeStatus
+from ..engine.findings import CheckOutcome, OutcomeStatus, SkipReason
 from ..scoring import GradeBand
 
 
@@ -60,8 +60,11 @@ class ConformanceReport(BaseModel):
     Attributes:
         format: The provisional format marker.
         family: Which family ran.
+        subject: The program judged, when the run named one; None for the
+            product's own configured subject.
         checks: Total checks in the vendored family.
-        covered: How many have rules.
+        covered: How many have rules that ran, or that found their
+            check's condition did not apply.
         passed: Rules that held.
         failed: Rules that did not.
         outcomes: Every check, in id order.
@@ -71,6 +74,7 @@ class ConformanceReport(BaseModel):
 
     format: str = "conformance-preview-2"
     family: str
+    subject: list[str] | None = None
     checks: int
     covered: int
     passed: int
@@ -94,6 +98,14 @@ class ConformanceReport(BaseModel):
         """
         return self.checks - self.covered
 
+    def not_applicable(self) -> int:
+        """How many covered checks found their condition did not apply.
+
+        Returns:
+            The covered checks that neither passed nor failed.
+        """
+        return self.covered - self.passed - self.failed
+
     def failures(self) -> list[ConformanceOutcome]:
         """The checks whose rules did not hold, in id order.
 
@@ -103,12 +115,21 @@ class ConformanceReport(BaseModel):
         return [outcome for outcome in self.outcomes if outcome.failed()]
 
 
-def build_report(family: str, outcomes: list[CheckOutcome]) -> ConformanceReport:
+def build_report(
+    family: str,
+    outcomes: list[CheckOutcome],
+    subject: list[str] | None = None,
+) -> ConformanceReport:
     """Summarise one family run.
+
+    A conditional check whose condition does not apply is covered: the
+    rule ran and found the obligation absent here, so its weight leaves
+    the denominator instead of withdrawing the verdict.
 
     Args:
         family: The family that ran.
         outcomes: The runner's outcomes.
+        subject: The program judged, when the run named one.
 
     Returns:
         The wire report.
@@ -123,7 +144,10 @@ def build_report(family: str, outcomes: list[CheckOutcome]) -> ConformanceReport
     ]
     executed = [o for o in outcomes if o.status is not OutcomeStatus.SKIPPED]
     failed = sum(1 for o in executed if o.status is OutcomeStatus.FAILED)
-    covered_ids = {o.check_id for o in executed}
+    not_applicable = [
+        o for o in outcomes if o.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+    ]
+    covered_ids = {o.check_id for o in (*executed, *not_applicable)}
     must_forfeited = sum(
         1
         for check_id in checks_for(CheckTarget(family)).must_ids()
@@ -137,8 +161,9 @@ def build_report(family: str, outcomes: list[CheckOutcome]) -> ConformanceReport
         grade = GradeBand.GOLD
     return ConformanceReport(
         family=family,
+        subject=subject,
         checks=len(outcomes),
-        covered=len(executed),
+        covered=len(covered_ids),
         passed=sum(1 for o in executed if o.status is OutcomeStatus.PASSED),
         failed=failed,
         must_forfeited=must_forfeited,

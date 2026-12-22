@@ -1,8 +1,11 @@
-# Per-subcommand help: score --help is real help, not an error.
+# `<cli> <sub> --help` works for every subcommand --describe lists, and
+# prints usage for that subcommand rather than the root's.
 check: MIRI-CLI-004
 rule:
   operator: cli.invoke
-  argv: [score, --help]
+  argv: ["{command}", --help]
+  command: {}
+  each: true
   expect:
     exit_code: {eq: 0}
-    stdout_matches: ['Usage: .+ score']
+    stdout_matches: ['Usage: .*\b{command}\b']

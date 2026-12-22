@@ -1,9 +1,12 @@
-# Clean payload channel: --json stdout parses as one JSON document
-# (the operator fails this rule if anything else pollutes stdout).
+# Nothing but the JSON document on stdout in JSON mode: no usage panel,
+# no warning, no ANSI. A usage error is where miri broke this (J2), so
+# the rule induces one.
 check: MIRI-CLI-011
 rule:
   operator: cli.invoke
-  argv: [version, --json]
+  argv: [--json, "{command}", --miri-conformance-probe]
+  command: {mutating: false, destructive: false}
   expect:
     stdout_json:
-      ok: {eq: true}
+      ok: {eq: false}
+    stdout_not_matches: ["\\x1b"]

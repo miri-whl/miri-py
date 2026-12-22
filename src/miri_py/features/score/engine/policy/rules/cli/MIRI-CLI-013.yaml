@@ -1,14 +1,15 @@
 # Structured errors: an induced failure answers on the machine channel
-# with ok false and a documented error.code, never Click prose.
-# Mirrors tests/unit/cli/test_score.py TestArgumentEnvelope.
-# A path that is not a wheel is invalid input, so the standard code is
-# VALIDATION (error-envelope.md §4). INVALID_INPUT is the Discovery
-# Contract's refinement of VALIDATION (§6), and a surface that raises it
-# instead has answered correctly, so the rule accepts it too.
+# with ok false and a stable error.code, never prose. An unknown option
+# is invalid input, so the standard code is VALIDATION
+# (error-envelope.md §4). INVALID_INPUT is the Discovery Contract's
+# refinement of VALIDATION (§6), and a surface that raises it instead has
+# answered correctly, so the rule accepts it too. This rule called miri's
+# `score` with a path that isn't a wheel, which another CLI doesn't have.
 check: MIRI-CLI-013
 rule:
   operator: cli.invoke
-  argv: [score, /nope.whl, --json]
+  argv: [--json, "{command}", --miri-conformance-probe]
+  command: {mutating: false, destructive: false}
   expect:
     exit_code: {ne: 0}
     stdout_json:

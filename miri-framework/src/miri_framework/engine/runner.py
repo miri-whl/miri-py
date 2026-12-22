@@ -12,7 +12,7 @@ rollout.
 
 from __future__ import annotations
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel, ConfigDict
 
@@ -22,6 +22,9 @@ from .models import Requirement
 from .policy import get_policy
 from .registry import CheckRegistry
 from .rules import get_rules
+
+if TYPE_CHECKING:
+    from ..operators.cli_subject import CliSubject
 
 REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
     Requirement.NETWORK: SkipReason.NETWORK_UNAVAILABLE,
@@ -141,27 +144,32 @@ def run_checks(
     return outcomes
 
 
-def run_family_checks(family: str) -> list[CheckOutcome]:
-    """Execute one non-primary family against its configured subject.
+def run_family_checks(
+    family: str, subject: CliSubject | None = None
+) -> list[CheckOutcome]:
+    """Execute one non-primary family against a subject.
 
     The cli family (and later surface/consumer) is behavioural: rules
-    invoke the configured subject rather than opening an artifact. A
-    check with no rule yet reports skipped with its weight forfeited —
-    coverage is visible, never silently passed.
+    invoke the subject rather than opening an artifact. A check with no
+    rule yet reports skipped with its weight forfeited — coverage is
+    visible, never silently passed.
 
     Args:
         family: The family name as configuration declares it.
+        subject: The program to judge; the family's configured one when
+            None. Every rule receives it as its context, so it answers
+            `--describe` once for the whole run.
 
     Returns:
         One outcome per check in the vendored family, in id order.
     """
-    from ..artifact import NoArtifact
+    from ..operators.cli_subject import CliSubject as Subject
     from .families import CheckTarget, checks_for
     from .rules import get_family_rules
 
     definitions = checks_for(CheckTarget(family)).checks
     rule_set = get_family_rules(family)
-    context = NoArtifact()
+    context = subject or Subject.configured(family)
     outcomes: list[CheckOutcome] = []
     for check_id in sorted(definitions):
         definition = definitions[check_id]

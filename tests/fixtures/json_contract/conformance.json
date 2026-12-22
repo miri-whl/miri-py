@@ -9,6 +9,7 @@
     "ok": true,
     "format": "conformance-preview-2",
     "family": "cli",
+    "subject": null,
     "checks": 43,
     "covered": 24,
     "passed": 24,

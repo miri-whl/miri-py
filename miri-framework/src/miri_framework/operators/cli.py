@@ -1,10 +1,18 @@
 """cli.* operators: the family's own command-line contract, executed.
 
 The `cli` check family is behavioural: each check states what an
-invocation of the subject must do — exit codes, the machine envelope on
+invocation of the subject must do: exit codes, the machine envelope on
 stdout, what raw output may never contain. A rule supplies argv and
-expectations; the subject argv comes from configuration, so the same
-rule file drives any product that wires itself in.
+expectations; the subject comes from the run (`cli_subject.CliSubject`),
+so the same rule file drives any product.
+
+A rule may name the commands it needs by what they are instead of by
+name: `command` selects from the subject's `--describe`, and `{command}`
+in the argv and the expectations stands for the one chosen, or for each
+of them with `each`. `{removed_surface}` in the argv stands for each
+surface the subject's declarations list as removed, `{declared_codes}` in
+an `in` list for the codes they add to the standard's, and
+`{describe:<dotted.path>}` for a value in the subject's `--describe`.
 """
 
 from __future__ import annotations
@@ -12,16 +20,16 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import Final
 
-from ..config import current
-from ..engine.findings import CheckOutcome, Violation
+from ..engine.findings import CheckOutcome, SkipReason, Violation
 from ..engine.models import CheckDefinition
 from ..json_types import JsonValue
-from .expectations import OP_EQ, field_violations
-
-#: One CLI invocation must finish well inside this.
-INVOKE_TIMEOUT_SECONDS: Final[float] = 60.0
+from .cli_subject import CliSubject, CommandSelector, Ran
+from .expectations import ABSENT, OP_EQ, OP_IN, OP_MATCHES, OP_NE, dig, field_violations
 
 KEY_EXIT_CODE: Final[str] = "exit_code"
 KEY_STDOUT_JSON: Final[str] = "stdout_json"
@@ -29,93 +37,201 @@ KEY_STDOUT_MATCHES: Final[str] = "stdout_matches"
 KEY_STDOUT_NOT_MATCHES: Final[str] = "stdout_not_matches"
 KEY_STDERR_MATCHES: Final[str] = "stderr_matches"
 KEY_STDERR_NOT_MATCHES: Final[str] = "stderr_not_matches"
+#: The expectation keys whose entries are regular expressions.
+PATTERN_KEYS: Final[tuple[str, ...]] = (
+    KEY_STDOUT_MATCHES,
+    KEY_STDOUT_NOT_MATCHES,
+    KEY_STDERR_MATCHES,
+    KEY_STDERR_NOT_MATCHES,
+)
+
+COMMAND_TOKEN: Final[str] = "{command}"
+REMOVED_SURFACE_TOKEN: Final[str] = "{removed_surface}"
+DECLARED_CODES_TOKEN: Final[str] = "{declared_codes}"
+DESCRIBE_FIELD: Final[re.Pattern[str]] = re.compile(r"\{describe:([A-Za-z0-9_.]+)\}")
+#: How many invocations of one rule run at once.
+PARALLEL_RUNS: Final[int] = 8
+
+ERROR_NO_SUBJECT: Final[str] = (
+    "no subject configured for this family - miri.yaml must declare "
+    "families.<family>.subject"
+)
+ERROR_NO_DESCRIBE: Final[str] = (
+    "the rule chooses its command from the subject's --describe, which is "
+    "not usable: {problem}"
+)
+ERROR_NO_COMMAND: Final[str] = (
+    "the subject's --describe lists no command this rule can use ({selector})"
+)
+ERROR_NO_FIELD: Final[str] = (
+    "the rule compares with {path} in the subject's --describe, which {why}"
+)
 
 
-def invoke(
-    definition: CheckDefinition,
-    *,
-    argv: list[str],
-    expect: dict,
-    stdin: str = "",
-) -> CheckOutcome:
-    """Run the configured subject once and assert the expectations.
+class Unbound(ValueError):
+    """A placeholder the subject gives no value for."""
+
+
+@dataclass(frozen=True)
+class Case:
+    """One invocation a rule makes, with its placeholders filled.
+
+    Attributes:
+        argv: The arguments after the subject.
+        expect: The expectations, bound.
+    """
+
+    argv: list[str]
+    expect: dict
+
+
+def _describe_value(subject: CliSubject, path: str) -> str:
+    """A value from the subject's `--describe`, as text.
+
+    Args:
+        subject: The subject.
+        path: The dotted path.
+
+    Returns:
+        The value.
+
+    Raises:
+        Unbound: When there is no document, or nothing at the path.
+    """
+    reading = subject.describe()
+    if reading.document is None:
+        raise Unbound(ERROR_NO_FIELD.format(path=path, why=reading.problem))
+    value = dig(reading.document, path)
+    if value is ABSENT or isinstance(value, dict | list):
+        raise Unbound(ERROR_NO_FIELD.format(path=path, why="holds no value there"))
+    return str(value)
+
+
+def _fill(text: str, subject: CliSubject, command: str, *, pattern: bool) -> str:
+    """Put a case's values into one string of a rule.
+
+    Args:
+        text: The string.
+        subject: The subject, for `{describe:...}`.
+        command: The chosen command, or empty.
+        pattern: Whether the string is a regular expression, so the
+            values go in escaped.
+
+    Returns:
+        The string, filled.
+    """
+    quote: Callable[[str], str] = re.escape if pattern else str
+    text = text.replace(COMMAND_TOKEN, quote(command))
+    return DESCRIBE_FIELD.sub(
+        lambda found: quote(_describe_value(subject, found.group(1))), text
+    )
+
+
+def _bind_expect(expect: dict, subject: CliSubject, command: str) -> dict:
+    """The expectations with a case's values in them.
+
+    Args:
+        expect: The rule's expectations.
+        subject: The subject.
+        command: The chosen command, or empty.
+
+    Returns:
+        The bound expectations.
+    """
+    bound: dict = {}
+    for key, value in expect.items():
+        if key in PATTERN_KEYS:
+            bound[key] = [_fill(item, subject, command, pattern=True) for item in value]
+        elif key == KEY_STDOUT_JSON:
+            bound[key] = {
+                path: _bind_field(op_value, subject, command)
+                for path, op_value in value.items()
+            }
+        else:
+            bound[key] = value
+    return bound
+
+
+def _bind_field(expectation: dict, subject: CliSubject, command: str) -> dict:
+    """One dotted-path expectation with a case's values in it.
+
+    Args:
+        expectation: `{op: wanted}`.
+        subject: The subject.
+        command: The chosen command, or empty.
+
+    Returns:
+        The bound expectation.
+    """
+    ((op, wanted),) = expectation.items()
+    if op == OP_MATCHES and isinstance(wanted, str):
+        return {op: _fill(wanted, subject, command, pattern=True)}
+    if op in (OP_EQ, OP_NE) and isinstance(wanted, str):
+        return {op: _fill(wanted, subject, command, pattern=False)}
+    if op == OP_IN:
+        items: list = []
+        for item in wanted:
+            if item == DECLARED_CODES_TOKEN:
+                items.extend(subject.declarations.codes())
+            elif isinstance(item, str):
+                items.append(_fill(item, subject, command, pattern=False))
+            else:
+                items.append(item)
+        return {op: items}
+    return expectation
+
+
+def _bind_argv(argv: list[str], command: str, surface: list[str]) -> list[str]:
+    """The arguments with a case's command and removed surface in them.
+
+    Args:
+        argv: The rule's arguments.
+        command: The chosen command, or empty.
+        surface: The removed surface's argv, or empty.
+
+    Returns:
+        The bound arguments.
+    """
+    bound: list[str] = []
+    for item in argv:
+        if item == REMOVED_SURFACE_TOKEN:
+            bound.extend(surface)
+        else:
+            bound.append(item.replace(COMMAND_TOKEN, command))
+    return bound
+
+
+def _judge(
+    definition: CheckDefinition, ran: Ran, expect: dict, location: str
+) -> list[Violation]:
+    """One violation per expectation an invocation did not meet.
 
     Args:
         definition: The check being evaluated.
-        argv: Arguments appended to the configured subject command.
-        expect: The validated expectation block.
-        stdin: Text written to the subject's stdin; the default closes
-            the stream, so a subject that reads gets end-of-file rather
-            than a hang.
+        ran: What the subject did.
+        expect: The bound expectations.
+        location: Where a violation points.
 
     Returns:
-        Pass, or one violation per failed expectation. A subject that
-        cannot be launched, or that times out, is a single violation —
-        the check examined the CLI and the CLI did not answer.
+        The violations; empty when every expectation holds.
     """
-    subject = list(current().family_config(definition.target).subject)
-    if not subject:
-        return CheckOutcome.failed(
-            definition,
-            [
-                Violation.for_check(
-                    definition,
-                    "no subject configured for this family - miri.yaml "
-                    "must declare families.<family>.subject",
-                    location=definition.target,
-                )
-            ],
-        )
-    command = subject + argv
-    location = " ".join(argv)
-    try:
-        completed = subprocess.run(
-            command,
-            input=stdin,
-            capture_output=True,
-            text=True,
-            timeout=INVOKE_TIMEOUT_SECONDS,
-        )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        return CheckOutcome.failed(
-            definition,
-            [
-                Violation.for_check(
-                    definition,
-                    f"subject did not answer: {error}",
-                    location=location,
-                )
-            ],
-        )
-
     violations: list[Violation] = []
+
+    def violation(message: str) -> None:
+        violations.append(Violation.for_check(definition, message, location=location))
+
     if KEY_EXIT_CODE in expect:
         ((op, wanted),) = expect[KEY_EXIT_CODE].items()
-        holds = (
-            completed.returncode == wanted
-            if op == OP_EQ
-            else completed.returncode != wanted
-        )
+        holds = ran.returncode == wanted if op == OP_EQ else ran.returncode != wanted
         if not holds:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"exit code: expected {op} {wanted}, got "
-                    f"{completed.returncode}",
-                    location=location,
-                )
-            )
+            violation(f"exit code: expected {op} {wanted}, got {ran.returncode}")
     if KEY_STDOUT_JSON in expect:
         try:
-            document: JsonValue = json.loads(completed.stdout)
+            document: JsonValue = json.loads(ran.stdout)
         except ValueError:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    "stdout is not JSON, but the rule asserts envelope "
-                    f"fields (stdout starts: {completed.stdout[:60]!r})",
-                    location=location,
-                )
+            violation(
+                "stdout is not JSON, but the rule asserts envelope "
+                f"fields (stdout starts: {ran.stdout[:60]!r})"
             )
         else:
             violations.extend(
@@ -124,42 +240,126 @@ def invoke(
                 )
             )
     for pattern in expect.get(KEY_STDOUT_MATCHES, []):
-        if re.search(pattern, completed.stdout) is None:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"stdout does not match {pattern!r}",
-                    location=location,
-                )
-            )
+        if re.search(pattern, ran.stdout) is None:
+            violation(f"stdout does not match {pattern!r}")
     for pattern in expect.get(KEY_STDERR_MATCHES, []):
-        if re.search(pattern, completed.stderr) is None:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"stderr does not match {pattern!r}",
-                    location=location,
-                )
-            )
+        if re.search(pattern, ran.stderr) is None:
+            violation(f"stderr does not match {pattern!r}")
     for pattern in expect.get(KEY_STDERR_NOT_MATCHES, []):
-        if re.search(pattern, completed.stderr) is not None:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"stderr matches forbidden {pattern!r}",
-                    location=location,
-                )
-            )
+        if re.search(pattern, ran.stderr) is not None:
+            violation(f"stderr matches forbidden {pattern!r}")
     for pattern in expect.get(KEY_STDOUT_NOT_MATCHES, []):
-        if re.search(pattern, completed.stdout) is not None:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"stdout matches forbidden {pattern!r}",
-                    location=location,
-                )
-            )
+        if re.search(pattern, ran.stdout) is not None:
+            violation(f"stdout matches forbidden {pattern!r}")
+    return violations
 
+
+def _run_case(
+    definition: CheckDefinition, subject: CliSubject, case: Case, stdin: str
+) -> list[Violation]:
+    """Invoke the subject for one case and judge it.
+
+    Args:
+        definition: The check being evaluated.
+        subject: The subject.
+        case: The bound case.
+        stdin: Text for the subject's stdin.
+
+    Returns:
+        The violations. A subject that cannot be launched, or that times
+        out, is a single violation: the check examined the CLI and the CLI
+        did not answer.
+    """
+    location = " ".join(case.argv)
+    try:
+        ran = subject.run(case.argv, stdin)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return [
+            Violation.for_check(
+                definition, f"subject did not answer: {error}", location=location
+            )
+        ]
+    return _judge(definition, ran, case.expect, location)
+
+
+def invoke(
+    definition: CheckDefinition,
+    *,
+    argv: list[str],
+    expect: dict,
+    stdin: str = "",
+    subject: CliSubject | None = None,
+    command: CommandSelector | None = None,
+    each: bool = False,
+) -> CheckOutcome:
+    """Run the subject for each case a rule makes and assert the expectations.
+
+    Args:
+        definition: The check being evaluated.
+        argv: Arguments after the subject, placeholders allowed.
+        expect: The validated expectation block, placeholders allowed.
+        stdin: Text written to the subject's stdin.
+        subject: The program under judgement; the family's configured
+            one when None.
+        command: Which commands of the subject's `--describe` the rule
+            wants, when it names none itself.
+        each: Run once per admitted command rather than for the first.
+
+    Returns:
+        Pass; one violation per failed expectation in any case; or, when
+        the rule calls removed surfaces and the subject declares none, not
+        applicable (MIRI-CLI-033 is conditional).
+    """
+    subject = subject or CliSubject.configured(definition.target)
+    if not subject.argv:
+        return CheckOutcome.failed(
+            definition,
+            [
+                Violation.for_check(
+                    definition, ERROR_NO_SUBJECT, location=definition.target
+                )
+            ],
+        )
+    commands = [""]
+    if command is not None:
+        names, problem = subject.commands(command)
+        message = (
+            ERROR_NO_DESCRIBE.format(problem=problem)
+            if problem
+            else ERROR_NO_COMMAND.format(selector=command.said())
+            if not names
+            else ""
+        )
+        if message:
+            return CheckOutcome.failed(
+                definition,
+                [Violation.for_check(definition, message, location=" ".join(argv))],
+            )
+        commands = names if each else names[:1]
+    surfaces: list[list[str]] = [[]]
+    if REMOVED_SURFACE_TOKEN in argv:
+        surfaces = [removed.argv for removed in subject.declarations.removed_surfaces]
+        if not surfaces:
+            return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+    try:
+        cases = [
+            Case(
+                argv=_bind_argv(argv, name, surface),
+                expect=_bind_expect(expect, subject, name),
+            )
+            for name in commands
+            for surface in surfaces
+        ]
+    except Unbound as unbound:
+        return CheckOutcome.failed(
+            definition,
+            [Violation.for_check(definition, str(unbound), location=" ".join(argv))],
+        )
+    with ThreadPoolExecutor(max_workers=PARALLEL_RUNS) as pool:
+        found = pool.map(
+            lambda case: _run_case(definition, subject, case, stdin), cases
+        )
+        violations = [violation for violations in found for violation in violations]
     if violations:
         return CheckOutcome.failed(definition, violations)
     return CheckOutcome.passed(definition)

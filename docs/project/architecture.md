@@ -225,7 +225,9 @@ no URL and executes nothing it finds.
 the response envelope as JSON. The engine is `miri_framework.integration`.
 
 **`miri conformance`** runs one of the standard's behavioural families (`--family cli`, `surface` or `consumer`)
-against miri-py's own CLI and MCP surface. Their rule files sit beside the wheel family's, under
+against miri-py's own CLI and MCP surface. With `--subject`, it runs the CLI family against another program: the
+rules choose the commands they call from the program's `--describe`, and read its removed surfaces and its own
+error codes from its `miri-cli.json`. Their rule files sit beside the wheel family's, under
 `features/score/engine/policy/rules/<family>/`.
 
 Each of these exits 0 in an environment where miri-py is installed:

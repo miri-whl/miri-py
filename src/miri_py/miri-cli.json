@@ -1,0 +1,90 @@
+{
+  "schema_version": "1",
+  "error_codes": [
+    {
+      "code": "VALIDATION_ERROR",
+      "meaning": "The project failed validation, so build refused to run, or the validator itself failed before producing a result. Not bad input, which is VALIDATION",
+      "retryable": false
+    },
+    {
+      "code": "INIT_FAILED",
+      "meaning": "Project initialization could not complete",
+      "retryable": false
+    },
+    {
+      "code": "DIAGNOSTICS_FAILED",
+      "meaning": "doctor could not complete its checks",
+      "retryable": false
+    },
+    {
+      "code": "RENDER_FAILED",
+      "meaning": "A report renderer (e.g. PDF) failed",
+      "retryable": false
+    },
+    {
+      "code": "CONFLICT",
+      "meaning": "--expected-version no longer holds — the metadata changed since you read it, and nothing was written. Exits 3",
+      "retryable": false
+    },
+    {
+      "code": "ANALYSIS_FAILED",
+      "meaning": "analyze-code did not complete — reported instead of an empty result, which would read as \"analyzed and found nothing\"",
+      "retryable": false
+    },
+    {
+      "code": "GENERATION_FAILED",
+      "meaning": "generate stopped before or during writing metadata",
+      "retryable": false
+    },
+    {
+      "code": "BUILD_FAILED",
+      "meaning": "build did not produce an artifact",
+      "retryable": false
+    },
+    {
+      "code": "VERIFICATION_FAILED",
+      "meaning": "build --verify produced the wheel and the gate rejected it. Distinct from BUILD_FAILED because the artifact is on disk and miri score will explain why; details.must_failures names the checks",
+      "retryable": false
+    },
+    {
+      "code": "NOT_IMPLEMENTED",
+      "meaning": "Command or mode is not available in this build",
+      "retryable": false
+    },
+    {
+      "code": "INTERNAL_ERROR",
+      "meaning": "Unexpected failure; re-run with --verbose for details",
+      "retryable": false
+    }
+  ],
+  "removed_surfaces": [
+    {
+      "argv": [
+        "lint"
+      ],
+      "removed_in": "0.7.0",
+      "replacement": "score"
+    },
+    {
+      "argv": [
+        "compare-agents"
+      ],
+      "removed_in": "0.2.0",
+      "replacement": ""
+    },
+    {
+      "argv": [
+        "quality-report"
+      ],
+      "removed_in": "0.2.0",
+      "replacement": "analyze-code"
+    },
+    {
+      "argv": [
+        "validate-rules"
+      ],
+      "removed_in": "0.4.0",
+      "replacement": ""
+    }
+  ]
+}

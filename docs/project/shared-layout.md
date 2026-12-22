@@ -2,7 +2,7 @@
 
 # miri's shared layout: the judge comes first
 
-**Status, December 22, 2026: J0 is merged (#96). J1 and J2 are built on `feat/shared-layout-j2-error-codes` and not yet merged. No other step has started. The owner decided D1 to D18 on December 20, 2026.** Measured on December 20, 2026, on `main` at
+**Status, December 22, 2026: J0 is merged (#96). J1, J2 and J3's core are built on `feat/shared-layout-j2-error-codes` and not yet merged. No other step has started. The owner decided D1 to D18 on December 20, 2026.** Measured on December 20, 2026, on `main` at
 `7c802a8`, the commit tagged `v0.12.0`. Every claim about miri was checked against that commit with a
 command. A [PDF](shared-layout.pdf) of this page has the same content and figures.
 
@@ -271,7 +271,7 @@ size.
 | J0 | Corrects what is out of date | Merged (#96) |
 | J1 | Guards the judge, and gates `analyze_code` | Built, awaiting merge |
 | J2 | Brings the error codes in line, and keeps stdout clean under `--json` | Built, awaiting merge |
-| J3 | Makes the CLI rules work on any product | Not started |
+| J3 | Makes the CLI rules work on any product | Core built, awaiting merge |
 | J4 | Writes the 15 missing CLI MUST rules | Not started |
 | J5 | Adds the MCP checks | Not started |
 | J6 | Sends the proposals to the standard | Not started |

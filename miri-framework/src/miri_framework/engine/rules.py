@@ -73,6 +73,8 @@ KEY_TOOL: Final[str] = "tool"
 KEY_ARGV: Final[str] = "argv"
 KEY_STDIN: Final[str] = "stdin"
 KEY_EXPECT: Final[str] = "expect"
+KEY_COMMAND: Final[str] = "command"
+KEY_EACH: Final[str] = "each"
 
 
 class RuleError(Exception):
@@ -229,8 +231,9 @@ def _format_documents(directory: str) -> tuple[dict, dict]:
 def _compile_cli_invoke(arguments: dict, source: str) -> CheckImplementation:
     """Compile a cli.invoke rule into an executable.
 
-    The compiled rule ignores the artifact context: the subject under
-    test is the configured CLI, resolved per family at run time.
+    A behavioural run hands every rule its subject as the context; a rule
+    run on its own, with any other context, judges the family's
+    configured subject.
 
     Args:
         arguments: The rule's validated argument mapping.
@@ -240,15 +243,30 @@ def _compile_cli_invoke(arguments: dict, source: str) -> CheckImplementation:
         The executable.
     """
     from ..operators.cli import invoke
+    from ..operators.cli_subject import CliSubject, CommandSelector
 
     argv: list[str] = list(arguments[KEY_ARGV])
     expect: dict = arguments[KEY_EXPECT]
     stdin: str = arguments.get(KEY_STDIN, "")
+    selector = (
+        CommandSelector.model_validate(arguments[KEY_COMMAND])
+        if KEY_COMMAND in arguments
+        else None
+    )
+    each: bool = arguments.get(KEY_EACH, False)
 
     def implementation(
         context: ArtifactContext, definition: CheckDefinition
     ) -> CheckOutcome:
-        return invoke(definition, argv=argv, expect=expect, stdin=stdin)
+        return invoke(
+            definition,
+            argv=argv,
+            expect=expect,
+            stdin=stdin,
+            subject=context if isinstance(context, CliSubject) else None,
+            command=selector,
+            each=each,
+        )
 
     return implementation
 
