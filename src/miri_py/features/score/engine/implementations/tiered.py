@@ -69,7 +69,7 @@ def _index_names(context: WheelContext) -> list[str]:
         The keys; empty when the manifest or its index is absent or isn't
         an object.
     """
-    manifest = context.manifest
+    manifest = context.shipped.manifest
     return [] if manifest is None else manifest.index_names()
 
 
@@ -114,7 +114,7 @@ def check_manifest_tiered(
         return Rung.held()
 
     def true() -> Rung:
-        manifest = context.manifest
+        manifest = context.shipped.manifest
         assert manifest is not None
         reference = manifest.quick_reference or ShippedQuickReference()
         index = manifest.index_names()
@@ -448,7 +448,7 @@ def check_error_handling_tiered(
         return Rung.held()
 
     def true() -> Rung:
-        manifest = context.manifest
+        manifest = context.shipped.manifest
         declared = set(_index_names(context))
         if manifest is not None:
             declared |= set(manifest.error_handling)

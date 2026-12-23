@@ -105,6 +105,27 @@ class TestCoherentDeprecations:
         for check_id in E_STATIC_CHECKS:
             assert outcomes[check_id].status is OutcomeStatus.PASSED, check_id
 
+    def test_a_deprecation_that_is_not_an_object_is_left_out(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """The regression: `"deprecations": [3, ...]` stopped the whole run.
+
+        Each check called `.get` on the entry, so `miri score` raised
+        `AttributeError` before any outcome was reported. The entry names
+        nothing, so it is left out; the schema rung of MIRI-PY-009 is what
+        reports it.
+        """
+        guide = dict(VALID_GUIDE, deprecations=[3, *VALID_GUIDE["deprecations"]])
+        wheel = coherent_wheel(
+            tmp_path,
+            {"example_pkg/agent-metadata/migration-guide.json": json.dumps(guide)},
+        )
+
+        outcomes = outcome_map(wheel, registry)
+
+        for check_id in E_STATIC_CHECKS:
+            assert outcomes[check_id].status is OutcomeStatus.PASSED, check_id
+
     def test_no_deprecations_is_not_applicable_rather_than_a_pass(
         self, tmp_path: Path, registry: CheckRegistry
     ):

@@ -15,12 +15,15 @@ from .manifest import (
     ShippedQuickReference,
     ShippedSurfaceScope,
 )
+from .migration import ShippedDeprecation, ShippedMigrationGuide
 
 __all__ = [
     "ApiEntry",
     "CodeIndexPointer",
     "Nesting",
-    "ShippedQuickReference",
+    "ShippedDeprecation",
     "ShippedManifest",
+    "ShippedMigrationGuide",
+    "ShippedQuickReference",
     "ShippedSurfaceScope",
 ]

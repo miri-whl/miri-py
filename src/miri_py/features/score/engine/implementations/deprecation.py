@@ -11,14 +11,14 @@ from typing import TYPE_CHECKING
 from packaging.version import InvalidVersion, Version
 from pydantic import JsonValue
 
+from miri_framework.documents import ShippedDeprecation
+
 from ..constants import (
     FIELD_API_INDEX,
     FIELD_DEPRECATED,
-    FIELD_DEPRECATIONS,
     FIELD_NAME,
     FIELD_QUICK_REFERENCE,
     FIELD_REMOVAL_VERSION,
-    FIELD_REPLACEMENT,
     FILE_EXT_PY,
     FILE_MIGRATION_GUIDE,
     FILE_SDK_MANIFEST,
@@ -74,20 +74,17 @@ def _names_match(listed: str, qualified: str) -> bool:
     return qualified.endswith(f".{listed}") or listed.endswith(f".{qualified}")
 
 
-def _migration_deprecations(context: WheelContext) -> list:
+def _migration_deprecations(context: WheelContext) -> tuple[ShippedDeprecation, ...]:
     """The migration guide's deprecations entries, when present.
 
     Args:
         context: The wheel under analysis.
 
     Returns:
-        The entries list; empty when the guide or the array is absent.
+        The entries that read; empty when the guide or the array is absent.
     """
-    document, _error = context.agent_metadata_json(FILE_MIGRATION_GUIDE)
-    if not isinstance(document, dict):
-        return []
-    entries = document.get(FIELD_DEPRECATIONS)
-    return entries if isinstance(entries, list) else []
+    guide = context.shipped.migration_guide
+    return () if guide is None else guide.deprecations
 
 
 def check_pep702_markers(
@@ -117,7 +114,7 @@ def check_pep702_markers(
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     violations: list[Violation] = []
     for entry in entries:
-        listed = str(entry.get(FIELD_DEPRECATED, ""))
+        listed = entry.name()
         matching = [
             marker for marker in markers if _names_match(listed, marker.qualified_name)
         ]
@@ -168,10 +165,7 @@ def check_inventory_derived(
         # is no inventory to derive. Reported as not applicable rather
         # than as a pass, which claimed an inventory had been checked.
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    listed_names = [
-        str(entry.get(FIELD_DEPRECATED, ""))
-        for entry in _migration_deprecations(context)
-    ]
+    listed_names = [entry.name() for entry in _migration_deprecations(context)]
     violations = [
         Violation.for_check(
             definition,
@@ -198,7 +192,7 @@ def _manifest_names(context: WheelContext) -> set[str]:
     Returns:
         Every string key and 'name' value found recursively.
     """
-    manifest = context.manifest
+    manifest = context.shipped.manifest
     names: set[str] = set()
 
     def collect(node: JsonValue) -> None:
@@ -239,14 +233,14 @@ def check_replacements_resolve(
     known = _manifest_names(context)
     violations: list[Violation] = []
     for entry in entries:
-        replacement = str(entry.get(FIELD_REPLACEMENT, ""))
+        replacement = entry.replacement or ""
         tail = replacement.rsplit(".", 1)[-1]
         if not replacement or (replacement not in known and tail not in known):
             violations.append(
                 Violation.for_check(
                     definition,
                     f"replacement {replacement or '(empty)'!r} for "
-                    f"{entry.get(FIELD_DEPRECATED)!r} not found in "
+                    f"{entry.written(FIELD_DEPRECATED)!r} not found in "
                     f"{FILE_SDK_MANIFEST}",
                     location=FILE_MIGRATION_GUIDE,
                 )
@@ -287,16 +281,18 @@ def check_removal_versions(
         )
     violations: list[Violation] = []
     for entry in entries:
-        raw = entry.get(FIELD_REMOVAL_VERSION)
+        raw = entry.written(FIELD_REMOVAL_VERSION)
         if raw is None:
             continue
         try:
-            removal = Version(str(raw))
+            # One written as anything but a string reads as None, and ""
+            # is no PEP 440 version.
+            removal = Version(entry.removal_version or "")
         except InvalidVersion:
             violations.append(
                 Violation.for_check(
                     definition,
-                    f"removal_version {raw!r} for {entry.get(FIELD_DEPRECATED)!r} "
+                    f"removal_version {raw!r} for {entry.written(FIELD_DEPRECATED)!r} "
                     "is not valid PEP 440",
                     location=FILE_MIGRATION_GUIDE,
                 )
@@ -306,7 +302,7 @@ def check_removal_versions(
             violations.append(
                 Violation.for_check(
                     definition,
-                    f"removal_version {raw!r} for {entry.get(FIELD_DEPRECATED)!r} "
+                    f"removal_version {raw!r} for {entry.written(FIELD_DEPRECATED)!r} "
                     f"is not greater than the current release {current_raw!r}",
                     location=FILE_MIGRATION_GUIDE,
                 )

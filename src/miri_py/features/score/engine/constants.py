@@ -411,13 +411,7 @@ FIELD_GENERATED_AT: Final[str] = "generated_at"
 BUILD_WINDOW_TOLERANCE_SECONDS: Final[int] = 24 * 3600
 
 # Deprecation coherence (category E static checks).
-FIELD_DEPRECATIONS: Final[str] = "deprecations"
-#: The other two blocks a migration guide reports through, used
-#: by MIRI-PY-009's anti-vacuity clause.
-FIELD_BREAKING_CHANGES: Final[str] = "breaking_changes"
-FIELD_SUMMARY: Final[str] = "summary"
 FIELD_DEPRECATED: Final[str] = "deprecated"
-FIELD_REPLACEMENT: Final[str] = "replacement"
 FIELD_REMOVAL_VERSION: Final[str] = "removal_version"
 FIELD_API_INDEX: Final[str] = "api_index"
 #: What joins a class to its method in a qualified surface name.

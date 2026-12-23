@@ -1,6 +1,6 @@
 # Type sweep: model the data, drop the isinstance checks
 
-**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (SDK manifest built)
+**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (SDK manifest and migration guide built)
 **Priority**: HIGH. It runs before the rest of J4, whose history rules would read more `--describe` JSON.
 **Estimated duration**: seven steps, one commit each
 **Branch**: `feat/shared-layout-j4-rules`, after the J4 lifecycle commit (the owner chose to keep one branch)
@@ -200,7 +200,31 @@ The owner decided two things on December 23:
         `quick_reference`, `surface_scope.exclude`, an entry's `purpose` or `file` is left out instead of
         turned into a string; a nesting written as a list is walked into, where two readers stopped at the
         names; and `error_handling` written as a list no longer gives names.
-- [ ] Migration guide, lifecycle, changelog, API index and usage patterns, one commit each.
+- [x] **Migration guide.**
+      - `documents/migration.py` holds `ShippedMigrationGuide` and `ShippedDeprecation`. A deprecation that
+        isn't an object is left out by index; `reports_nothing()` still counts it as listed. `summary` reads
+        only its numbers, so `true` and `"0 minutes"` are not counts.
+      - `context.py` was one line under the cap with four documents to go, so the readers moved off it:
+        `WheelContext.shipped` is a `ShippedDocuments` (`engine/shipped.py`), one cached property per
+        document, built on the context's own `document()`. The manifest's callers read
+        `context.shipped.manifest`.
+      - The guide's six reads use it: `_migration_deprecations` (MIRI-PY-028, 029, 031, 032, and 030 and 034
+        on the previous release), the vacuity clause and the version pair of MIRI-PY-009.
+        `MigrationVersions` stays in score as the value its version logic runs on, built from the reader's
+        two fields. Messages that quote a value use `written()`, so they quote what the guide wrote.
+      - Deleted: `_reports_nothing` (now the reader's), and four field constants nothing read any more.
+      - Measured: loose `isinstance` came down from 241 to 233, bare containers from 38 to 37. The 23 runs
+        from the manifest commit, MIRI-PY-009 with the registry's answer stubbed over 35 miri wheels, and 9
+        copies of miri 0.12.0 carrying a different guide each (all-zeros, a breaking change only, wrong
+        versions, an unpublished or published release line, bad deprecations, deprecations that aren't a
+        list, a guide that is a list) gave the same outcomes and messages as HEAD.
+      - Fixed: a guide listing a deprecation that isn't an object (`"deprecations": [3]`) stopped the whole
+        `miri score` run with an `AttributeError` in MIRI-PY-028. The entry is now left out, and MIRI-PY-009's
+        schema rung reports it.
+      - What else reads differently, only for a guide its schema rejects: a `deprecated` or `replacement` that isn't a string
+        reads as empty instead of as its string form; and a `removal_version` written as a number is
+        reported as not PEP 440 instead of compared.
+- [ ] Lifecycle, changelog, API index and usage patterns, one commit each.
 - [ ] Probes (`probes/discovery_apis.py`) read the installed package's manifest in a subprocess; they move
       onto the same reader when its commit comes.
 

@@ -309,7 +309,7 @@ def check_discovery_apis(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    manifest = context.manifest
+    manifest = context.shipped.manifest
     gap = (
         None
         if manifest is None

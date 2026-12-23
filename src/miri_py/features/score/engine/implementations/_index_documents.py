@@ -275,10 +275,9 @@ class PublishedVersions(BaseModel):
 class MigrationVersions(BaseModel):
     """The version pair of a publisher's migration-guide.json.
 
-    Read as `str(document.get("to_version") or "")` and its twin, which
-    is the one place MIRI-PY-010 decides whether a guide describes the
-    release it shipped with. `extra="allow"`: the check reads two fields
-    of a document the schema check has already validated in full.
+    Taken from `ShippedMigrationGuide`, absent fields as "": the one place
+    MIRI-PY-009 decides whether a guide describes the release it shipped
+    with.
 
     Attributes:
         from_version: The release the guide migrates from. A trailing
@@ -286,7 +285,7 @@ class MigrationVersions(BaseModel):
         to_version: The release the guide migrates to.
     """
 
-    model_config = ConfigDict(frozen=True, extra="allow")
+    model_config = ConfigDict(frozen=True)
 
     from_version: str = ""
     to_version: str = ""

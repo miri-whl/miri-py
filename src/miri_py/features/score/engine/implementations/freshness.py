@@ -94,7 +94,7 @@ def _surface(context: WheelContext) -> dict[str, JsonObject] | None:
         Each entry by name as written, or None when the manifest or its
         index is unreadable.
     """
-    manifest = context.manifest
+    manifest = context.shipped.manifest
     if manifest is None or not manifest.has_index():
         return None
     surface: dict[str, JsonObject] = {}
@@ -339,7 +339,7 @@ def _settles_the_condition(context: WheelContext) -> bool:
     Returns:
         True only in case 2.
     """
-    manifest = context.manifest
+    manifest = context.shipped.manifest
     if manifest is not None and manifest.surface_coverage == SurfaceCoverage.DECLARED:
         return False
     surface = context.public_surface
@@ -480,7 +480,7 @@ def _qualified_surface(context: WheelContext) -> set[str] | None:
         Top-level keys plus every nested method and member, qualified;
         None when the manifest is unreadable.
     """
-    manifest = context.manifest
+    manifest = context.shipped.manifest
     if manifest is None or not manifest.has_index():
         return None
     return manifest.qualified_names()

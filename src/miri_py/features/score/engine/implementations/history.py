@@ -9,7 +9,6 @@ period) needs two or more prior releases and remains honestly forfeited.
 
 from __future__ import annotations
 
-from ..constants import FIELD_DEPRECATED
 from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
@@ -27,7 +26,7 @@ def _api_surface(context: WheelContext) -> set[str] | None:
         Every api_index name, nested ones qualified, or None when the
         manifest or its index is absent or unusable.
     """
-    manifest = context.manifest
+    manifest = context.shipped.manifest
     if manifest is None or not manifest.has_index():
         return None
     return manifest.qualified_names()
@@ -113,10 +112,7 @@ def check_no_silent_removals(
         # than as a pass, which read as "removals were checked and were
         # announced" about a release with no removals.
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    announced = [
-        str(entry.get(FIELD_DEPRECATED, ""))
-        for entry in _migration_deprecations(previous)
-    ]
+    announced = [entry.name() for entry in _migration_deprecations(previous)]
     violations = [
         Violation.for_check(
             definition,
@@ -170,10 +166,7 @@ def check_grace_period(
         # Conditional: nothing was removed, so no grace period applies.
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     windows = [
-        [
-            str(entry.get(FIELD_DEPRECATED, ""))
-            for entry in _migration_deprecations(release)
-        ]
+        [entry.name() for entry in _migration_deprecations(release)]
         for release in (previous, grandparent)
     ]
     violations = [

@@ -186,7 +186,7 @@ def surface_lens(context: WheelContext, audit: DocstringAudit) -> SurfaceLens:
     Returns:
         The surface with its provenance.
     """
-    manifest = context.manifest
+    manifest = context.shipped.manifest
     entries = [] if manifest is None else manifest.entries()
     names = {key.split(".")[0] for key, _entry in entries if not key.startswith("_")}
     if not names:

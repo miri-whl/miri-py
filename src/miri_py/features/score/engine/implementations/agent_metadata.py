@@ -3,18 +3,14 @@
 from __future__ import annotations
 
 from miri_framework.documents import CodeIndexPointer
-from miri_framework.json_types import JsonObject
 
 from ..constants import (
     BUILD_WINDOW_TOLERANCE_SECONDS,
     CODE_INDEX_KEY_FORMAT,
     CODE_INDEX_KEY_PATH,
     CODE_INDEX_SUFFIXES,
-    FIELD_BREAKING_CHANGES,
-    FIELD_DEPRECATIONS,
     FIELD_GENERATED_AT,
     FIELD_SDK_VERSION,
-    FIELD_SUMMARY,
     FILE_EXT_JSON,
     FILE_MIGRATION_GUIDE,
     FILE_SDK_MANIFEST,
@@ -106,35 +102,6 @@ def check_agent_metadata_present(
     return CheckOutcome.passed(definition)
 
 
-def _reports_nothing(document: JsonObject) -> bool:
-    """Whether a migration guide describes no migration at all.
-
-    An all-zeros guide validates against migration-guide-v1.json, so
-    presence and schema validity are satisfied by a document that says
-    nothing. That is the same defect MIRI-PY-008 was given an
-    anti-vacuity clause for, in the other version-dependent document.
-
-    Args:
-        document: The parsed guide.
-
-    Returns:
-        True when both lists are empty and every summary count is zero.
-    """
-    for field in (FIELD_DEPRECATIONS, FIELD_BREAKING_CHANGES):
-        entries = document.get(field)
-        if isinstance(entries, list) and entries:
-            return False
-    summary = document.get(FIELD_SUMMARY)
-    if isinstance(summary, dict):
-        if any(
-            value
-            for value in summary.values()
-            if isinstance(value, int | float) and not isinstance(value, bool)
-        ):
-            return False
-    return True
-
-
 def _surface_moved(context: WheelContext) -> bool:
     """Whether this release's api_index differs from the prior one's.
 
@@ -168,7 +135,7 @@ def _api_component_names(context: WheelContext) -> set[str] | None:
     Returns:
         The names, or None when the manifest is absent or unusable.
     """
-    manifest = context.manifest
+    manifest = context.shipped.manifest
     if manifest is None or not manifest.has_index():
         return None
     return set(manifest.index_names())
@@ -186,10 +153,8 @@ def _vacuity_violation(
     Returns:
         The failing outcome, or None when the clause does not fire.
     """
-    document, _error = context.agent_metadata_json(FILE_MIGRATION_GUIDE)
-    if not isinstance(document, dict):
-        return None
-    if not _reports_nothing(document) or not _surface_moved(context):
+    guide = context.shipped.migration_guide
+    if guide is None or not guide.reports_nothing() or not _surface_moved(context):
         return None
     return _single_violation(
         definition,
@@ -334,13 +299,15 @@ def check_migration_guide(
     if not outcome.is_passed():
         return outcome
 
-    document, _error = context.agent_metadata_json(FILE_MIGRATION_GUIDE)
-    if not isinstance(document, dict):
+    guide = context.shipped.migration_guide
+    if guide is None:
         return outcome
 
     violations = _guide_violations(
         definition,
-        MigrationVersions.model_validate(document),
+        MigrationVersions(
+            from_version=guide.from_version or "", to_version=guide.to_version or ""
+        ),
         release,
         priors,
     )
@@ -533,7 +500,7 @@ def _declared_code_index(context: WheelContext) -> CodeIndexPointer | None:
     Returns:
         The pointer, or None when no manifest ships or it declares none.
     """
-    manifest = context.manifest
+    manifest = context.shipped.manifest
     return None if manifest is None else manifest.code_index
 
 

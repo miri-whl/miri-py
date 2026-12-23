@@ -17,7 +17,6 @@ from functools import cached_property
 from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
-from miri_framework.documents import ShippedManifest
 from miri_framework.json_types import JsonObject
 from miri_framework.naming import same_distribution
 
@@ -52,6 +51,7 @@ from .constants import (
     SCHEMA_USAGE_PATTERNS,
 )
 from .lint_report import ReportArtifact
+from .shipped import ShippedDocuments
 from .surface import PublicSurface
 from .surface import of_archive as read_public_surface
 
@@ -367,10 +367,9 @@ class WheelContext:
             return None, str(exc)
 
     @cached_property
-    def manifest(self) -> ShippedManifest | None:
-        """The shipped `sdk-manifest.json`; None when absent or not an object."""
-        document, _error = self.agent_metadata_json(FILE_SDK_MANIFEST)
-        return ShippedManifest.read(document)
+    def shipped(self) -> ShippedDocuments:
+        """The agent-metadata documents, each read once into its model."""
+        return ShippedDocuments(self)
 
     @cached_property
     def has_binary_components(self) -> bool:
