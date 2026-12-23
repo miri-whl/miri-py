@@ -202,7 +202,7 @@ class TestThePreviousRelease:
         """A flag the previous release had on a command that remains."""
         current = CliSubject(PROGRAM).describe()
         assert current.document is not None
-        older = json.loads(json.dumps(current.document))
+        older = json.loads(json.dumps(current.document.as_written()))
         older["commands"][0]["flags"] = [{"name": "--all"}]
         subject = CliSubject(PROGRAM, previous=read_describe(json.dumps(older)))
 

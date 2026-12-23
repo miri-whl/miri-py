@@ -43,6 +43,15 @@ from bare_generic_audit import GENERATED, _annotations, _bare_names  # noqa: E40
 
 SOURCE_TREES = ("src/miri_py/", "miri-framework/src/miri_framework/")
 SHAPES = frozenset({"dict", "list"})
+#: The modules where foreign JSON enters and is read into models: testing a
+#: raw value's shape is their job, so the edit check lets them do it. The
+#: isinstance audit still counts every test they make against its ceiling.
+BOUNDARY = frozenset(
+    {
+        "miri-framework/src/miri_framework/foreign.py",
+        "miri-framework/src/miri_framework/operators/expectations.py",
+    }
+)
 ANY = "Any"
 BLOCK = 2
 MAKE_AUDITS = ROOT / "make" / "test.mk"
@@ -131,6 +140,8 @@ def edit(payload: dict[str, object]) -> int:
     now = _findings(path.read_text(encoding="utf-8"))
     before = _findings(_at_head(relative))
     added = {kind: now[kind] - before[kind] for kind in now if now[kind] > before[kind]}
+    if relative in BOUNDARY:
+        added.pop(SHAPE, None)
     if not added:
         return 0
     lines = ", ".join(f"{count} more {kind}" for kind, count in added.items())

@@ -13,40 +13,36 @@ import re
 from typing import Final
 
 import jsonschema
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..artifact import ArtifactContext
-from ..constants import SupportStatus
+from ..cli.describe import Distribution
 from ..engine.families import standard_schema
 from ..engine.findings import CheckOutcome
 from ..engine.models import CheckDefinition
 from ..json_types import JsonObject
 from ..operators.cli_subject import DescribeReading
-from .blocks import (
+from ..operators.described import (
     GENERIC,
-    OWN_SOURCE_TYPES,
-    SOURCE_TYPES,
-    AdvisoryEntry,
+    AdvisorySource,
     Coverage,
-    Distribution,
     Identity,
     Support,
-    fail,
-    judged,
-    read_declared,
 )
-from .describe import subject_of
+from .blocks import fail, judged
+from .describe import LOCATION_DESCRIBE, subject_of
 
 #: Where the standard keeps the support shape for each describe version.
 DESCRIBE_V2_SCHEMA: Final[str] = "describe-v2.json"
 LIFECYCLE_SCHEMA: Final[str] = "lifecycle-v1.json"
-KEY_DEFINITIONS: Final[str] = "definitions"
-KEY_PROPERTIES: Final[str] = "properties"
 
 KEY_SUPPORT: Final[str] = "support"
 KEY_STATUS: Final[str] = "status"
+KEY_REPLACEMENT: Final[str] = "replacement"
+KEY_TYPE: Final[str] = "type"
 LOCATION_SUPPORT: Final[str] = "support"
 LOCATION_SOURCES: Final[str] = "advisory_sources"
+NOT_AN_ENTRY: Final[str] = "advisory_sources[{index}] is not an object"
 
 #: A replacement that names a successor tool: the purl shape lifecycle-v1
 #: gives `replacement`, where a version is optional.
@@ -123,14 +119,18 @@ PUBLIC_AUTHORITY: Final[str] = (
 )
 
 
-#: Tuples, not sets: a value from the subject's document may be a list or
-#: an object, which `in` can compare but a set can't hash.
-SUPPORT_STATUSES: Final[tuple[str, ...]] = tuple(
-    member.value for member in SupportStatus
-)
-ENDED_STATUSES: Final[tuple[str, ...]] = tuple(
-    member.value for member in SupportStatus if member.needs_replacement()
-)
+class SchemaSections(BaseModel):
+    """The two places a standard schema keeps the support shape.
+
+    Attributes:
+        definitions: describe-v2's definitions.
+        properties: lifecycle-v1's properties.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    definitions: dict[str, JsonObject] = Field(default_factory=dict)
+    properties: dict[str, JsonObject] = Field(default_factory=dict)
 
 
 def support_shape(reading: DescribeReading) -> tuple[str, JsonObject]:
@@ -148,16 +148,12 @@ def support_shape(reading: DescribeReading) -> tuple[str, JsonObject]:
     Returns:
         The schema's file name and the shape.
     """
-    name, section = (
-        (DESCRIBE_V2_SCHEMA, KEY_DEFINITIONS)
-        if reading.is_v2
-        else (LIFECYCLE_SCHEMA, KEY_PROPERTIES)
-    )
-    sections = standard_schema(name).get(section)
-    shape = sections.get(KEY_SUPPORT) if isinstance(sections, dict) else None
-    if not isinstance(shape, dict):
+    name = DESCRIBE_V2_SCHEMA if reading.is_v2 else LIFECYCLE_SCHEMA
+    sections = SchemaSections.model_validate(standard_schema(name))
+    shapes = sections.definitions if reading.is_v2 else sections.properties
+    if KEY_SUPPORT not in shapes:
         raise KeyError(SHAPE_MISSING.format(schema=name))
-    return name, shape
+    return name, shapes[KEY_SUPPORT]
 
 
 def check_support_block(
@@ -175,17 +171,17 @@ def check_support_block(
     Returns:
         Failed with one violation per clause that fires; passed otherwise.
     """
-    read = read_declared(subject_of(context), definition)
-    if isinstance(read, CheckOutcome):
-        return read
-    reading, _ = read
-    block = (reading.document or {}).get(KEY_SUPPORT)
-    if not isinstance(block, dict):
+    reading = subject_of(context).describe()
+    declared = reading.blocks()
+    if declared is None:
+        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+    support = declared.support
+    if support is None:
         return fail(definition, [NO_SUPPORT], LOCATION_SUPPORT)
     problems = []
-    status = block.get(KEY_STATUS)
-    if status not in SUPPORT_STATUSES:
-        problems.append(BAD_STATUS.format(status=repr(status)))
+    if support.status is None:
+        problems.append(BAD_STATUS.format(status=repr(support.written(KEY_STATUS))))
+    block = declared.written(KEY_SUPPORT)
     name, shape = support_shape(reading)
     validator = jsonschema.Draft7Validator(
         shape, format_checker=jsonschema.FormatChecker()
@@ -218,12 +214,16 @@ def check_successor_named(
     Returns:
         Failed when a clause fires; passed otherwise.
     """
-    read = read_declared(subject_of(context), definition)
-    if isinstance(read, CheckOutcome):
-        return read
-    support = read[1].support or Support()
+    reading = subject_of(context).describe()
+    declared = reading.blocks()
+    if declared is None:
+        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+    support = declared.support or Support()
     replacement = support.replacement
-    if support.status in ENDED_STATUSES and replacement is None:
+    written = support.written(KEY_REPLACEMENT)
+    if support.misread(KEY_REPLACEMENT):
+        problems = [BAD_SUCCESSOR.format(replacement=written)]
+    elif support.has_ended() and replacement is None:
         problems = [NO_SUCCESSOR.format(status=support.status)]
     elif replacement is not None and not names_a_successor(replacement):
         problems = [BAD_SUCCESSOR.format(replacement=replacement)]
@@ -232,7 +232,7 @@ def check_successor_named(
     return judged(definition, problems, LOCATION_SUPPORT)
 
 
-def names_a_successor(replacement: JsonValue) -> bool:
+def names_a_successor(replacement: str) -> bool:
     """Whether a replacement is a purl or an absorbing CLI's subcommand path.
 
     The path is judged by its shape alone: a program and at least one
@@ -246,8 +246,6 @@ def names_a_successor(replacement: JsonValue) -> bool:
     Returns:
         True for either shape.
     """
-    if not isinstance(replacement, str):
-        return False
     return bool(
         REPLACEMENT_PURL.match(replacement) or SUBCOMMAND_PATH.match(replacement)
     )
@@ -271,16 +269,20 @@ def check_advisory_sources(
     Returns:
         Failed with one violation per clause that fires; passed otherwise.
     """
-    read = read_declared(subject_of(context), definition)
-    if isinstance(read, CheckOutcome):
-        return read
-    declared = read[1]
-    if not isinstance(declared.advisory_sources, list) or not declared.advisory_sources:
+    reading = subject_of(context).describe()
+    declared = reading.blocks()
+    if declared is None:
+        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+    if not declared.advisory_sources and not declared.dropped(LOCATION_SOURCES):
         return fail(definition, [NO_SOURCES], LOCATION_SOURCES)
-    entries, problems = declared.entries()
+    entries = declared.indexed(LOCATION_SOURCES, declared.advisory_sources or ())
+    problems = [
+        NOT_AN_ENTRY.format(index=item.index)
+        for item in declared.dropped(LOCATION_SOURCES)
+    ]
     for index, entry in entries:
         problems.extend(_entry_problems(index, entry))
-    none_declared = declared.advisory_coverage == Coverage.NONE
+    none_declared = declared.advisory_coverage is Coverage.NONE
     if not none_declared and not any(entry.covers_the_tool() for _, entry in entries):
         problems.append(NONE_AUTHORITATIVE)
     support = declared.support or Support()
@@ -290,7 +292,7 @@ def check_advisory_sources(
     return judged(definition, problems, LOCATION_SOURCES)
 
 
-def _entry_problems(index: int, entry: AdvisoryEntry) -> list[str]:
+def _entry_problems(index: int, entry: AdvisorySource) -> list[str]:
     """What is wrong with one advisory source on its own.
 
     Args:
@@ -301,8 +303,10 @@ def _entry_problems(index: int, entry: AdvisoryEntry) -> list[str]:
         A bad type, a missing url, and public OSV without an ecosystem.
     """
     problems = []
-    if entry.type not in SOURCE_TYPES:
-        problems.append(BAD_TYPE.format(index=index, type=repr(entry.type)))
+    if entry.type is None:
+        problems.append(
+            BAD_TYPE.format(index=index, type=repr(entry.written(KEY_TYPE)))
+        )
     if not entry.url:
         problems.append(NO_URL.format(index=index))
     if entry.is_public_osv() and not entry.ecosystem:
@@ -311,7 +315,7 @@ def _entry_problems(index: int, entry: AdvisoryEntry) -> list[str]:
 
 
 def _ecosystem_problems(
-    identity: Identity, entries: list[tuple[int, AdvisoryEntry]]
+    identity: Identity, entries: list[tuple[int, AdvisorySource]]
 ) -> list[str]:
     """Authoritative entries naming an ecosystem the tool isn't in.
 
@@ -360,15 +364,15 @@ def check_private_source(
     Returns:
         Failed when a clause fires; passed otherwise.
     """
-    read = read_declared(subject_of(context), definition)
-    if isinstance(read, CheckOutcome):
-        return read
-    declared = read[1]
-    if declared.identity.distribution != Distribution.PRIVATE:
+    reading = subject_of(context).describe()
+    declared = reading.blocks()
+    if declared is None:
+        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+    if declared.identity.distribution is not Distribution.PRIVATE:
         return CheckOutcome.passed(definition)
-    entries = [entry for _, entry in declared.entries()[0]]
+    entries = declared.advisory_sources or ()
     problems = []
-    if not any(entry.type in OWN_SOURCE_TYPES for entry in entries):
+    if not any(entry.type is not None and entry.type.is_own() for entry in entries):
         problems.append(PUBLIC_ONLY)
     authorities = [entry for entry in entries if entry.covers_the_tool()]
     if authorities and all(entry.is_public_osv() for entry in authorities):

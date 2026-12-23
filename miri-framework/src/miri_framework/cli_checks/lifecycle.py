@@ -10,33 +10,35 @@ and removes nothing is excluded.
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
+from pydantic import StrictStr
 
 from ..artifact import ArtifactContext
 from ..engine.findings import CheckOutcome
 from ..engine.models import CheckDefinition
-from ..operators.cli_subject import CliSubject, Ran
+from ..foreign import Foreign
+from ..operators.cli_subject import CliSubject
+from ..operators.described import FIELD_LIFECYCLE, Lifecycle
 from .blocks import fail
-from .changelog import HISTORY_ARGV, ordered
-from .describe import FIELD_COMMANDS, LOCATION_DESCRIBE, subject_of
+from .changelog import HISTORY_ARGV, ordered, read_changelog
+from .describe import LOCATION_DESCRIBE, subject_of
 from .surfaces import (
-    DEAD_ENDS,
-    CommandEntry,
-    LifecycleBlock,
+    Commands,
     Marked,
-    command_entries,
     deprecated_surfaces,
     every_surface,
     resolve,
     resolve_anywhere,
 )
-from .updates import run_plain
 
 JSON_FLAG: Final[str] = "--json"
+FIELD_STATUS: Final[str] = "status"
+FIELD_DEPRECATED_SINCE: Final[str] = "deprecated_since"
+FIELD_REMOVED_IN: Final[str] = "removed_in"
+FIELD_REPLACEMENT: Final[str] = "replacement"
+FIELD_SUGGESTIONS: Final[str] = "suggestions"
 #: A command in a suggestion is the text between backticks.
 CODE_SPAN: Final[re.Pattern[str]] = re.compile(r"`([^`]+)`")
 
@@ -90,111 +92,25 @@ RESOLVED: Final[str] = (
 )
 
 
-class DeprecationNote(BaseModel):
-    """One `deprecated` entry in a changelog release, as far as its surface.
-
-    Attributes:
-        surface: The surface, as the changelog writes it.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    surface: JsonValue = None
-
-
-class ReleaseNotes(BaseModel):
-    """One changelog release, as far as its version and deprecations.
-
-    Attributes:
-        version: The release.
-        deprecated: What it deprecated.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    version: JsonValue = None
-    deprecated: JsonValue = None
-
-    def surfaces(self) -> list[str]:
-        """The surfaces the release deprecated.
-
-        Returns:
-            Each one named as a string.
-        """
-        found: list[str] = []
-        for item in self.deprecated if isinstance(self.deprecated, list) else []:
-            try:
-                note = DeprecationNote.model_validate(item)
-            except ValidationError:
-                continue
-            if isinstance(note.surface, str) and note.surface.strip():
-                found.append(note.surface)
-        return found
-
-
-class ChangelogHistory(BaseModel):
-    """A changelog answer, as far as its releases.
-
-    Attributes:
-        releases: Its releases, as written.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    releases: JsonValue = None
-
-    def notes(self) -> list[ReleaseNotes]:
-        """The releases that read.
-
-        Returns:
-            Each release.
-        """
-        found: list[ReleaseNotes] = []
-        for item in self.releases if isinstance(self.releases, list) else []:
-            try:
-                found.append(ReleaseNotes.model_validate(item))
-            except ValidationError:
-                continue
-        return found
-
-
-class RemovalError(BaseModel):
+class RemovalError(Foreign):
     """The `error` of a removal answer, as far as its suggestions.
 
     Attributes:
-        suggestions: What it suggests instead.
+        suggestions: What it suggests instead, the ones that are strings;
+            None when it gives no list.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    suggestions: JsonValue = None
+    suggestions: tuple[StrictStr, ...] | None = None
 
 
-class RemovalAnswer(BaseModel):
+class RemovalAnswer(Foreign):
     """A removal answer, as far as its error.
 
     Attributes:
         error: The error object.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
     error: RemovalError | None = None
-
-
-def _commands(subject: CliSubject) -> list[CommandEntry] | str:
-    """The subject's commands, or why `--describe` gave none.
-
-    Args:
-        subject: The CLI.
-
-    Returns:
-        The top-level command entries, or the problem.
-    """
-    reading = subject.describe()
-    if reading.document is None:
-        return reading.problem
-    return command_entries(reading.document.get(FIELD_COMMANDS))
 
 
 def changelog_deprecations(subject: CliSubject) -> list[tuple[str, str]] | None:
@@ -207,20 +123,8 @@ def changelog_deprecations(subject: CliSubject) -> list[tuple[str, str]] | None:
         Each surface with the release that deprecated it; None when the
         changelog gives no release history.
     """
-    ran = run_plain(subject, HISTORY_ARGV)
-    if not isinstance(ran, Ran) or ran.returncode != 0:
-        return None
-    try:
-        history = ChangelogHistory.model_validate(json.loads(ran.stdout))
-    except (ValueError, ValidationError):
-        return None
-    if not isinstance(history.releases, list):
-        return None
-    return [
-        (surface, str(release.version))
-        for release in history.notes()
-        for surface in release.surfaces()
-    ]
+    changelog = read_changelog(subject.attempt(HISTORY_ARGV))
+    return changelog.deprecations() if changelog is not None else None
 
 
 def _block_problem(surface: Marked, version: str) -> str | None:
@@ -233,14 +137,17 @@ def _block_problem(surface: Marked, version: str) -> str | None:
     Returns:
         The problem, or None when its block says deprecated.
     """
-    block = surface.entry.block()
-    if block is None:
+    entry = surface.entry
+    block = entry.lifecycle
+    if block is None and not entry.misread(FIELD_LIFECYCLE):
         return NO_BLOCK.format(surface=surface.said, version=version)
-    if not block.deprecated:
-        return NOT_DEPRECATED.format(
-            surface=surface.said, version=version, status=block.status
-        )
-    return None
+    if block is None:
+        status = entry.written(FIELD_LIFECYCLE)
+    elif not block.deprecated:
+        status = block.written(FIELD_STATUS)
+    else:
+        return None
+    return NOT_DEPRECATED.format(surface=surface.said, version=version, status=status)
 
 
 def check_lifecycle_blocks(
@@ -266,9 +173,10 @@ def check_lifecycle_blocks(
         surface missing its block; passed otherwise.
     """
     subject = subject_of(context)
-    commands = _commands(subject)
-    if isinstance(commands, str):
-        return fail(definition, [commands], LOCATION_DESCRIBE)
+    reading = subject.describe()
+    if reading.document is None:
+        return fail(definition, [reading.problem], LOCATION_DESCRIBE)
+    commands = reading.document.commands
     declared = {surface.words for surface in deprecated_surfaces(commands)}
     noted = changelog_deprecations(subject)
     problems: list[str] = []
@@ -290,36 +198,46 @@ def check_lifecycle_blocks(
     )
 
 
-def _given(value: JsonValue) -> bool:
-    """Whether a lifecycle field is populated.
+def _filled(value: str | None) -> bool:
+    """Whether a lifecycle field holds more than spaces.
 
     Args:
-        value: The field, as written.
+        value: The field, when it read as a string.
 
     Returns:
-        False when it is absent, or a string of nothing but spaces.
+        False when it is absent or blank.
     """
-    return value is not None and not (isinstance(value, str) and not value.strip())
+    return value is not None and bool(value.strip())
 
 
-def _version_problem(template: str, surface: str, value: JsonValue) -> list[str]:
-    """Why a populated lifecycle version field is unusable, if it is.
+def _version_problem(
+    template: str, surface: str, block: Lifecycle, field: str, value: str | None
+) -> list[str]:
+    """Why a lifecycle version field that is given is unusable, if it is.
 
     Args:
         template: The message for an unusable value.
         surface: The surface.
-        value: The field, as written.
+        block: The block.
+        field: The field's name.
+        value: The field, when it read as a string.
 
     Returns:
-        The problem; empty when the value is a version.
+        The problem; empty when the field is a version, or is absent or
+        blank.
     """
-    if isinstance(value, str) and ordered(value) is not None:
-        return []
-    return [template.format(surface=surface, value=value)]
+    if block.misread(field):
+        return [template.format(surface=surface, value=block.written(field))]
+    if value is not None and value.strip() and ordered(value) is None:
+        return [template.format(surface=surface, value=value)]
+    return []
 
 
-def block_problems(surface: str, block: LifecycleBlock) -> list[str]:
+def block_problems(surface: str, block: Lifecycle) -> list[str]:
     """What a deprecated surface's lifecycle block leaves out or gets wrong.
+
+    A field given a value that isn't a string counts as given, and is
+    reported as unusable rather than missing.
 
     Args:
         surface: The surface, in words.
@@ -329,20 +247,28 @@ def block_problems(surface: str, block: LifecycleBlock) -> list[str]:
         The problems; empty when the block is complete.
     """
     problems: list[str] = []
-    if not _given(block.deprecated_since):
+    since_given = _filled(block.deprecated_since) or block.misread(
+        FIELD_DEPRECATED_SINCE
+    )
+    removed_given = _filled(block.removed_in) or block.misread(FIELD_REMOVED_IN)
+    replaced = block.replacement is not None or block.misread(FIELD_REPLACEMENT)
+    if not since_given:
         problems.append(NO_SINCE.format(surface=surface))
-    else:
-        problems.extend(_version_problem(BAD_SINCE, surface, block.deprecated_since))
-    if not _given(block.removed_in) and block.replacement is None:
-        problems.append(NO_EXIT.format(surface=surface))
-    if _given(block.removed_in):
-        problems.extend(_version_problem(BAD_REMOVED_IN, surface, block.removed_in))
-    if block.replacement is not None and not (
-        isinstance(block.replacement, str) and _given(block.replacement)
-    ):
-        problems.append(
-            EMPTY_REPLACEMENT.format(surface=surface, value=block.replacement)
+    problems.extend(
+        _version_problem(
+            BAD_SINCE, surface, block, FIELD_DEPRECATED_SINCE, block.deprecated_since
         )
+    )
+    if not removed_given and not replaced:
+        problems.append(NO_EXIT.format(surface=surface))
+    problems.extend(
+        _version_problem(
+            BAD_REMOVED_IN, surface, block, FIELD_REMOVED_IN, block.removed_in
+        )
+    )
+    if replaced and not _filled(block.replacement):
+        value = block.written(FIELD_REPLACEMENT)
+        problems.append(EMPTY_REPLACEMENT.format(surface=surface, value=value))
     return problems
 
 
@@ -363,17 +289,17 @@ def check_two_phase_fields(
         Excluded when no block says deprecated; failed with one violation
         per gap; passed otherwise.
     """
-    commands = _commands(subject_of(context))
-    if isinstance(commands, str):
-        return fail(definition, [commands], LOCATION_DESCRIBE)
-    marked = deprecated_surfaces(commands)
+    reading = subject_of(context).describe()
+    if reading.document is None:
+        return fail(definition, [reading.problem], LOCATION_DESCRIBE)
+    marked = deprecated_surfaces(reading.document.commands)
     if not marked:
         return CheckOutcome.excluded(definition, NO_DEPRECATED_BLOCK)
     problems = [
         problem
         for surface in marked
         for problem in block_problems(
-            surface.said, surface.entry.block() or LifecycleBlock()
+            surface.said, surface.entry.lifecycle or Lifecycle()
         )
     ]
     if problems:
@@ -381,7 +307,7 @@ def check_two_phase_fields(
     return CheckOutcome.passed(definition)
 
 
-def replacement_problems(surface: Marked, commands: list[CommandEntry]) -> list[str]:
+def replacement_problems(surface: Marked, commands: Commands) -> list[str]:
     """Why a surface's replacement doesn't lead anywhere, if it doesn't.
 
     Args:
@@ -391,17 +317,17 @@ def replacement_problems(surface: Marked, commands: list[CommandEntry]) -> list[
     Returns:
         The problems; empty when the replacement resolves to live surfaces.
     """
-    block = surface.entry.block()
+    block = surface.entry.lifecycle
     replacement = block.replacement if block is not None else None
-    if not isinstance(replacement, str) or not replacement.strip():
+    if replacement is None or not replacement.strip():
         return []
     targets = resolve(replacement.split(), commands, within=surface.path)
     if targets is None:
         return [UNRESOLVED.format(surface=surface.said, replacement=replacement)]
     problems: list[str] = []
     for target in targets:
-        target_block = target.entry.block()
-        if target_block is not None and target_block.status in DEAD_ENDS:
+        target_block = target.entry.lifecycle
+        if target_block is not None and target_block.is_dead_end():
             problems.append(
                 DEAD_END.format(
                     surface=surface.said,
@@ -413,7 +339,7 @@ def replacement_problems(surface: Marked, commands: list[CommandEntry]) -> list[
     return problems
 
 
-def _suggested(span: str, commands: list[CommandEntry]) -> bool:
+def _suggested(span: str, commands: Commands) -> bool:
     """Whether a command in a suggestion names a declared surface.
 
     A suggestion may lead with the program's own name (`miri score`), so
@@ -433,7 +359,7 @@ def _suggested(span: str, commands: list[CommandEntry]) -> bool:
 
 
 def suggestion_problems(
-    subject: CliSubject, commands: list[CommandEntry]
+    subject: CliSubject, commands: Commands
 ) -> tuple[list[str], int, int, int]:
     """Whether each removal error suggests commands that exist.
 
@@ -453,19 +379,15 @@ def suggestion_problems(
     problems: list[str] = []
     answered = spans = plain = 0
     for argv in subject.removed_surfaces():
-        ran = run_plain(subject, (JSON_FLAG, *argv))
-        if not isinstance(ran, Ran):
-            continue
-        try:
-            answer = RemovalAnswer.model_validate(json.loads(ran.stdout))
-        except (ValueError, ValidationError):
-            continue
-        suggestions = answer.error.suggestions if answer.error is not None else None
-        if not isinstance(suggestions, list):
+        ran = subject.attempt((JSON_FLAG, *argv)).ran
+        answer = RemovalAnswer.parse(ran.stdout) if ran is not None else None
+        error = answer.error if answer is not None else None
+        if error is None or error.suggestions is None:
             continue
         answered += 1
-        for suggestion in suggestions:
-            found = CODE_SPAN.findall(suggestion) if isinstance(suggestion, str) else []
+        plain += len(error.dropped(FIELD_SUGGESTIONS))
+        for suggestion in error.suggestions:
+            found = CODE_SPAN.findall(suggestion)
             plain += not found
             for span in found:
                 spans += 1
@@ -498,14 +420,15 @@ def check_replacements_resolve(
         otherwise.
     """
     subject = subject_of(context)
-    commands = _commands(subject)
-    if isinstance(commands, str):
-        return fail(definition, [commands], LOCATION_DESCRIBE)
+    reading = subject.describe()
+    if reading.document is None:
+        return fail(definition, [reading.problem], LOCATION_DESCRIBE)
+    commands = reading.document.commands
     replacing = [
         surface
         for surface in every_surface(commands)
-        if (block := surface.entry.block()) is not None
-        and isinstance(block.replacement, str)
+        if (block := surface.entry.lifecycle) is not None
+        and block.replacement is not None
     ]
     problems = [
         problem

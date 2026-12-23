@@ -19,14 +19,11 @@ from miri_framework.cli_checks import (
     check_two_phase_fields,
     check_warnings_on_stderr,
 )
-from miri_framework.cli_checks.surfaces import (
-    command_entries,
-    resolve,
-    resolve_anywhere,
-)
+from miri_framework.cli_checks.surfaces import resolve, resolve_anywhere
 from miri_framework.engine.findings import CheckOutcome, OutcomeStatus, SkipReason
 from miri_framework.operators.cli_declarations import Declarations
 from miri_framework.operators.cli_subject import CliSubject
+from miri_framework.operators.described import Described
 
 from .test_cli_identity import named
 from .test_cli_updates import SCRIPT
@@ -137,12 +134,14 @@ def violations(outcome: CheckOutcome) -> list[str]:
 class TestSurfaces:
     """How a surface written in words resolves against `--describe`."""
 
-    COMMANDS = command_entries(
-        [
-            GET,
-            command("remote", subcommands=[command("add", flag("--name"))]),
-        ]
-    )
+    COMMANDS = Described.model_validate(
+        {
+            "commands": [
+                GET,
+                command("remote", subcommands=[command("add", flag("--name"))]),
+            ]
+        }
+    ).commands
 
     def said(self, words: str, within: tuple[str, ...] = ()) -> list[str] | None:
         """What words resolve to.

@@ -3,192 +3,24 @@
 The lifecycle rules (031, 032, 034 and 038) read the same things: every
 command, subcommand and flag, the `lifecycle` block each may carry, and
 whether a surface named in words (a changelog entry, a replacement, a
-suggestion) is one the document declares. The models read loosely: a
-mark the subject spelled wrong is a value the safety test refuses, not a
-reason to drop the entry, so a broken document still shows its surfaces.
+suggestion) is one the document declares. The entries are the shared
+`--describe` models (`operators.described`), so a mark the subject spelled
+wrong is a value the safety test refuses, not a reason to drop the entry.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from typing import Final, TypeVar
+from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from ..operators.described import DescribedCommand, DescribedFlag
 
 FLAG_PREFIX: Final[str] = "-"
 FLAG_VALUE_SEPARATOR: Final[str] = "="
-DRY_RUN: Final[str] = "--dry-run"
-STATUS_DEPRECATED: Final[str] = "deprecated"
-STATUS_REMOVED: Final[str] = "removed"
-#: The statuses that make a surface a dead end to point a caller at.
-DEAD_ENDS: Final[frozenset[str]] = frozenset({STATUS_DEPRECATED, STATUS_REMOVED})
 
-
-class LifecycleBlock(BaseModel):
-    """A `lifecycle` object, as far as the lifecycle rules read it.
-
-    Each field is kept as the subject wrote it, so a rule can tell an
-    absent field from one of the wrong type.
-
-    Attributes:
-        status: `active`, `deprecated` or `removed`.
-        deprecated_since: The release that began the deprecation.
-        removed_in: The release that removes the surface.
-        replacement: The surface to use instead.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    status: JsonValue = None
-    deprecated_since: JsonValue = None
-    removed_in: JsonValue = None
-    replacement: JsonValue = None
-
-    @property
-    def deprecated(self) -> bool:
-        """Whether the block says the surface is deprecated.
-
-        Returns:
-            True for status `deprecated`.
-        """
-        return self.status == STATUS_DEPRECATED
-
-
-class SurfaceEntry(BaseModel):
-    """A command's or a flag's entry, as far as the lifecycle rules read it.
-
-    Attributes:
-        name: The command or flag.
-        mutating: Its `mutating` mark, as written.
-        destructive: Its `destructive` mark, as written.
-        open_world: Its `open_world` mark, as written (describe-v2).
-        uses_model: Its `uses_model` mark, as written (describe-v2).
-        lifecycle: Its `lifecycle` value, as written.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    name: str
-    mutating: JsonValue = None
-    destructive: JsonValue = None
-    open_world: JsonValue = None
-    uses_model: JsonValue = None
-    lifecycle: JsonValue = None
-
-    def block(self) -> LifecycleBlock | None:
-        """The entry's lifecycle block.
-
-        Returns:
-            The block; None when the entry carries none. A value that is
-            not an object reads as a block whose status is that value, so
-            it is never mistaken for a deprecation.
-        """
-        if self.lifecycle is None:
-            return None
-        if isinstance(self.lifecycle, dict):
-            return LifecycleBlock.model_validate(self.lifecycle)
-        return LifecycleBlock(status=self.lifecycle)
-
-    def leaves_alone(self) -> bool:
-        """Whether a flag's entry says passing it changes nothing a command didn't.
-
-        Returns:
-            True when no mark on the flag is anything but false or absent.
-        """
-        return all(
-            mark is None or mark is False
-            for mark in (self.mutating, self.destructive, self.open_world)
-        )
-
-
-Entry = TypeVar("Entry", bound=SurfaceEntry)
-
-
-class CommandEntry(SurfaceEntry):
-    """A command's entry, with its flags and subcommands.
-
-    Attributes:
-        flags: Its flag entries, as written.
-        subcommands: Its subcommand entries, as written.
-    """
-
-    flags: JsonValue = Field(default=None)
-    subcommands: JsonValue = Field(default=None)
-
-    def flag_entries(self) -> list[SurfaceEntry]:
-        """Its flags that have a name.
-
-        Returns:
-            The flag entries.
-        """
-        return _entries(self.flags, SurfaceEntry)
-
-    def subcommand_entries(self) -> list[CommandEntry]:
-        """Its subcommands that have a name.
-
-        Returns:
-            The subcommand entries.
-        """
-        return _entries(self.subcommands, CommandEntry)
-
-    def declared_safe(self) -> bool:
-        """Whether the entry declares the command safe to run with no arguments.
-
-        The J4 run policy, as `DescribedCommand.declared_safe` states it: all
-        four marks present and false.
-
-        Returns:
-            True when they are.
-        """
-        return all(
-            mark is False
-            for mark in (
-                self.mutating,
-                self.destructive,
-                self.open_world,
-                self.uses_model,
-            )
-        )
-
-    def offers_dry_run(self) -> bool:
-        """Whether the command declares a `--dry-run` flag.
-
-        Returns:
-            True when it does.
-        """
-        return any(flag.name == DRY_RUN for flag in self.flag_entries())
-
-
-def _entries(value: JsonValue, model: type[Entry]) -> list[Entry]:
-    """The entries in a list that read as the model, in order.
-
-    Args:
-        value: The list, as written.
-        model: The entry's model.
-
-    Returns:
-        The entries; one that does not read is left out.
-    """
-    found: list[Entry] = []
-    for item in value if isinstance(value, list) else []:
-        try:
-            found.append(model.model_validate(item))
-        except ValidationError:
-            continue
-    return found
-
-
-def command_entries(commands: JsonValue) -> list[CommandEntry]:
-    """A document's top-level commands.
-
-    Args:
-        commands: Its `commands` array.
-
-    Returns:
-        The command entries.
-    """
-    return _entries(commands, CommandEntry)
+#: The commands at one level of a `--describe` document.
+Commands = Sequence[DescribedCommand]
 
 
 @dataclass(frozen=True)
@@ -202,11 +34,11 @@ class Marked:
     """
 
     path: tuple[str, ...]
-    command: CommandEntry
-    flag: SurfaceEntry | None = None
+    command: DescribedCommand
+    flag: DescribedFlag | None = None
 
     @property
-    def entry(self) -> SurfaceEntry:
+    def entry(self) -> DescribedFlag:
         """The surface's own entry.
 
         Returns:
@@ -234,7 +66,7 @@ class Marked:
 
 
 def every_surface(
-    commands: list[CommandEntry], parents: tuple[str, ...] = ()
+    commands: Commands, parents: tuple[str, ...] = ()
 ) -> Iterator[Marked]:
     """Each command, subcommand and flag, depth first.
 
@@ -248,14 +80,12 @@ def every_surface(
     for command in commands:
         path = (*parents, command.name)
         yield Marked(path, command)
-        for flag in command.flag_entries():
+        for flag in command.flags:
             yield Marked(path, command, flag)
-        yield from every_surface(command.subcommand_entries(), path)
+        yield from every_surface(command.subcommands, path)
 
 
-def find_command(
-    commands: list[CommandEntry], path: tuple[str, ...]
-) -> CommandEntry | None:
+def find_command(commands: Commands, path: tuple[str, ...]) -> DescribedCommand | None:
     """The command at a path.
 
     Args:
@@ -270,13 +100,13 @@ def find_command(
         found = next((command for command in level if command.name == name), None)
         if found is None:
             return None
-        level = found.subcommand_entries()
+        level = found.subcommands
     return found
 
 
 def resolve(
     words: Sequence[str],
-    commands: list[CommandEntry],
+    commands: Commands,
     within: tuple[str, ...] = (),
 ) -> list[Marked] | None:
     """The surfaces a surface written in words names.
@@ -298,14 +128,14 @@ def resolve(
         the first word is no command, or a flag is not on the command.
     """
     rest = list(words)
-    level: list[CommandEntry] = commands
-    command: CommandEntry | None = None
+    level: Commands = commands
+    command: DescribedCommand | None = None
     path: tuple[str, ...] = ()
     while rest and not rest[0].startswith(FLAG_PREFIX):
         match = next((entry for entry in level if entry.name == rest[0]), None)
         if match is None:
             break
-        command, path, level = match, (*path, match.name), match.subcommand_entries()
+        command, path, level = match, (*path, match.name), match.subcommands
         rest.pop(0)
     if command is None:
         if not (rest and rest[0].startswith(FLAG_PREFIX) and within):
@@ -320,15 +150,13 @@ def resolve(
     ]
     if not named:
         return [Marked(path, command)]
-    flags = {flag.name: flag for flag in command.flag_entries()}
+    flags = {flag.name: flag for flag in command.flags}
     if any(name not in flags for name in named):
         return None
     return [Marked(path, command, flags[name]) for name in named]
 
 
-def resolve_anywhere(
-    words: Sequence[str], commands: list[CommandEntry]
-) -> list[Marked]:
+def resolve_anywhere(words: Sequence[str], commands: Commands) -> list[Marked]:
     """The surfaces words name, a bare flag on any command that has it.
 
     A changelog may name a deprecated flag without its command
@@ -351,7 +179,7 @@ def resolve_anywhere(
     return found
 
 
-def deprecated_surfaces(commands: list[CommandEntry]) -> list[Marked]:
+def deprecated_surfaces(commands: Commands) -> list[Marked]:
     """The surfaces whose lifecycle block says deprecated.
 
     Args:
@@ -360,9 +188,8 @@ def deprecated_surfaces(commands: list[CommandEntry]) -> list[Marked]:
     Returns:
         Those surfaces, depth first.
     """
-    found: list[Marked] = []
-    for surface in every_surface(commands):
-        block = surface.entry.block()
-        if block is not None and block.deprecated:
-            found.append(surface)
-    return found
+    return [
+        surface
+        for surface in every_surface(commands)
+        if surface.entry.lifecycle is not None and surface.entry.lifecycle.deprecated
+    ]

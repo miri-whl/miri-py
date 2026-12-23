@@ -8,19 +8,20 @@ and up to the current one, and nothing outside those bounds.
 
 from __future__ import annotations
 
-import json
 from typing import Final
 
 from packaging.version import InvalidVersion, Version
-from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
+from pydantic import StrictStr
 
 from ..artifact import ArtifactContext
 from ..engine.findings import CheckOutcome
 from ..engine.models import CheckDefinition
-from ..operators.cli_subject import CliSubject, Ran
-from .blocks import Declared, Identity, fail, judged, read_declared
-from .describe import subject_of
-from .updates import run_plain, running_version
+from ..foreign import Foreign
+from ..operators.cli_subject import Attempt, CliSubject
+from ..operators.described import Identity
+from .blocks import fail, judged
+from .describe import LOCATION_DESCRIBE, subject_of
+from .updates import running_version
 
 CHANGELOG: Final[str] = "changelog"
 HISTORY_ARGV: Final[tuple[str, ...]] = (CHANGELOG, "--json")
@@ -52,52 +53,107 @@ OMITS: Final[str] = (
 ASKED: Final[str] = "asked --since {since}, {why}, and got {versions}"
 
 
-class ReleaseEntry(BaseModel):
-    """One release in a changelog answer, as far as its version.
+FIELD_RELEASES: Final[str] = "releases"
+FIELD_VERSION: Final[str] = "version"
+
+
+class DeprecationNote(Foreign):
+    """One `deprecated` entry in a release, as far as its surface.
+
+    Attributes:
+        surface: The surface, as the changelog writes it.
+    """
+
+    surface: StrictStr | None = None
+
+
+class ChangelogRelease(Foreign):
+    """One release in a changelog answer.
 
     Attributes:
         version: The release's version.
+        deprecated: What it deprecated, the entries that read.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
+    version: StrictStr | None = None
+    deprecated: tuple[DeprecationNote, ...] = ()
 
-    version: JsonValue = None
+    def deprecated_surfaces(self) -> list[str]:
+        """The surfaces the release deprecated.
+
+        Returns:
+            Each one named by a string that isn't blank.
+        """
+        return [
+            note.surface
+            for note in self.deprecated
+            if note.surface is not None and note.surface.strip()
+        ]
 
 
-class ChangelogAnswer(BaseModel):
-    """A changelog answer, as far as its releases.
+class Changelog(Foreign):
+    """A `changelog --json` answer.
 
     Attributes:
-        releases: One entry per release.
+        releases: One entry per release that read; None when the answer
+            has no releases array.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
+    releases: tuple[ChangelogRelease, ...] | None = None
 
-    releases: list[ReleaseEntry] | None = None
+    def versions(self) -> list[str] | None:
+        """The versions the answer lists, in its order, when it is grouped per release.
+
+        Returns:
+            The versions; None when there is no releases array, an entry
+            isn't an object, or an entry names no version.
+        """
+        if self.releases is None or self.unread(FIELD_RELEASES):
+            return None
+        versions = [release.version for release in self.releases if release.version]
+        return versions if len(versions) == len(self.releases) else None
+
+    def deprecations(self) -> list[tuple[str, str]] | None:
+        """What each release deprecated, read item by item.
+
+        Returns:
+            Each surface with the release that deprecated it, as written;
+            None when there is no releases array.
+        """
+        if self.releases is None:
+            return None
+        return [
+            (surface, str(release.written(FIELD_VERSION)))
+            for release in self.releases
+            for surface in release.deprecated_surfaces()
+        ]
 
 
-def release_versions(ran: Ran) -> list[str] | None:
+def read_changelog(attempt: Attempt) -> Changelog | None:
+    """Read a changelog invocation's answer.
+
+    Args:
+        attempt: The invocation.
+
+    Returns:
+        The answer; None when it didn't exit 0 or printed no JSON object.
+    """
+    ran = attempt.succeeded()
+    return Changelog.parse(ran.stdout) if ran is not None else None
+
+
+def release_versions(attempt: Attempt) -> list[str] | None:
     """The versions a changelog answer lists, in its order.
 
     Args:
-        ran: The invocation.
+        attempt: The invocation.
 
     Returns:
         The versions; None when the exit was non-zero or the answer isn't
         a document grouped per release.
     """
-    if ran.returncode != 0:
-        return None
-    try:
-        answer = ChangelogAnswer.model_validate(json.loads(ran.stdout))
-    except (ValueError, ValidationError):
-        return None
-    if answer.releases is None:
-        return None
-    versions = [entry.version for entry in answer.releases]
-    if not all(isinstance(version, str) and version for version in versions):
-        return None
-    return [str(version) for version in versions]
+    changelog = read_changelog(attempt)
+    return changelog.versions() if changelog is not None else None
 
 
 def ordered(version: str) -> Version | None:
@@ -125,9 +181,7 @@ def _current(subject: CliSubject, identity: Identity) -> str | None:
     Returns:
         The version, or None.
     """
-    if isinstance(identity.version, str) and identity.version:
-        return identity.version
-    return running_version(subject)
+    return identity.version or running_version(subject)
 
 
 def previous_version(subject: CliSubject) -> str | None:
@@ -143,11 +197,7 @@ def previous_version(subject: CliSubject) -> str | None:
     previous = subject.previous.document if subject.previous is not None else None
     if previous is None:
         return None
-    try:
-        version = Declared.model_validate(previous).identity.version
-    except ValidationError:
-        return None
-    return version if isinstance(version, str) and version else None
+    return previous.identity.version or None
 
 
 def since_version(
@@ -230,26 +280,26 @@ def check_changelog_since(
         Failed with one violation per clause that fires; passed otherwise.
     """
     subject = subject_of(context)
-    read = read_declared(subject, definition)
-    if isinstance(read, CheckOutcome):
-        return read
-    current = _current(subject, read[1].identity)
+    reading = subject.describe()
+    declared = reading.blocks()
+    if declared is None:
+        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+    current = _current(subject, declared.identity)
     if current is None:
         return fail(definition, [NO_CURRENT], LOCATION_CHANGELOG)
-    whole = run_plain(subject, HISTORY_ARGV)
-    history = None if isinstance(whole, str) else release_versions(whole)
+    history = release_versions(subject.attempt(HISTORY_ARGV))
     chosen = since_version(subject, history, current)
     if chosen is None:
         return fail(definition, [NO_HISTORY], LOCATION_CHANGELOG)
     since, why = chosen
-    ran = run_plain(subject, (CHANGELOG, "--since", since, "--json"))
-    if isinstance(ran, str):
-        problem = NOT_RUN.format(since=since, problem=ran)
+    attempt = subject.attempt((CHANGELOG, "--since", since, "--json"))
+    if attempt.ran is None:
+        problem = NOT_RUN.format(since=since, problem=attempt.problem)
         return fail(definition, [problem], LOCATION_CHANGELOG)
-    if ran.returncode != 0:
-        problem = EXITED.format(since=since, code=ran.returncode, why=why)
+    if attempt.ran.returncode != 0:
+        problem = EXITED.format(since=since, code=attempt.ran.returncode, why=why)
         return fail(definition, [problem], LOCATION_CHANGELOG)
-    listed = release_versions(ran)
+    listed = release_versions(attempt)
     if listed is None:
         return fail(definition, [NOT_GROUPED.format(since=since)], LOCATION_CHANGELOG)
     problems = _bound_problems(listed, since, current, history)

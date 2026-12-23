@@ -1,6 +1,6 @@
 # Type sweep: model the data, drop the isinstance checks
 
-**Status**: 🚧 T0 built on December 23 (gates and hooks); T1 next
+**Status**: 🚧 T0 and T1 built on December 23; T2 next
 **Priority**: HIGH. It runs before the rest of J4, whose history rules would read more `--describe` JSON.
 **Estimated duration**: seven steps, one commit each
 **Branch**: `feat/shared-layout-j4-rules`, after the J4 lifecycle commit (the owner chose to keep one branch)
@@ -105,16 +105,32 @@ green, and lowers the loose ceiling to what it measures.
       check that the file has no more bare containers, dict/list shape tests or `Any` annotations than at
       HEAD; at the end of a turn that changed Python, the three gates, blocking once.
 
-### T1. `--describe` and changelog (65 calls)
+### T1. `--describe` and changelog ✅ built December 23
 
-- [ ] One reader per document, shared by every check: `--describe` parsed into `DescribeCommand` entries
-      item by item, reusing the writer's models where a check doesn't judge a field's presence. Where a check
-      does judge it (032 judges a missing `deprecated_since`), the reader's model allows it to be absent.
-- [ ] Rewrite `operators/cli_subject.py`, `cli_checks/*` and `operators/cli.py` on the reader, my J4
-      lifecycle code included (`surfaces.py`, `lifecycle.py`, `deprecation.py`).
-- [ ] Replace the result-or-error unions in `cli_checks` with result objects.
-- [ ] Done when: no loose `isinstance` left in `cli_checks/` or `operators/cli*`, and conformance on miri and
-      both fixcli variants unchanged.
+- [x] `miri_framework/foreign.py` (new): `Foreign`, the base for a model of someone else's document. Each
+      field has its real type. A field that doesn't read is left at its default, a list item that doesn't
+      read is left out, and each is kept as an `Unread` with the value as written (`misread`, `dropped`,
+      `indexed`, `written`). Only a value that isn't an object fails the model. T3 and T4 read their
+      documents through it too.
+- [x] `operators/described.py` (new): one reader for `--describe` (`Described`, `DescribedCommand`,
+      `DescribedFlag`, `Lifecycle`, `Identity`, `Support`, `AdvisorySource`, `UpdateCheck`). The writer's
+      models in `cli/describe.py` aren't reused: their defaults fill an absent mark with false, and the rules
+      judge that absence (`declared_safe`, MIRI-CLIX-001).
+- [x] `changelog --json`, `check-update --json`, removal answers and SBOMs read through `Foreign` models in
+      the rules that use them. `cli_checks/*` and `operators/cli_subject.py` have no loose `isinstance`
+      left.
+- [x] Result objects: `Ran | str` became `Attempt` (`CliSubject.attempt`); `tuple | CheckOutcome` from
+      `read_declared` became `DescribeReading.blocks()` with `blocks_problem()`; `list | str` from
+      `_commands` went with it.
+- [x] A mark is read two ways, as before: choosing a command for a rule reads its intent ("yes" is true,
+      pydantic's lax boolean, `DescribedFlag.marked`); running one bare needs false in so many words.
+- [x] Conformance unchanged: every cli rule against miri, fixcli and fixcli `broken` gives the same status
+      and the same violation messages as at `c1bf34e` (44 checks each).
+- [x] Measured: loose `isinstance` 336 to **277**, all calls 580 to 503, bare containers 39 to **38**.
+- [ ] Moved to T5: the three loose calls left in `operators/cli.py` read the rule's `expect` block, which
+      reaches them as a bare `dict` from `engine/rules.py`. They go when T5 models the rule files. The
+      generic dotted-path grammar in `operators/expectations.py` (`dig`, `scalar_at`, `field_violations`)
+      keeps its tests: it walks any JSON a rule names.
 
 ### T2. Outcome and enum leaks
 

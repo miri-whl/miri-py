@@ -2,19 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from typing import Final
 
 from ..artifact import ArtifactContext
 from ..engine.findings import CheckOutcome, Violation
 from ..engine.models import CheckDefinition
-from ..json_types import JsonValue
-from ..operators.cli_subject import SCHEMA_VERSION_KEY, CliSubject
+from ..operators.cli_subject import CliSubject
 
-FIELD_COMMANDS: Final[str] = "commands"
-FIELD_SUBCOMMANDS: Final[str] = "subcommands"
-FIELD_NAME: Final[str] = "name"
-FIELD_USES_MODEL: Final[str] = "uses_model"
 LOCATION_DESCRIBE: Final[str] = "--describe"
 
 NOT_V2: Final[str] = (
@@ -45,31 +39,6 @@ def subject_of(context: ArtifactContext) -> CliSubject:
     return CliSubject.configured("cli")
 
 
-def every_command(
-    entries: JsonValue, parents: tuple[str, ...] = ()
-) -> Iterator[tuple[str, dict]]:
-    """Each command and subcommand in a `--describe` command list.
-
-    Args:
-        entries: A `commands` or `subcommands` array.
-        parents: The names above this level.
-
-    Yields:
-        The command's full path, space-separated, and its entry.
-    """
-    if not isinstance(entries, list):
-        return
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        name = entry.get(FIELD_NAME)
-        if not isinstance(name, str):
-            continue
-        path = (*parents, name)
-        yield " ".join(path), entry
-        yield from every_command(entry.get(FIELD_SUBCOMMANDS), path)
-
-
 def check_model_use_declared(
     context: ArtifactContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -91,7 +60,8 @@ def check_model_use_declared(
         does for every rule that reads it.
     """
     reading = subject_of(context).describe()
-    if reading.document is None:
+    document = reading.document
+    if document is None:
         return CheckOutcome.failed(
             definition,
             [
@@ -100,15 +70,15 @@ def check_model_use_declared(
                 )
             ],
         )
-    if not reading.is_v2:
-        version = reading.document.get(SCHEMA_VERSION_KEY)
+    if not document.is_v2:
+        version = document.written("schema_version")
         return CheckOutcome.excluded(definition, NOT_V2.format(version=version))
     violations = [
         Violation.for_check(
             definition, NO_DECLARATION.format(command=path), location=path
         )
-        for path, entry in every_command(reading.document.get(FIELD_COMMANDS))
-        if not isinstance(entry.get(FIELD_USES_MODEL), bool)
+        for path, command in document.every_command()
+        if command.uses_model is None
     ]
     if violations:
         return CheckOutcome.failed(definition, violations)

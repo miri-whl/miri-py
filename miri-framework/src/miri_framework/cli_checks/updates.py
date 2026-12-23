@@ -12,16 +12,16 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 from typing import Final
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
+from pydantic import JsonValue, StrictBool, StrictStr
 
 from ..artifact import ArtifactContext
 from ..cli.distribution import UpdateUrgency
 from ..engine.findings import CheckOutcome, SkipReason
 from ..engine.models import CheckDefinition
+from ..foreign import Foreign
 from ..operators.cli_subject import CliSubject, Observed, Ran
 from ..operators.cli_trap import TRAP_LIMIT
 from .blocks import fail, judged
@@ -39,7 +39,10 @@ REQUIRED_KEYS: Final[tuple[str, ...]] = (
     "update_available",
     "urgency",
 )
-URGENCIES: Final[tuple[str, ...]] = tuple(member.value for member in UpdateUrgency)
+FIELD_CURRENT: Final[str] = "current"
+FIELD_LATEST: Final[str] = "latest"
+FIELD_UPDATE_AVAILABLE: Final[str] = "update_available"
+FIELD_URGENCY: Final[str] = "urgency"
 #: The first thing in `--version`'s output that looks like a version.
 VERSION_TOKEN: Final[re.Pattern[str]] = re.compile(
     r"\d+(?:\.\d+)+(?:[-+.]?[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?"
@@ -52,8 +55,6 @@ UPDATE_NOTICES: Final[tuple[re.Pattern[str], ...]] = (
     ),
     re.compile(r"\brun\b[^\n]{0,60}?\bto (?:update|upgrade)\b", re.I),
 )
-KEY_UPDATE_CHECK: Final[str] = "update_check"
-KEY_URL: Final[str] = "url"
 
 NOT_RUN: Final[str] = "check-update --json did not finish: {problem}"
 EXITED: Final[str] = "check-update --json exited {code}"
@@ -86,33 +87,33 @@ RAN_BARE: Final[str] = (
 )
 
 
-class UpdateAnswer(BaseModel):
-    """`check-update --json`'s answer, as the rules read it.
+class UpdateAnswer(Foreign):
+    """`check-update --json`'s answer.
 
-    Typed loosely: a wrong type is a finding, not an error to raise.
+    A value of the wrong type reads as absent and stays in `written`,
+    for the clause that judges it.
 
     Attributes:
         schema_version: The shape's version.
         current: The running version.
         latest: The newest release, or null when unknown.
         update_available: True, false, or null when unknown.
-        urgency: One of the standard's four.
-        advisories: Records covering the running version.
+        urgency: One of the standard's four; None when absent or not one.
+        advisories: Records covering the running version, the ones named
+            by a string.
         manifest: The endpoint consulted.
         ok: The envelope's flag, when it carries one.
         error: An error object, when it answers with one.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    schema_version: JsonValue = None
-    current: JsonValue = None
-    latest: JsonValue = None
-    update_available: JsonValue = None
-    urgency: JsonValue = None
-    advisories: JsonValue = None
-    manifest: JsonValue = None
-    ok: JsonValue = None
+    schema_version: StrictStr | None = None
+    current: StrictStr | None = None
+    latest: StrictStr | None = None
+    update_available: StrictBool | None = None
+    urgency: UpdateUrgency | None = None
+    advisories: tuple[StrictStr, ...] = ()
+    manifest: StrictStr | None = None
+    ok: StrictBool | None = None
     error: JsonValue = None
 
     def missing(self) -> list[str]:
@@ -121,7 +122,7 @@ class UpdateAnswer(BaseModel):
         Returns:
             Their names, in the standard's order.
         """
-        return [key for key in REQUIRED_KEYS if key not in self.model_fields_set]
+        return [key for key in REQUIRED_KEYS if not self.gave(key)]
 
     def is_error(self) -> bool:
         """Whether the answer is an error envelope rather than the shape.
@@ -130,6 +131,15 @@ class UpdateAnswer(BaseModel):
             True when it carries an error object or says ok: false.
         """
         return self.error is not None or self.ok is False
+
+    def definite(self) -> bool:
+        """Whether `update_available` says anything but null.
+
+        Returns:
+            True for true or false, and for a value that isn't a boolean
+            at all.
+        """
+        return self.update_available is not None or self.misread(FIELD_UPDATE_AVAILABLE)
 
 
 def read_answer(ran: Ran) -> UpdateAnswer | None:
@@ -141,32 +151,7 @@ def read_answer(ran: Ran) -> UpdateAnswer | None:
     Returns:
         The answer, or None when stdout is not a single JSON object.
     """
-    try:
-        document = json.loads(ran.stdout)
-    except ValueError:
-        return None
-    if not isinstance(document, dict):
-        return None
-    try:
-        return UpdateAnswer.model_validate(document)
-    except ValidationError:
-        return None
-
-
-def run_plain(subject: CliSubject, argv: tuple[str, ...]) -> Ran | str:
-    """Run the subject as it would run anywhere.
-
-    Args:
-        subject: The CLI.
-        argv: The arguments.
-
-    Returns:
-        What it did, or why it didn't finish.
-    """
-    try:
-        return subject.run(argv)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        return str(error)
+    return UpdateAnswer.parse(ran.stdout)
 
 
 def running_version(subject: CliSubject) -> str | None:
@@ -178,8 +163,8 @@ def running_version(subject: CliSubject) -> str | None:
     Returns:
         The first version-shaped token in its output, or None.
     """
-    ran = run_plain(subject, VERSION_ARGV)
-    if isinstance(ran, str) or ran.returncode != 0:
+    ran = subject.attempt(VERSION_ARGV).succeeded()
+    if ran is None:
         return None
     found = VERSION_TOKEN.search(ran.stdout) or VERSION_TOKEN.search(ran.stderr)
     return found[0] if found else None
@@ -204,9 +189,11 @@ def check_update_shape(
         Failed with one violation per clause that fires; passed otherwise.
     """
     subject = subject_of(context)
-    ran = run_plain(subject, CHECK_UPDATE_ARGV)
-    if isinstance(ran, str):
-        return fail(definition, [NOT_RUN.format(problem=ran)], LOCATION_CHECK_UPDATE)
+    attempt = subject.attempt(CHECK_UPDATE_ARGV)
+    ran = attempt.ran
+    if ran is None:
+        problem = NOT_RUN.format(problem=attempt.problem)
+        return fail(definition, [problem], LOCATION_CHECK_UPDATE)
     problems = [EXITED.format(code=ran.returncode)] if ran.returncode else []
     answer = read_answer(ran)
     if answer is None:
@@ -214,15 +201,18 @@ def check_update_shape(
     missing = answer.missing()
     if missing:
         problems.append(MISSING_KEYS.format(keys=", ".join(missing)))
-    if "urgency" not in missing and answer.urgency not in URGENCIES:
-        problems.append(BAD_URGENCY.format(urgency=repr(answer.urgency)))
-    if answer.latest is not None and not isinstance(answer.latest, str):
-        problems.append(BAD_LATEST.format(latest=repr(answer.latest)))
+    if FIELD_URGENCY not in missing and answer.urgency is None:
+        urgency = answer.written(FIELD_URGENCY)
+        problems.append(BAD_URGENCY.format(urgency=repr(urgency)))
+    if answer.misread(FIELD_LATEST):
+        latest = answer.written(FIELD_LATEST)
+        problems.append(BAD_LATEST.format(latest=repr(latest)))
     version = running_version(subject)
     if version is None:
         problems.append(NO_VERSION)
-    elif "current" not in missing and answer.current != version:
-        problems.append(WRONG_CURRENT.format(current=answer.current, version=version))
+    elif FIELD_CURRENT not in missing and answer.current != version:
+        current = answer.written(FIELD_CURRENT)
+        problems.append(WRONG_CURRENT.format(current=current, version=version))
     return judged(definition, problems, LOCATION_CHECK_UPDATE)
 
 
@@ -257,30 +247,30 @@ def check_offline_degradation(
     answer = read_answer(observed.ran)
     if answer is None:
         return fail(definition, [*problems, NOT_JSON], LOCATION_CHECK_UPDATE)
-    if answer.is_error() or "update_available" in answer.missing():
+    if answer.is_error() or FIELD_UPDATE_AVAILABLE in answer.missing():
         return fail(definition, [*problems, ERROR_OBJECT], LOCATION_CHECK_UPDATE)
-    if answer.update_available is not None:
+    if answer.definite():
         if not observed.reaches:
             return CheckOutcome.skipped(definition, SkipReason.COMPARISON_NOT_POSSIBLE)
         problems.append(
             STALE.format(
-                answer=json.dumps(answer.update_available),
+                answer=json.dumps(answer.written(FIELD_UPDATE_AVAILABLE)),
                 hosts=", ".join(observed.reaches),
             )
         )
     return judged(definition, problems, LOCATION_CHECK_UPDATE)
 
 
-def _host(url: JsonValue) -> str | None:
+def _host(url: str | None) -> str | None:
     """The host of a URL a document gives.
 
     Args:
-        url: The value.
+        url: The URL, or None when the document gives none.
 
     Returns:
         Its host, or None when it isn't a URL with one.
     """
-    return urlsplit(url).hostname if isinstance(url, str) else None
+    return urlsplit(url).hostname if url is not None else None
 
 
 def without_port(reached: str) -> str:
@@ -308,9 +298,9 @@ def update_hosts(subject: CliSubject) -> frozenset[str]:
     Returns:
         The hosts the subject names; empty when it names none.
     """
-    document = subject.describe().document or {}
-    pointer = document.get(KEY_UPDATE_CHECK)
-    declared = _host(pointer.get(KEY_URL)) if isinstance(pointer, dict) else None
+    document = subject.describe().document
+    pointer = document.update_check if document is not None else None
+    declared = _host(pointer.url) if pointer is not None else None
     observed = subject.observe(CHECK_UPDATE_ARGV)
     answer = read_answer(observed.ran) if observed.ran is not None else None
     reported = _host(answer.manifest) if answer is not None else None

@@ -18,11 +18,12 @@ from typing import Final
 from ..artifact import ArtifactContext
 from ..engine.findings import CheckOutcome, SkipReason
 from ..engine.models import CheckDefinition
-from ..operators.cli_subject import CliSubject, Observed
+from ..operators.cli_subject import Observed
+from ..operators.described import DRY_RUN
 from .blocks import fail
-from .describe import FIELD_COMMANDS, LOCATION_DESCRIBE, subject_of
+from .describe import LOCATION_DESCRIBE, subject_of
 from .lifecycle import JSON_FLAG
-from .surfaces import DRY_RUN, Marked, command_entries, deprecated_surfaces
+from .surfaces import Marked, deprecated_surfaces
 
 #: A deprecation notice, in any case.
 DEPRECATION_TEXT: Final[re.Pattern[str]] = re.compile(r"deprecat", re.IGNORECASE)
@@ -137,21 +138,6 @@ def verdict(surface: Marked, observed: Observed) -> list[str] | None:
     return problems
 
 
-def _deprecated(subject: CliSubject) -> list[Marked] | str:
-    """The surfaces `--describe` marks deprecated, or why it gave none.
-
-    Args:
-        subject: The CLI.
-
-    Returns:
-        The surfaces, or the problem.
-    """
-    reading = subject.describe()
-    if reading.document is None:
-        return reading.problem
-    return deprecated_surfaces(command_entries(reading.document.get(FIELD_COMMANDS)))
-
-
 def check_warnings_on_stderr(
     context: ArtifactContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -173,9 +159,10 @@ def check_warnings_on_stderr(
         comparison not possible when no run could be judged.
     """
     subject = subject_of(context)
-    surfaces = _deprecated(subject)
-    if isinstance(surfaces, str):
-        return fail(definition, [surfaces], LOCATION_DESCRIBE)
+    reading = subject.describe()
+    if reading.document is None:
+        return fail(definition, [reading.problem], LOCATION_DESCRIBE)
+    surfaces = deprecated_surfaces(reading.document.commands)
     if not surfaces:
         return CheckOutcome.excluded(definition, NO_DEPRECATED_BLOCK)
     problems: list[str] = []

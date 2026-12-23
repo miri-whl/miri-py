@@ -24,6 +24,14 @@ class LifecycleStatus(StrEnum):
     DEPRECATED = "deprecated"
     REMOVED = "removed"
 
+    def is_dead_end(self) -> bool:
+        """Whether a replacement that leads here leads nowhere.
+
+        Returns:
+            True for a surface that is deprecated or removed itself.
+        """
+        return self is not LifecycleStatus.ACTIVE
+
 
 class SurfaceKind(StrEnum):
     """What kind of surface a lifecycle record is about.
