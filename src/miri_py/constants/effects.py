@@ -33,3 +33,22 @@ MUTATING_FLAGS: Final[frozenset[str]] = frozenset(
 # `upgrade-metadata` is not here: it is a deprecated stub that writes
 # nothing (it answers NOT_IMPLEMENTED), so calling it mutating overstated it.
 MUTATING_COMMANDS: Final[frozenset[str]] = frozenset({"init", "generate", "build"})
+
+# Reach (describe-v2's `open_world`, which MIRI-CLI-041 reads): a command
+# here reaches the network on its own. `check-update` asks GitHub for the
+# latest release. `build` runs `python -m build`, whose isolated
+# environment installs the build backend from the package index, and
+# `analyze-code` builds the project with `pip wheel`, which resolves from
+# the index too. `serve` answers tools that reach out (`check_update`,
+# `score` with `network`), and `conformance` runs the subject's own
+# `check-update`. `score --execute` blocks sockets in its child, so it
+# stays local.
+OPEN_WORLD_COMMANDS: Final[frozenset[str]] = frozenset(
+    {"check-update", "build", "analyze-code", "serve", "conformance"}
+)
+# `--network` on score and conformance lets the run fetch what a package
+# or a subject points at.
+OPEN_WORLD_FLAGS: Final[frozenset[str]] = frozenset({"--network"})
+# No command calls a language model (describe-v2's `uses_model`). Stated
+# as an empty set so each command says false rather than leaving it out.
+MODEL_COMMANDS: Final[frozenset[str]] = frozenset()

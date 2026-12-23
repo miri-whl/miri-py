@@ -12,7 +12,7 @@
     "subject": null,
     "checks": 44,
     "covered": 24,
-    "passed": 23,
+    "passed": 24,
     "failed": 0,
     "must_forfeited": 16,
     "grade": "undetermined",
@@ -277,9 +277,9 @@
       },
       {
         "check_id": "MIRI-CLIX-001",
-        "status": "skipped",
+        "status": "passed",
         "violations": [],
-        "skip_reason": "condition_not_applicable"
+        "skip_reason": null
       }
     ]
   }

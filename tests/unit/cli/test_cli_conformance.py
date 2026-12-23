@@ -218,13 +218,11 @@ class TestIdentityAndIntrospection:
 
     @pytest.mark.conformance("MIRI-CLI-015")
     def test_introspection_exists_and_is_valid(self, runner, described):
-        """--describe emits a schema-valid cli-describe-v1 document."""
+        """--describe emits a schema-valid describe-v2 document."""
         import jsonschema
 
         schema = json.loads(
-            (
-                REPO_ROOT / "src" / "miri_py" / "schemas" / "cli-describe-v1.json"
-            ).read_text()
+            (REPO_ROOT / "src" / "miri_py" / "schemas" / "describe-v2.json").read_text()
         )
         jsonschema.validate(described, schema)
         assert described["commands"]

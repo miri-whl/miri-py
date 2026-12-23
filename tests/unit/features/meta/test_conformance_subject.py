@@ -18,7 +18,6 @@ import pytest
 import miri_py
 from miri_framework.cli.output import ErrorCode
 from miri_framework.operators.cli_declarations import (
-    STANDARD_CODES,
     Declarations,
     declarations_schema,
     load_declarations,
@@ -90,28 +89,14 @@ class TestMiriDeclares:
 
         jsonschema.Draft202012Validator(declarations_schema()).validate(document)
 
-    def test_the_codes_are_miris_own(self, declared: Declarations) -> None:
-        """Every code miri raises that the standard lacks, and no other.
+    def test_it_leaves_the_codes_to_describe(self, declared: Declarations) -> None:
+        """miri's --describe is describe-v2 and lists each command's codes.
 
-        A code renamed to a standard one (USAGE_ERROR became VALIDATION in
-        J2) goes out under the standard name, so it is not declared.
+        The judge reads a v2 subject's codes there, so a copy in the file
+        could only drift (tests/unit/cli/test_command_error_codes.py holds
+        the list to the code).
         """
-        own = [
-            code.value
-            for code in ErrorCode
-            if code.value not in STANDARD_CODES and code.standard_name() is code
-        ]
-
-        assert declared.codes() == own
-
-    def test_retryable_matches_the_code(self, declared: Declarations) -> None:
-        """What the file says about retrying is what the envelope says."""
-        for entry in declared.error_codes:
-            assert entry.retryable is ErrorCode(entry.code).is_retryable(), entry.code
-
-    def test_every_code_has_a_meaning(self, declared: Declarations) -> None:
-        """An agent reading the file learns what each code says."""
-        assert all(entry.meaning for entry in declared.error_codes)
+        assert declared.codes() == []
 
     def test_the_removals_are_the_record(self, declared: Declarations) -> None:
         """The removed surfaces are REMOVALS, less what came back."""

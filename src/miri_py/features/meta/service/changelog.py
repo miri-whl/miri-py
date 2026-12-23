@@ -280,6 +280,12 @@ RELEASES: Final[tuple[Release, ...]] = (
             "each outcome in the conformance report carries skip_reason, so "
             "a skipped check says whether it has no rule yet, needs "
             "--previous or --network, or does not apply",
+            "--describe is describe-v2 (schema_version 2). Each command says "
+            "whether it reaches off the machine (open_world: check-update, "
+            "build, analyze-code, serve and conformance do), whether it "
+            "calls a language model (uses_model, false on every command), "
+            "and which error codes it can raise; the --network flag is "
+            "marked open_world",
         ],
         changed=[
             "errors use the standard's code where one of its five covers "
@@ -345,6 +351,12 @@ RELEASES: Final[tuple[Release, ...]] = (
             "miri-cli.json alone",
             "a cli check with no rule yet is reported as not_implemented; it "
             "said execution_disabled, which no flag recovers",
+            "miri's miri-cli.json lists only the surfaces miri removed; the "
+            "error codes moved to --describe, where the judge reads a "
+            "describe-v2 subject's codes",
+            "serve's open-world hint comes from the sets --describe "
+            "publishes, so the build and analyze_code tools, whose commands "
+            "reach the package index, are marked open-world",
         ],
     ),
 )

@@ -79,13 +79,25 @@ class TestListing:
         assert destructive == {"init", "build", "score_execute", "analyze_code"}
 
     def test_only_the_network_tools_are_open_world(self, tmp_path: Path) -> None:
-        """score and conformance may reach endpoints when asked, check_update always does."""
+        """What --describe says of each tool's command, plus score's network switch.
+
+        check_update, conformance, build and analyze_code run commands
+        --describe marks open_world; score and score_execute take network.
+        The plan tools run nothing, so they stay closed.
+        """
         open_world = {
             name
             for name, tool in _listed(tmp_path).items()
             if tool.annotations and tool.annotations.open_world_hint
         }
-        assert open_world == {"score", "score_execute", "check_update", "conformance"}
+        assert open_world == {
+            "score",
+            "score_execute",
+            "check_update",
+            "conformance",
+            "build",
+            "analyze_code",
+        }
 
 
 @pytest.mark.unit

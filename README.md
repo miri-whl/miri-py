@@ -262,7 +262,7 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri serve` | Serve one project to an agent as MCP tools on stdio, or with `--http` over streamable HTTP behind a bearer token (`MCP_TOKEN`), each answering as its command's `--json` does. The read commands are free; `init`, `generate`, `build`, `score_execute` and `analyze_code` need the `confirm` token their plan tool returns, so an agent shows the plan before anything is written or run. Needs the `mcp` extra; `--print-config` prints the `claude mcp add` line |
 | `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
 | `miri changelog --since V` | Machine-readable release changes with structured deprecations |
-| `miri --describe` | CLI introspection document (cli-describe-v1) for agents |
+| `miri --describe` | CLI introspection document (describe-v2) for agents: what each command writes, runs, reaches and raises |
 | `miri analyze-code PATH` | Code-quality analysis through the external tools that are installed. `--include-miri`, on by default, adds a row from the old layered linter; it is deprecated in 0.12.0 and removed in 0.14.0, and `--no-include-miri` leaves it out. `miri score` runs the standard's checks. The `--include-miri` row and pyroma build the project, which runs its `setup.py` or build backend, so `--describe` marks the command destructive; `--dry-run` lists what would run |
 | `miri conformance` | Run a standard check family (`--family cli|surface|consumer`) against miri itself, or the CLI family against another program with `--subject` |
 | `miri trigger` | Answer one Agent Integration Contract event; reads `agent-event-v1`, always JSON |

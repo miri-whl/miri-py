@@ -2,44 +2,34 @@
 
 Generated from the same click command objects that drive `--help`, so
 the described surface cannot drift from the real one (CLI Spec
-section 2.3). The framework owns the document models, the click
-traversal, and the safety-field feature detection; the product supplies
-its identity, its safety annotations, its version, and its vendored
-schema through `DescribeConfig` — the same injection idiom every other
-engine here uses.
+section 2.3). The framework owns the document models and the click
+traversal; the product supplies its identity, its annotations (what each
+command writes, runs, reaches and raises) and its version through
+`DescribeConfig`, the same injection idiom every other engine here uses.
+
+The document is describe-v2: each command says whether it reaches off the
+machine (`open_world`), whether it calls a language model (`uses_model`),
+and which error codes it can raise. A v1 consumer reads it unchanged,
+since v2 only adds fields.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from enum import StrEnum
 from typing import Final
 
 import click
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    ValidationError,
-)
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..json_types import JsonObject
 from .deprecations import DeprecatedSurface, DeprecationRecord, LifecycleStatus
-from .output import SCHEMA_VERSION
 
 #: The OSV query endpoint — ecosystem infrastructure, not product data.
 OSV_QUERY_URL: Final[str] = "https://api.osv.dev/v1/query"
-
-# Where a JSON Schema keeps the flag definition this reads.
-SCHEMA_DEFINITION_FLAG: Final[str] = "flag"
-SCHEMA_KEY_PROPERTIES: Final[str] = "properties"
-
-# `__all__` is pydantic's own spelling for "every item of this sequence".
-EVERY_ITEM: Final[str] = "__all__"
-FIELD_COMMANDS: Final[str] = "commands"
-FIELD_FLAGS: Final[str] = "flags"
-FIELD_DESTRUCTIVE: Final[str] = "destructive"
-FIELD_MUTATING: Final[str] = "mutating"
+#: describe-v2's wire version. The schema pins it to an integer string and
+#: tells v2 from v1 by it, since a document may not carry `$schema`.
+DESCRIBE_SCHEMA_VERSION: Final[str] = "2"
 #: What `support.status` says when a product declares nothing else.
 SUPPORT_STATUS_ACTIVE: Final[str] = "active"
 
@@ -96,6 +86,8 @@ class DescribeFlag(BaseModel):
         destructive: The flag runs artifact code with the caller's
             privileges, or overwrites data.
         mutating: The flag makes the command modify project files.
+        open_world: Passing the flag makes the command reach the network
+            or a service off the machine.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -105,6 +97,7 @@ class DescribeFlag(BaseModel):
     lifecycle: FlagLifecycle | None = Field(default=None)
     destructive: bool = Field(default=False)
     mutating: bool = Field(default=False)
+    open_world: bool = Field(default=False)
 
 
 class DescribeCommand(BaseModel):
@@ -114,6 +107,13 @@ class DescribeCommand(BaseModel):
         destructive: The command runs untrusted code or overwrites data,
             on every run or through one of its flags.
         mutating: The command's primary action writes project files.
+        open_world: The command reaches the network or a service off the
+            machine without any flag asking it to.
+        uses_model: The command calls a language model. Written false
+            rather than left out, since describe-v2 asks a tool that
+            calls none to say so.
+        error_codes: The codes the command can raise, in their published
+            names.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -124,6 +124,9 @@ class DescribeCommand(BaseModel):
     lifecycle: FlagLifecycle | None = Field(default=None)
     destructive: bool = Field(default=False)
     mutating: bool = Field(default=False)
+    open_world: bool = Field(default=False)
+    uses_model: bool = Field(default=False)
+    error_codes: list[str] = Field(default_factory=list)
 
 
 class DescribeIdentity(BaseModel):
@@ -175,70 +178,12 @@ class UpdateCheckPointer(BaseModel):
     url: str = Field(default="")
 
 
-class SchemaDefinitions(BaseModel):
-    """The definition block of a JSON Schema, under either spelling.
-
-    Draft-07 spells it `definitions`; newer drafts use `$defs`. Reading
-    only `$defs` left the safety-field detector dead against the real
-    Draft-07 schema, which is why both are read here rather than at the
-    one call site that happens to need it today.
-
-    Attributes:
-        definitions: The Draft-07 block.
-        defs: The block newer drafts use.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
-
-    definitions: JsonObject = Field(default_factory=dict)
-    defs: JsonObject = Field(default_factory=dict, alias="$defs")
-
-    @classmethod
-    def of(cls, schema: JsonObject) -> SchemaDefinitions:
-        """The definition block of one schema document.
-
-        Args:
-            schema: The parsed schema.
-
-        Returns:
-            The block, empty when the document declares neither
-            spelling or declares one of the wrong shape.
-        """
-        try:
-            return cls.model_validate(schema)
-        except ValidationError:
-            return cls()
-
-    def named(self, name: str) -> JsonObject:
-        """One named definition, under whichever spelling carries it.
-
-        Args:
-            name: The definition name, e.g. "flag".
-
-        Returns:
-            The definition, or an empty mapping when absent.
-        """
-        block = self.definitions or self.defs
-        entry = block.get(name)
-        return entry if isinstance(entry, dict) else {}
-
-    def flag_properties(self) -> JsonObject:
-        """The properties the `flag` definition declares.
-
-        Returns:
-            The property map, empty when the schema declares no flag
-            definition or no properties on it.
-        """
-        properties = self.named(SCHEMA_DEFINITION_FLAG).get(SCHEMA_KEY_PROPERTIES)
-        return properties if isinstance(properties, dict) else {}
-
-
 class DescribeDocument(BaseModel):
-    """The full cli-describe-v1 document."""
+    """The full describe-v2 document."""
 
     model_config = ConfigDict(frozen=True)
 
-    schema_version: str = Field(default=SCHEMA_VERSION)
+    schema_version: str = Field(default=DESCRIBE_SCHEMA_VERSION)
     identity: DescribeIdentity = Field(default_factory=DescribeIdentity)
     support: DescribeSupport = Field(default_factory=DescribeSupport)
     advisory_sources: list[AdvisorySource] = Field(
@@ -248,40 +193,14 @@ class DescribeDocument(BaseModel):
     update_check: UpdateCheckPointer = Field(default_factory=UpdateCheckPointer)
     commands: list[DescribeCommand] = Field(default_factory=list)
 
-    def as_document(self, *, with_safety: bool) -> JsonObject:
-        """This document as `miri describe` publishes it.
-
-        Args:
-            with_safety: Whether the vendored schema declares the
-                `destructive` and `mutating` annotations. While it does
-                not, emitting them fails our own validation gate, so
-                they are excluded at the dump.
+    def as_document(self) -> JsonObject:
+        """This document as `--describe` publishes it.
 
         Returns:
-            The document.
+            The document, with every unset optional field left out.
         """
-        if with_safety:
-            dumped: JsonObject = self.model_dump(mode="json", exclude_none=True)
-            return dumped
-        withheld: JsonObject = self.model_dump(
-            mode="json",
-            exclude_none=True,
-            exclude={
-                FIELD_COMMANDS: {
-                    EVERY_ITEM: {
-                        FIELD_DESTRUCTIVE: True,
-                        FIELD_MUTATING: True,
-                        FIELD_FLAGS: {
-                            EVERY_ITEM: {
-                                FIELD_DESTRUCTIVE: True,
-                                FIELD_MUTATING: True,
-                            }
-                        },
-                    }
-                }
-            },
-        )
-        return withheld
+        dumped: JsonObject = self.model_dump(mode="json", exclude_none=True)
+        return dumped
 
     def authoritative_sources(self) -> list[AdvisorySource]:
         """The declared sources that speak for this artifact itself.
@@ -316,7 +235,7 @@ def _command_flags(
         if not isinstance(parameter, click.Option):
             continue
         name = max(parameter.opts, key=len)
-        # A flag can carry a lifecycle of its own. cli-describe-v1 has no
+        # A flag can carry a lifecycle of its own. describe-v2 has no
         # slot for retiring one CHOICE of an enumerated flag, so the
         # deprecation is attached here and the description says which
         # choice it is about — the flag itself keeps working.
@@ -332,6 +251,7 @@ def _command_flags(
                 ),
                 destructive=name in config.destructive_flags,
                 mutating=name in config.mutating_flags,
+                open_world=name in config.open_world_flags,
             )
         )
     return flags
@@ -362,22 +282,6 @@ def _flag_description(
     return f"{description} {note}".strip()
 
 
-def declares_safety_fields(schema: dict) -> bool:
-    """Whether a cli-describe schema declares the destructive field on flags.
-
-    Draft-07 spells the definition block ``definitions``; newer drafts
-    use ``$defs``. Both are read — reading only ``$defs`` left the
-    detector dead against the real Draft-07 schema (round-4, CLI Author).
-
-    Args:
-        schema: The parsed cli-describe-v1 schema document.
-
-    Returns:
-        True when the flag definition declares the destructive field.
-    """
-    return FIELD_DESTRUCTIVE in SchemaDefinitions.of(schema).flag_properties()
-
-
 class DescribeConfig(BaseModel):
     """A product's describe wiring: identity, safety, and version.
 
@@ -401,6 +305,13 @@ class DescribeConfig(BaseModel):
         mutating_flags: Flags that make a command write files
             (MIRI-CLI-041).
         mutating_commands: Commands whose primary action writes files.
+        open_world_flags: Flags that make a command reach off the machine.
+        open_world_commands: Commands that reach off the machine whatever
+            their flags.
+        model_commands: Commands that call a language model.
+        error_codes: Each command's own error codes, in published names.
+        shared_error_codes: The codes any command can raise, such as a
+            usage error.
         version_provider: The same version source `--version` reads
             (MIRI-CLI-017 coherence).
     """
@@ -420,6 +331,11 @@ class DescribeConfig(BaseModel):
     destructive_commands: frozenset[str] = Field(default=frozenset())
     mutating_flags: frozenset[str] = Field(default=frozenset())
     mutating_commands: frozenset[str] = Field(default=frozenset())
+    open_world_flags: frozenset[str] = Field(default=frozenset())
+    open_world_commands: frozenset[str] = Field(default=frozenset())
+    model_commands: frozenset[str] = Field(default=frozenset())
+    error_codes: Mapping[str, frozenset[str]] = Field(default_factory=dict)
+    shared_error_codes: frozenset[str] = Field(default=frozenset())
     version_provider: Callable[[], str] = Field(default=lambda: "unknown")
 
 
@@ -428,7 +344,6 @@ def build_describe_document(
     *,
     config: DescribeConfig,
     record: DeprecationRecord,
-    with_safety: bool,
 ) -> dict:
     """Build the introspection document from the live command group.
 
@@ -437,12 +352,9 @@ def build_describe_document(
             --help).
         config: The product's describe wiring.
         record: The product's retiring-surface record.
-        with_safety: Whether the product's vendored cli-describe schema
-            declares the safety annotations (feature-detected by the
-            caller so its tests can steer it).
 
     Returns:
-        The cli-describe-v1 document as a JSON-ready dict.
+        The describe-v2 document as a JSON-ready dict.
     """
     try:
         version = config.version_provider()
@@ -466,6 +378,12 @@ def build_describe_document(
                 destructive=name in config.destructive_commands
                 or any(flag.destructive for flag in flags),
                 mutating=name in config.mutating_commands,
+                open_world=name in config.open_world_commands,
+                uses_model=name in config.model_commands,
+                error_codes=sorted(
+                    config.shared_error_codes
+                    | config.error_codes.get(name, frozenset())
+                ),
             )
         )
 
@@ -482,9 +400,4 @@ def build_describe_document(
         advisory_coverage=config.advisory_coverage,
         commands=commands,
     )
-    # The safety annotations are dropped at the dump rather than popped
-    # back out of the document afterwards: the old pass walked `commands`
-    # and each command's `flags` with string keys, so it silently did
-    # nothing if either were ever renamed — and the document it was
-    # sanitising is the one that then gets schema-validated.
-    return document.as_document(with_safety=with_safety)
+    return document.as_document()

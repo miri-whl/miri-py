@@ -203,7 +203,7 @@ def _annotations(spec: ToolSpec) -> ToolAnnotations:
         # is never advertised as read-only, whatever it writes itself.
         read_only_hint=not (effects.mutating or effects.destructive),
         destructive_hint=effects.destructive,
-        open_world_hint=spec.open_world,
+        open_world_hint=spec.reaches(),
     )
 
 

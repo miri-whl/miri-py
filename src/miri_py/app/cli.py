@@ -81,7 +81,7 @@ def miri(
     if json_output:
         miri_ctx.json_output = True
 
-    # Handle introspection flag (MIRI-CLI-015): the cli-describe-v1
+    # Handle introspection flag (MIRI-CLI-015): the describe-v2
     # document on stdout, derived from this very command group.
     if describe:
         import json as _json
