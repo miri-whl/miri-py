@@ -642,6 +642,18 @@ releases API, so the rules for 025 and 028 judge the JSON that `check-update --j
 - miri forfeits 028 until 0.14.0 ships: its authoritative source is the latest release's `osv-advisories.zip`,
   and the v0.12.0 release has none.
 
+**Decided by the owner on December 23, for the lifecycle rules (031, 032, 034 and 038):**
+- Rule 034 runs each deprecated surface with `--json` under the usual run policy: bare when the command is declared
+  safe and the flag changes nothing, else with the `--dry-run` the command declares, else not at all. describe-v2
+  lists no positional arguments, so the judge can't supply them, and a surface that needs one may stop at a usage
+  error before it warns. A run that exits non-zero without a warning is therefore not judged. The rule passes when
+  one run was judged and none failed, and forfeits when none could be judged. On miri only `doctor --fix` is judged.
+- Rule 038 also resolves the commands a removal error suggests in backticks, with or without a leading program name.
+  A suggestion with no command in backticks is counted and not judged.
+- Rule 031 reads `--describe` and `changelog --json`. It doesn't read stderr warnings or the documentation.
+- `standards-contribution/cli-034-invocation.md` asks the standard for a way to name a safe invocation of each
+  command, and is held until the owner says to send it.
+
 **Status, December 22:** J4a (`8b0672a`), J4b (`64f801f`), the identity rules (`9afa24f`) and the update and
 changelog rules (`fd10618`) are built, awaiting merge. The owner chose to put the branch up for review at this
 point, because it had grown to 11 commits, and to write the lifecycle, history and interaction rules on a branch

@@ -14,12 +14,18 @@ from __future__ import annotations
 from .advisories import check_security_urgency
 from .changelog import check_changelog_since
 from .composition import check_composition_legible
+from .deprecation import check_warnings_on_stderr
 from .describe import check_model_use_declared
 from .identity import (
     check_advisory_sources,
     check_private_source,
     check_successor_named,
     check_support_block,
+)
+from .lifecycle import (
+    check_lifecycle_blocks,
+    check_replacements_resolve,
+    check_two_phase_fields,
 )
 from .updates import (
     check_offline_degradation,
@@ -30,6 +36,7 @@ from .updates import (
 __all__ = [
     "check_advisory_sources",
     "check_changelog_since",
+    "check_lifecycle_blocks",
     "check_offline_degradation",
     "check_passive_by_default",
     "check_security_urgency",
@@ -37,6 +44,9 @@ __all__ = [
     "check_composition_legible",
     "check_model_use_declared",
     "check_private_source",
+    "check_replacements_resolve",
     "check_successor_named",
     "check_support_block",
+    "check_two_phase_fields",
+    "check_warnings_on_stderr",
 ]

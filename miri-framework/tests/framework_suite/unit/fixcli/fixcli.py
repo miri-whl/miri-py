@@ -9,7 +9,10 @@ fails when it should. Run with `--variant previous`, it is the release
 before: its `--describe` still lists the commands this one removed.
 `check-update` asks a manifest under `.invalid`, which never resolves, so
 behind the network trap the trap sees the request; broken, it answers from
-a stale cache all the same.
+a stale cache all the same. `sync --all` and `sync --mirror` are deprecated,
+and using either warns on stderr; broken, the warning goes to stdout, one
+flag loses its lifecycle block and the other's block is incomplete and
+points at a flag fixcli doesn't have.
 
 Standard library only: the tests start it with the interpreter that runs
 them.
@@ -67,13 +70,40 @@ class Command:
 COMMANDS: Final[tuple[Command, ...]] = (
     Command("list", "List the items."),
     Command("show", "Show one item."),
-    Command("sync", "Write the items to the store.", True, False, ("--dry-run",)),
+    Command(
+        "sync",
+        "Write the items to the store.",
+        True,
+        False,
+        ("--dry-run", "--all", "--mirror"),
+    ),
     Command("purge", "Delete every item.", True, True, ("--dry-run",)),
     Command("check-update", "Say whether a newer release exists."),
     Command("changelog", "Say what changed since a release.", options=("--since",)),
 )
 #: Surfaces a release removed, and the code each answers with.
 REMOVED: Final[dict[str, str]] = {"legacy": "FLAG_REMOVED", "export": "SURFACE_GONE"}
+#: What each removed command's error tells a caller to use instead.
+REPLACED: Final[dict[str, str]] = {"legacy": "list", "export": "show"}
+#: Deprecated flags, each with the lifecycle block --describe gives it.
+DEPRECATED: Final[dict[tuple[str, str], dict[str, str]]] = {
+    ("sync", "--all"): {
+        "status": "deprecated",
+        "deprecated_since": "2.2.0",
+        "removed_in": "3.0.0",
+        "replacement": "sync",
+    },
+    ("sync", "--mirror"): {
+        "status": "deprecated",
+        "deprecated_since": "2.3.1",
+        "removed_in": "3.0.0",
+        "replacement": "show",
+    },
+}
+#: The broken variant's blocks: --all has none, --mirror's is incomplete.
+BROKEN_DEPRECATED: Final[dict[tuple[str, str], dict[str, str]]] = {
+    ("sync", "--mirror"): {"status": "deprecated", "replacement": "sync --target"},
+}
 
 
 def emit(document: dict[str, object]) -> None:
@@ -85,7 +115,9 @@ def emit(document: dict[str, object]) -> None:
     print(json.dumps(document, indent=2))
 
 
-def fail(json_mode: bool, code: str, message: str, broken: bool) -> int:
+def fail(
+    json_mode: bool, code: str, message: str, broken: bool, instead: str = ""
+) -> int:
     """Answer a failure on the right channel.
 
     Args:
@@ -93,6 +125,7 @@ def fail(json_mode: bool, code: str, message: str, broken: bool) -> int:
         code: The error code.
         message: What went wrong.
         broken: Whether to break the envelope.
+        instead: The command to suggest instead; help when empty.
 
     Returns:
         The exit status.
@@ -112,7 +145,9 @@ def fail(json_mode: bool, code: str, message: str, broken: bool) -> int:
                 "code": code,
                 "message": message,
                 "retryable": False,
-                "suggestions": [f"{NAME} --help"],
+                "suggestions": [
+                    f"use `{NAME} {instead}` instead" if instead else f"{NAME} --help"
+                ],
             },
         }
     )
@@ -205,8 +240,75 @@ def changelog(words: list[str], version: str, broken: bool) -> dict[str, object]
         "schema_version": WIRE_VERSION,
         "ok": True,
         "command": "changelog",
-        "releases": [{"version": v, "added": [added]} for v, added in shipped],
+        "releases": [
+            {"version": v, "added": [added], "deprecated": deprecated_in(v)}
+            for v, added in shipped
+        ],
     }
+
+
+def deprecated_in(version: str) -> list[dict[str, str]]:
+    """What a release deprecated, as its changelog entry says.
+
+    Args:
+        version: The release.
+
+    Returns:
+        One entry per surface.
+    """
+    return [
+        {
+            "surface": f"{command} {flag}",
+            "deprecated_since": block["deprecated_since"],
+            "removed_in": block["removed_in"],
+            "replacement": block["replacement"],
+        }
+        for (command, flag), block in DEPRECATED.items()
+        if block["deprecated_since"] == version
+    ]
+
+
+def lifecycle(command: str, flag: str, variant: str, version: str) -> dict[str, str]:
+    """A flag's lifecycle block in --describe, if it has one.
+
+    Args:
+        command: The command.
+        flag: The flag.
+        variant: The variant.
+        version: The release the document describes; read for `previous`.
+
+    Returns:
+        `{"lifecycle": block}`, or nothing when the flag carries none.
+    """
+    blocks = BROKEN_DEPRECATED if variant == BROKEN else DEPRECATED
+    block = blocks.get((command, flag))
+    since = DEPRECATED.get((command, flag), {}).get("deprecated_since", "")
+    # The release before carries only the deprecations it had made.
+    if block is None or (
+        variant == PREVIOUS and release_key(since) > release_key(version)
+    ):
+        return {}
+    return {"lifecycle": block}
+
+
+def warn_deprecated(command: str, words: list[str], broken: bool) -> None:
+    """Warn about each deprecated flag a call uses.
+
+    Args:
+        command: The command.
+        words: The call's words.
+        broken: Whether to warn on stdout.
+    """
+    for flag in words[1:]:
+        block = DEPRECATED.get((command, flag))
+        if block is None:
+            continue
+        print(
+            f"warning: `{NAME} {command} {flag}` is deprecated since "
+            f"{block['deprecated_since']} and is removed in {block['removed_in']}; "
+            f"use `{NAME} {block['replacement']}` instead.",
+            file=sys.stdout if broken else sys.stderr,
+        )
 
 
 def root_help(broken: bool) -> str:
@@ -297,7 +399,10 @@ def describe(variant: str) -> dict[str, object]:
                 "name": c.name,
                 "mutating": ("yes" if c.mutating else "no") if broken else c.mutating,
                 "destructive": "no" if broken else c.destructive,
-                "flags": [{"name": option} for option in c.options],
+                "flags": [
+                    {"name": option, **lifecycle(c.name, option, variant, version)}
+                    for option in c.options
+                ],
             }
             for c in commands
         ],
@@ -336,7 +441,11 @@ def main(argv: list[str]) -> int:
         return 0
     if words[0] in REMOVED and not broken:
         return fail(
-            json_mode, REMOVED[words[0]], f"{words[0]} was removed in 2.0", broken
+            json_mode,
+            REMOVED[words[0]],
+            f"{words[0]} was removed in 2.0",
+            broken,
+            REPLACED[words[0]],
         )
     chosen = next((c for c in COMMANDS if c.name == words[0]), None)
     if chosen is None:
@@ -351,6 +460,7 @@ def main(argv: list[str]) -> int:
         return fail(json_mode, "VALIDATION", f"no such option {unknown[0]!r}", broken)
     if operands:
         return fail(json_mode, "VALIDATION", f"unexpected {operands[0]!r}", broken)
+    warn_deprecated(chosen.name, words, broken)
     if chosen.name == "check-update":
         emit(check_update(broken))
         return 0

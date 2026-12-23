@@ -1,0 +1,8 @@
+# Each deprecated surface, run with --json (bare when declared safe, else
+# with --dry-run), warns on stderr and leaves stdout one JSON document. A
+# run that exits non-zero without a warning is not judged; forfeited when
+# no run could be.
+check: MIRI-CLI-034
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_warnings_on_stderr
