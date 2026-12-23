@@ -1,0 +1,389 @@
+# House rules: one ast-grep rule set that every team installs
+
+**Status**: 📝 planned December 23; starts after type sweep T1
+**Priority**: MEDIUM. It replaces gates that already work, and they keep running until it lands.
+**Estimated duration**: six steps; H2 is one commit per rule
+**Branch**: `feat/shared-layout-j4-rules` (the owner keeps one branch)
+**Predecessor**: `docs/project/type-sweep/plan.md`, whose T0 built the gates and hooks this package generalises
+
+## Why this phase exists
+
+A proposal written on December 23 for another Patitur repo, p_rolaguard_backend, suggests ast-grep
+(https://ast-grep.github.io) as the home for house rules about what code looks like. Each rule is one YAML file
+with its own test. The same rule files can run in the editor, in a Claude Code hook, in a commit hook, in CI and in
+one-off rewrites. ast-grep has no baselines. The proposal adds a small runner to hold them. Its trial rebuilt five
+existing checks and matched them, and it left three lessons:
+
+- Compare each rule with the checker it replaces before deleting the checker. Two draft rules in the trial were
+  wrong without anyone noticing: one raised 3 false alarms, and one missed 509 cases.
+- Keep one rule per file. A yamlfix hook removed the separators in a file that held several rules and broke it.
+- Choose when to add the dependency, because `poetry install` downgrades packages that are newer than the lock.
+
+The proposal also gives a decision tree for where a new rule belongs. Use Ruff or mypy if they already do it. Use a
+Python checker if the rule needs real types or several files at once. Use import-linter or Ruff's TID251 for a rule
+about imports alone. Use ast-grep if the rule can be written as "code that looks like this".
+
+miri-py already does by hand what the proposal describes:
+
+- `scripts/claude_hooks.py` runs after every edit (`edit`, from line 119). It counts problems in the file as it is
+  and as `git show HEAD:path` has it (line 109), and exits 2 when a count rose (line 56). At the end of a turn
+  (`stop`, from line 168) it runs the gates at the ceilings it parses out of `make/test.mk` (lines 57 and 154). It
+  blocks a turn only once, so a ceiling the agent can't meet never traps it (line 202).
+- The `audits` target in `make/test.mk:143-157` holds each script at a ceiling. CI runs the same commands
+  (`.github/workflows/ci.yml:260-313`), and so does the pre-commit hook (`.pre-commit-config.yaml:40-46`).
+
+The proposal says its Claude hook "has not been run inside a real Claude session". Ours has. On December 23 its
+edit check blocked edits to `miri-framework/src/miri_framework/foreign.py` more than once for added `dict`/`list`
+shape tests. That is why the hook gained the `BOUNDARY` set of modules where foreign JSON enters
+(`scripts/claude_hooks.py:49`, landing with type sweep T1). Its stop check also held the end of a turn when a
+type gate failed.
+
+Each of these checks is its own script, written for miri-py's layout. Another team that wants the same rules has
+to copy the scripts and then maintain its own copy. This phase moves the rules that ast-grep can
+express into one package, so a rule is written, tested and fixed in one place.
+
+## Decided by the owner on December 23
+
+1. **Location.** A `house-rules/` folder in miri-py, beside `miri-framework/`, with its own pyproject, version and
+   CI job. It shares no code with miri, so it can move to its own repo later unchanged.
+2. **Delivery.** Other teams add a Poetry git dependency on a tag, for example
+   `house-rules = {git = "...", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}`. miri-py's remote is
+   private, so each team needs read access to it.
+3. **Contents.** The YAML rules plus a small runner: a `house-rules` command that adds per-rule ceilings read from
+   the consuming repo's own file, the per-edit comparison with HEAD for the Claude hook, and the end-of-turn gate. A
+   repo calls that one command from pre-commit, CI and `.claude/settings.json`. The wheel depends on `ast-grep-cli`
+   pinned, so installing it installs ast-grep.
+4. **Order.** Type-sweep T1 finishes first. This package is built after, as its own commits.
+
+## What was checked, and how
+
+The facts in this section were checked on December 23 in a scratch virtualenv with `ast-grep-cli` 0.51.4. Draft rules lived in
+the scratchpad and were never written into the repo. The repo was only read. Another session was editing
+`miri-framework/` for T1 at the same time. The counts are for the working tree on that day, and they moved
+between runs: bare containers went from 39 to 38, and the script and the rule moved together.
+
+| Fact | How it was checked |
+|---|---|
+| `ast-grep-cli` 0.51.4 has binary wheels for macOS, manylinux 2.28 (x86_64, aarch64) and Windows, 9 to 18 MB each. There is no musllinux wheel. | PyPI's JSON API for the release |
+| The wheel installs `ast-grep` and also `sg` | `ls` of the virtualenv's `bin` |
+| A Poetry 2.2 git dependency with `tag` and `subdirectory` installs a package with its YAML rules as package data, and pulls in `ast-grep-cli` | A scratch git repo with a `house-rules/` folder and tag `house-rules-v0.1.0`, installed into a scratch consumer with `poetry install` |
+| `ast-grep scan -c <config>` works with a config outside the scanned project, and `ruleDirs` resolve against the config file | Scanning miri-py with a config in the scratchpad, and with the installed package's config |
+| A generated sgconfig.yml may list several `ruleDirs` by absolute path, so shipped and repo-local rules combine | A temporary config listing two directories |
+| Two rules with the same `id` stop the scan ("Duplicate rule id") | The same rule in both directories |
+| A rule's `files:` and `ignores:` globs match the path as it was passed on the command line. A `**/` glob matches either way, and a repo-relative glob matches only when ast-grep runs from the repo root with relative paths. | One rule, four glob forms, run from the repo root and from another directory |
+| `--globs '!**/_miri.py'` drops files from a scan | Bare-container count with and without it (42 and 38) |
+| `# ast-grep-ignore: <id>` works at the end of the line and on the line above; a comma list names several rules; a bare `# ast-grep-ignore` silences every rule on the line; `# noqa` does nothing | A probe file |
+| `scan --stdin` accepts only one rule, so the runner must write HEAD's copy of a file to a temporary file | `scan -c ... --stdin` |
+| `scan` exits 1 when any finding has severity `error`, with or without `--json` | Exit codes |
+| `metadata:` in a rule comes back in `--json` output with `--include-metadata` | A rule with `metadata: {revision: 2}` |
+| `ast-grep test` reads `testConfigs` from sgconfig.yml; tests are `<dir>/<id>-test.yml` with `valid` and `invalid` lists; `-U` writes snapshots to `<dir>/__snapshots__/<id>-snapshot.yml`; `--skip-snapshot-tests` skips them; a failing case exits non-zero | Two rule tests, one deliberately wrong |
+| `ast-grep lsp -c <config>` takes a config path | `ast-grep lsp --help` |
+| A scan of both source trees (406 files) with seven draft rules takes 0.04 s. `bare_generic_audit.py` alone takes 0.76 s. | Timed runs |
+
+## Package layout
+
+```
+house-rules/
+  pyproject.toml              name house-rules, its own version, depends on ast-grep-cli==0.51.4
+  README.md                   the adoption guide (step H4)
+  sgconfig.yml                for development only: ruleDirs and testConfigs below
+  src/house_rules/
+    sgconfig.yml              shipped: ruleDirs: [rules]
+    rules/<id>.yml            one rule per file, file name equal to the id
+    manifest.json             id, revision, severity and what each rule replaced, for the runner
+    cli.py                    the house-rules command
+    config.py                 reads the consumer's house-rules.toml
+    scan.py                   writes the merged sgconfig, runs ast-grep, counts per rule
+    hooks.py                  the Claude Code edit and stop modes
+  rule-tests/<id>-test.yml    valid and invalid cases per rule
+  rule-tests/__snapshots__/
+  tests/                      pytest for the runner
+```
+
+The build backend is setuptools, as in `miri-framework/pyproject.toml`. `requires-python` is `>=3.11` so the
+runner reads TOML with the standard library. The runner reads `manifest.json` instead of the YAML. Its only
+runtime dependency is then `ast-grep-cli`. A package test checks that the manifest matches the rule files, that each
+file holds one rule, and that each rule has a test file. The rule tests and their snapshots stay in the repo and are
+not shipped, because consumers never run them.
+
+The root `pyproject.toml` lists the packages miri-py ships (`pyproject.toml:73-75`); `house_rules` stays out of
+that list. miri-py installs the working copy as a dev dependency by path. Its gates always run the rules as they are on the
+branch. Other teams run a tagged release.
+
+## The runner
+
+| Command | What it does |
+|---|---|
+| `house-rules check` | Scans the configured paths with shipped and local rules, counts per rule, and fails on a count above its ceiling, a rule with no ceiling, a rule whose revision is newer than its recorded ceiling, or a bare `# ast-grep-ignore` with no rule id. Under a ceiling it passes and says to lower it, as the scripts do now. `--format github` prints annotations for CI. |
+| `house-rules baseline [ID ...]` | Writes the current count and revision into the ceilings table for the named rules, or for every rule without one. Meant for a deliberate PR. |
+| `house-rules hook edit` | Claude Code PostToolUse. Reads the hook's JSON on stdin, scans the edited file as it is and as HEAD has it, and exits 2 with the rule, line and message for each rule whose count rose. |
+| `house-rules hook stop` | Claude Code Stop. If a file under the configured paths differs from HEAD, runs `check` and then the repo's own extra commands; exits 2 the first time and only reports when `stop_hook_active` is set. |
+| `house-rules rules` | Lists every rule: shipped or local, on or off, ceiling, current count, revision. |
+| `house-rules config` | Writes the merged sgconfig.yml into `.house-rules/` (gitignored) for the editor's language server and for one-off `ast-grep run` or rewrites. |
+
+Both hook modes exit 0 on anything they can't judge, as `scripts/claude_hooks.py:22-24` does today, because a hook
+that fails on its own bugs blocks work for no reason.
+
+### How shipped and local rules combine
+
+ast-grep reads one sgconfig.yml and can't merge two. The runner writes a temporary sgconfig.yml that lists the
+shipped `rules/` directory and each repo-local directory by absolute path. Shipped rules that the repo turned off are
+passed as `--off=<id>`. Rule ids must be unique, and a repo can't redefine a shipped rule. It turns the shipped one
+off instead, and writes its own under a new id.
+
+The runner runs ast-grep from the repo root with repo-relative paths, so a local rule's `files:` and `ignores:`
+globs mean what their author expects. Shipped rules carry no path globs, because they can't know a consumer's
+layout. Per-repo path exemptions go in the consumer's file, and the runner drops those findings from the JSON
+before it counts. `exclude` globs go to ast-grep as `--globs '!<glob>'`.
+
+For the edit hook, the runner writes HEAD's copy of the file under the same relative path in a temporary
+directory and scans both copies with the same config. `--stdin` can't be used, because it takes only one rule.
+
+### The consumer's file
+
+A repo keeps its settings in `house-rules.toml` at its root. Ceilings change by PR. The runner rewrites only the
+`[ceilings]` table, and the rest of the file keeps its comments. miri-py's file after step H2 would read:
+
+```toml
+paths = ["src/miri_py", "miri-framework/src/miri_framework"]
+exclude = ["**/_miri.py"]            # generated discovery modules, as bare_generic_audit.py:62
+local-rules = ["house-rules-local"]  # this repo's own rule directory
+off = []
+
+[ceilings]                           # written by `house-rules baseline`
+bare-container-annotation = { count = 38, revision = 1 }
+any-in-annotation = { count = 10, revision = 1 }
+raw-json-dict = { count = 0, revision = 1 }
+outcome-status-compare = { count = 0, revision = 1 }
+
+[exempt]                             # findings dropped before counting
+raw-json-dict = [
+  "miri-framework/src/miri_framework/json_types.py",
+  "src/miri_py/features/score/engine/probes/discovery_apis.py",
+]
+isinstance-shape-test = [
+  "miri-framework/src/miri_framework/foreign.py",
+  "miri-framework/src/miri_framework/operators/expectations.py",
+]
+outcome-status-compare = ["miri-framework/src/miri_framework/engine/findings.py"]
+
+[hooks]
+stop-also = ["poetry run basedpyright", "poetry run python scripts/isinstance_audit.py --ceiling 336"]
+```
+
+`[exempt]` carries what is hard-coded today: `ALIAS_HOMES` in `scripts/raw_json_dict_audit.py:37` and `BOUNDARY`
+in `scripts/claude_hooks.py:49`. `stop-also` keeps the gates that stay in Python inside the one Stop hook.
+
+## Versioning
+
+A release can change what a consumer's CI counts. The runner therefore fails on any rule whose count it has no
+record for. Each
+rule has a `revision` in the manifest, starting at 1. The ceilings table records the revision each count was taken
+at. `check` refuses to pass while a rule has no ceiling, or while the shipped revision is newer than the recorded
+one, and it names the command that fixes it:
+
+```
+house-rules: enum-no-str-alias is new in house-rules 0.2.0 and has no ceiling here.
+Run `house-rules baseline enum-no-str-alias` and commit the change in its own PR.
+```
+
+Upgrading is already a deliberate PR, because the tag in `pyproject.toml` changes. That PR carries the new
+baselines, and the reviewer sees each new count beside the version that caused it. A team that wants a new rule at
+zero from the start fixes its findings in the same PR, or turns the rule off.
+
+| Change | Version part | Revision |
+|---|---|---|
+| A new rule | minor | 1 |
+| A rule that now finds more, from a fixed miss or a wider pattern | minor | +1 |
+| A rule that now finds less, from a fixed false alarm | patch | unchanged; counts fall and `check` says to lower the ceiling |
+| A new message, note or test | patch | unchanged |
+| A rule removed or renamed, a config key changed, a runner command changed | major | not applicable |
+| A new pinned `ast-grep-cli` | minor | +1 on every rule whose count changes on miri-py |
+
+Before 1.0.0 a major change bumps the minor part, and the release notes say so. Tags are `house-rules-vX.Y.Z`.
+miri-py's release workflow triggers only on tags matching `v*` (`.github/workflows/release.yml:7`). A
+house-rules tag never starts a miri release.
+
+## The first rules
+
+Each rule was drafted in the scratchpad and run over both source trees beside the script it would replace. The
+counts compare finding sets by file and line.
+
+| Rule | Ships | Replaces or fills | Script count | Draft rule count |
+|---|---|---|---|---|
+| `bare-container-annotation` | wheel | `scripts/bare_generic_audit.py`, ceiling 39 | 38 | 38, the same lines |
+| `any-in-annotation` | wheel | `scripts/untyped_audit.py`, ceiling 10, and the hook's `Any` count | 10 | 10, the same lines |
+| `raw-json-dict` | wheel | `scripts/raw_json_dict_audit.py`, ceiling 0 | 0 | 0 after the two exempt modules (3 before) |
+| `isinstance-shape-test` | wheel | the hook's shape count (`scripts/claude_hooks.py:89-96`), never gated | 174 | 174, the same count in every file |
+| `outcome-status-compare` | miri-py only | type sweep T2 | 15 (T2's table) | 15 outside `engine/findings.py` |
+| `enum-no-str-alias` | wheel | nothing today | none | 7, three of them in `linter/` |
+| `nested-if-in-loop` | wheel, as a warning | nothing today | none | 3; a Python AST scan finds the same 3 |
+
+Notes on each:
+
+- `bare-container-annotation` misses quoted annotations: ast-grep doesn't parse the inside of a quoted annotation such as `"dict"`, and
+  the script does (`scripts/bare_generic_audit.py:112-116`). No quoted bare container exists today. The decision
+  tree points first at mypy: `--disallow-any-generics` finds 58 places (62 with the two `_miri.py` copies), the 33
+  lines this rule finds plus 25 more. 23 of those are in `linter/`, which 0.14.0 deletes, and 2 are
+  `subprocess.Popen` in `reporting/chrome_pdf.py`. mypy also reads quoted annotations. This rule stays for the
+  fast per-edit check and for teams whose mypy is less strict. The mypy flag for miri-py is listed under Open.
+- `any-in-annotation` counts `Any` and `object`, as the script does (`scripts/untyped_audit.py:33`). The
+  script counts once per annotation and the rule once per name, so `dict[Any, Any]` would count 2 against 1. No
+  such annotation exists today. The edit hook counts only `Any` (`scripts/claude_hooks.py:55`). With this rule,
+  the hook and the gate count the same thing. Ruff's ANN401 sees 2 of the 10, those in signatures, and it is switched off in
+  `pyproject.toml:344`. The shared rule should skip `__eq__(self, other: object)`, which typeshed requires.
+- `raw-json-dict` has no site in the repo to compare. A seeded file held each form the script names (`dict[str,
+  Any]`, `dict[str, JsonValue]`, `Dict[...]`, a scalar union, `Union[...]`, a `TypeAlias` value, a bare alias
+  assignment, and a `@model_serializer` return it exempts), and the script and the rule both found the same 8 in it. The script's
+  substring match would also catch `OrderedDict[str, JsonValue]`, and the rule would not.
+- `isinstance-shape-test` is today only an edit-time ratchet. With a ceiling of 174 it becomes a gate as
+  well, and T3 to T5 lower it.
+- `outcome-status-compare` lives in miri-py's `house-rules-local/`, because `OutcomeStatus` is miri's own type.
+  The pattern takes any `X is OutcomeStatus.Y` (and `is not`, `==`, `!=`). It catches the two `status is ...`
+  comparisons in `reporting/lint_report.py:76-78`, and they bring the count outside `engine/findings.py` to T2's
+  15. `CheckOutcome` itself is in `miri-framework/src/miri_framework/engine/findings.py:267`. The ceiling becomes 0
+  when T2 lands.
+- `enum-no-str-alias` keeps the id the p_rolaguard_backend proposal gave the same rule. Its constraint `^[A-Z]\w*[a-z]\w*$` keeps `ALARM_STATUS` from matching as an enum name. With that
+  constraint, and with a looser one, it finds the same 7 here. It knows an enum only by its naming style, because
+  ast-grep has no types.
+- `nested-if-in-loop` holds the rule from `.claude/skills/engineering-standards/docs/arrow-anti-pattern.mdc`:
+  invert a condition and `continue`, instead of nesting. The draft flags an `if` inside the body of an `if` inside
+  the body of an `if`, inside a loop, which leaves flat `elif` chains alone. This rule carries the most risk of the
+  set. Its draft doesn't stop at a nested function, so an `if` in a function defined inside a loop counts. It
+  can't tell a guard from real branching, so it starts as a warning with a ceiling of 3. Ruff's PLR1702 is the
+  nearest existing rule. It is a preview rule in Ruff 0.6.9, it counts every kind of block (`for`, `with`, `try`,
+  `if`), and at a limit of 3 it reports 24 functions here, so it answers a different question.
+
+## What stays in Python
+
+These need types, several files at once, or miri's own data, so the decision tree keeps them out of ast-grep:
+
+| Script | Why it stays |
+|---|---|
+| `isinstance_audit.py` | It asks basedpyright for the declared type of every tested value (`scripts/isinstance_audit.py:10-12`). 290 loose calls on the working tree during T1, ceiling 336. |
+| `dead_constant_audit.py` | It resolves each import to the module that declares the constant, across files. |
+| `file_size_audit.py` | It counts lines, which is not a code shape. |
+| `check_id_audit.py` | It checks each `MIRI-*` literal against the standard's registry. |
+| `conformance_map_audit.py` | It reads which checks miri-py's own tests pin. |
+| `declarative_audit.py` | It counts miri's rule files by operator. |
+| `index_literal_audit.py` | It might fit ast-grep. Not drafted or measured. |
+| `import_direction_audit.py` | Imports alone, so the tree says import-linter or Ruff TID251. Listed under Open. |
+
+## Steps
+
+Each step ends with `make qa-quick`, `make mypy-check`, `make test-ci` and `make audits` green.
+
+### H0. Package skeleton and its CI
+
+- [ ] `house-rules/` with `pyproject.toml` (setuptools, version 0.1.0, `ast-grep-cli==0.51.4`), the shipped and
+      the development sgconfig.yml, an empty `rules/` and `manifest.json`.
+- [ ] The runner: `check`, `baseline`, `rules`, `config`, and `hook edit` and `hook stop`, with pytest for each.
+      The tests run the real `ast-grep` on small fixture repos.
+- [ ] Package tests: one rule per file, file name equal to the id, manifest in step with the files, a test file per
+      rule.
+- [ ] Its own CI job, in its own workflow file filtered on `house-rules/**`, so the folder and its workflow can move
+      together: ruff, mypy, pytest, `ast-grep test`, then build the wheel, install it in a clean virtualenv and run
+      `house-rules rules`.
+- [ ] miri-py adds it as a dev dependency by path. Nothing in `make audits`, CI, pre-commit or `.claude/` changes.
+- [ ] Done when: the job is green, and `poetry run house-rules rules` in miri-py lists no rules.
+
+### H1. Draft the rules beside their scripts
+
+- [ ] The six shared rules in `house-rules/src/house_rules/rules/`, and `outcome-status-compare` in miri-py's
+      `house-rules-local/`, each with valid and invalid cases. Each script's own edge cases become cases: quoted
+      annotations, `TypeAlias` values, serializer returns, nested unions.
+- [ ] `house-rules.toml` in miri-py with `paths`, `exclude` and `[exempt]`, and no ceilings yet.
+- [ ] A temporary `scripts/house_rules_parity.py` that runs each old script and `house-rules check --format json`,
+      and prints the findings each one has that the other lacks, by file and line. It is deleted in H3.
+- [ ] Done when: the parity script reports no difference for `bare-container-annotation`, `any-in-annotation` and
+      `raw-json-dict`, and the hook's shape and `Any` counts agree with their rules. Any difference that remains is
+      written down here with its reason before the next step.
+
+### H2. Switch the gates, one rule per commit
+
+Order: `raw-json-dict` (at 0, the least risk), `any-in-annotation`, `bare-container-annotation`,
+`isinstance-shape-test`, `enum-no-str-alias`, `nested-if-in-loop`, then `outcome-status-compare` once T2 has
+landed.
+
+- [ ] Each commit runs `house-rules baseline <id>`, adds one `house-rules check` line to `make audits` and to
+      `ci.yml` (the first commit only), removes the old script's line from both, and deletes the script unless
+      something else imports it.
+- [ ] `bare_generic_audit.py` is deleted last, because `scripts/claude_hooks.py:42` imports from it.
+- [ ] CI's step uses `--format github`, which marks the lines in the PR.
+- [ ] Done when: `make audits` and CI run `house-rules check` once, and no ast-grep-shaped script is left in
+      `scripts/`.
+
+### H3. Move the Claude hooks to the runner
+
+- [ ] `.claude/settings.json` calls `poetry run house-rules hook edit` and `poetry run house-rules hook stop`.
+- [ ] `stop-also` carries basedpyright and the isinstance audit, which `claude_hooks.py` runs today.
+- [ ] Delete `scripts/claude_hooks.py` and the parity script.
+- [ ] Done when: in a real Claude session, an edit that adds a bare `dict` annotation is blocked with the rule's
+      message, an edit to a file with old findings is not, and a turn that leaves a gate failing is held once.
+
+### H4. First release and the adoption guide
+
+- [ ] `house-rules/README.md` for other teams: install, `house-rules.toml`, the three places to call the runner,
+      how to add a local rule, how to propose a shared one, and the upgrade path in Versioning.
+- [ ] Tag `house-rules-v0.1.0` on the commit where H3 is green.
+- [ ] Done when: a scratch repo outside miri-py installs the tag with Poetry and `house-rules check` runs in it.
+
+### H5. Pilot in one other repo
+
+- [ ] One team adopts the tag on one repo with the rules at zero there, turning off the rest, as the proposal's
+      pilot suggests. Nothing of theirs is removed.
+- [ ] Review after two weeks: false alarms, missed cases, time added, and how easy new rules were to write.
+- [ ] Done when: the review is written up, and the team has decided which of its own checks to move.
+
+## How another team adopts it
+
+1. Ask for read access to miri-py's remote.
+2. Add the dependency to the dev group:
+   `house-rules = {git = "<miri-py's remote>", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}`.
+   Add it in its own PR at a quiet moment, because `poetry install` downgrades anything newer than the lock.
+3. Run `house-rules baseline` and commit `house-rules.toml`. Every shipped rule starts at today's count.
+4. Call `house-rules check` from a local pre-commit hook and from CI, with `--format github` in CI.
+5. Add `house-rules hook edit` (PostToolUse, matcher `Edit|Write|MultiEdit`) and `house-rules hook stop` (Stop) to
+   `.claude/settings.json`.
+6. Optionally run `house-rules config` and point the editor's ast-grep extension at `.house-rules/sgconfig.yml`.
+7. Put rules that only make sense in this repo in a local directory listed under `local-rules`.
+
+What it costs:
+
+- A pinned dependency on `ast-grep-cli` of about 9 MB on Linux. There is no musllinux wheel, so an Alpine image
+  would build ast-grep from source with Rust.
+- The wheel also installs a command called `sg`. On Linux that name belongs to the shadow-utils `sg` command, and
+  a virtualenv on `PATH` hides it. The runner calls `ast-grep` by that name only.
+- Python 3.11 or later.
+- A second ignore comment. `# ast-grep-ignore: <id>` sits beside `# noqa` and `# type: ignore`, and a check that
+  counts suppressions (the proposal mentions one) has to learn it. `check` rejects the bare form, which would hide
+  every rule on its line.
+- Upgrades that add or change a rule need a baseline PR before CI passes again.
+
+## Done when
+
+- Every ast-grep-shaped gate in miri-py runs through `house-rules check`, and the scripts it replaced are deleted.
+- The Claude hooks in miri-py are the runner's, and `scripts/claude_hooks.py` is gone.
+- `house-rules-v0.1.0` is tagged, and one other repo runs it in CI.
+
+## Open
+
+- This plan keeps ceilings in a separate `house-rules.toml`. The other options are `[tool.house-rules]`
+  in `pyproject.toml` (one file fewer, but rewriting it safely needs `tomlkit`) or p_rolaguard_backend's existing
+  `.baseline-config.yaml`.
+- mypy's `--disallow-any-generics` covers bare containers more fully than the rule (58 places against 33
+  lines here). Turning it on with per-module overrides for the debt would let the mypy gate hold them as well.
+- Ruff's ANN401 covers `Any` in signatures and is switched off in `pyproject.toml:344`. Turning it on would
+  overlap `any-in-annotation`.
+- `import_direction_audit.py` could stay a script or move to import-linter, which the proposal's tree
+  suggests for rules about imports alone. `tests/unit/test_layout.py` and `tests/unit/test_layers.py` already hold
+  miri-py's other import rules in pytest.
+- A `# ast-grep-ignore: <id>` could count against the rule's ceiling, or only be listed in the report.
+- Someone has to own the shared rules and approve new ones, a question the proposal also asks.
+- Some of the p_rolaguard_backend trial's 16 rules could join the shared set, starting with the five that matched
+  their checkers.
+- ast-grep supports TypeScript, so the frontend could use the same runner with rules of its own.
+- The package could move out of miri-py later, perhaps to the `patitur-common` repo the proposal names. Until then a team's access to the rules comes with access to all of miri-py.
+- The house-rules wheel could ship MIRI agent-metadata, so agents in consumer repos
+  can read the rule set: each rule's id, message, what it replaced and how to fix a finding. This is an idea to
+  weigh; nothing is decided.
