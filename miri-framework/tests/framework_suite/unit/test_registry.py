@@ -200,6 +200,60 @@ class TestDefinitionsIntegrity:
         with pytest.raises(families_module.CheckRegistryError, match="content digest"):
             families_module.family_source(families_module.CheckTarget.PYTHON_WHEEL)
 
+    @pytest.mark.parametrize("field", ["checks_commit_sha", "content_sha256"])
+    def test_a_package_other_than_the_pinned_one_does_not_load(
+        self, monkeypatch, field
+    ):
+        """A rewritten manifest verifies against itself, but not against the pin.
+
+        `content_sha256` does not cover manifest.json, so a manifest with
+        another commit, or with the digest of edited definitions, passes
+        the package's own check. The product's pin is what it fails.
+        """
+        import miri_standard_checks
+
+        from miri_framework.engine import families as families_module
+
+        forged = {**miri_standard_checks.manifest(), field: "0" * 40}
+        monkeypatch.setattr(miri_standard_checks, "manifest", lambda: forged)
+        # As a package whose definitions and digest were rewritten
+        # together does: its own check passes.
+        monkeypatch.setattr(miri_standard_checks, "verify_content", lambda: True)
+        with pytest.raises(families_module.CheckRegistryError, match="tested against"):
+            families_module.family_source(families_module.CheckTarget.PYTHON_WHEEL)
+
+    def test_a_product_that_pins_nothing_trusts_the_package(self, monkeypatch):
+        """The pin is the product's to give; without one, the digest check stands."""
+        import dataclasses
+
+        import miri_standard_checks
+
+        from miri_framework import config
+        from miri_framework.engine import families as families_module
+
+        unpinned = dataclasses.replace(current(), standard_pin=None)
+        monkeypatch.setattr(config, "_current", unpinned)
+        forged = {**miri_standard_checks.manifest(), "checks_commit_sha": "0" * 40}
+        monkeypatch.setattr(miri_standard_checks, "manifest", lambda: forged)
+        directory, provenance = families_module.family_source(
+            families_module.CheckTarget.PYTHON_WHEEL
+        )
+        assert provenance.commit_sha == "0" * 40
+
+    def test_the_product_pins_the_installed_package(self):
+        """miri.yaml's pin is the package installed beside it.
+
+        `make sync-checks` writes both; a sync that moved one and not the
+        other fails here rather than at a user's first score.
+        """
+        import miri_standard_checks
+
+        manifest = miri_standard_checks.manifest()
+        pin = current().standard_pin
+        assert pin is not None
+        assert pin.checks_commit_sha == manifest["checks_commit_sha"]
+        assert pin.content_sha256 == manifest["content_sha256"]
+
 
 @pytest.mark.unit
 class TestEnrichedDefinitions:

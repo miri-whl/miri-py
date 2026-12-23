@@ -1,0 +1,34 @@
+{
+  "argv": [
+    "analyze-code",
+    "{project}",
+    "--dry-run"
+  ],
+  "mode": "exact",
+  "exit_code": 0,
+  "output": {
+    "schema_version": "1",
+    "ok": true,
+    "command": "analyze-code",
+    "dry_run": true,
+    "package": "<TMP>/proj",
+    "tools": [
+      "pylint",
+      "mypy",
+      "ruff",
+      "bandit",
+      "radon",
+      "check-wheel-contents",
+      "twine",
+      "pyroma",
+      "pydistcheck"
+    ],
+    "include_miri": true,
+    "timeout": 300,
+    "runs_project_code": [
+      "pyroma",
+      "miri"
+    ],
+    "warning": "these rows run the project's own build code (its setup.py or build backend) with your privileges: pyroma, miri. Analyse only a project you trust"
+  }
+}

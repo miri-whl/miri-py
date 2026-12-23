@@ -1,8 +1,11 @@
-# Dry run on writes: the writing command advertises --dry-run.
+# Every command --describe marks mutating offers --dry-run. This rule read
+# miri's `generate` alone.
 check: MIRI-CLI-039
 rule:
   operator: cli.invoke
-  argv: [generate, --help]
+  argv: ["{command}", --help]
+  command: {mutating: true}
+  each: true
   expect:
     exit_code: {eq: 0}
     stdout_matches: ['--dry-run']

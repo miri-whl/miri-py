@@ -23,7 +23,14 @@ from ...linter.constants.measurement import (
     UNMEASURED_NOTE,
     UNMEASURED_QUALITY_NOTE,
 )
-from .service import AnalysisReport, AnalyzePayload, QualityTool, ToolStatus
+from .service import (
+    AnalysisReport,
+    AnalyzePayload,
+    AnalyzePlan,
+    QualityTool,
+    ToolStatus,
+    plan_analysis,
+)
 from .service import analyze_code as run_analysis
 
 COMMAND_NAME: Final[str] = "analyze-code"
@@ -148,6 +155,14 @@ STATUS_DISPLAYS: Final[dict[ToolStatus, str]] = {
 @click.option(
     "--timeout", type=int, default=300, help="Timeout for each tool in seconds"
 )
+@click.option(
+    "--dry-run",
+    "dry_run",
+    is_flag=True,
+    default=False,
+    help="List the tools a run would use, and which of them run the "
+    "project's own build code, and run nothing.",
+)
 @json_output_option
 @click.pass_context
 def analyze_code(
@@ -159,6 +174,7 @@ def analyze_code(
     include_miri: bool,
     parallel: bool,
     timeout: int,
+    dry_run: bool,
 ) -> JsonObject:
     """📊 Analyze code quality using multiple tools.
 
@@ -178,9 +194,15 @@ def analyze_code(
         • pydistcheck     - Distribution validation
 
     \b
+    The old linter's row (--include-miri) builds the project, and pyroma
+    reads a source folder by building it: both run the project's own
+    setup.py or build backend.
+
+    \b
     Examples:
         miri analyze-code ./my-package                    # Run all tools
-        miri analyze-code ./pkg --tools pylint,mypy      # Specific tools
+        miri analyze-code ./pkg --tools pylint --tools mypy  # Specific tools
+        miri analyze-code ./pkg --dry-run                # What would run
         miri analyze-code ./pkg --format json -o results.json
         miri analyze-code ./pkg --no-include-miri        # Leave out the deprecated row
 
@@ -198,6 +220,13 @@ def analyze_code(
         raise click.BadOptionUsage(
             OUTPUT_PARAMETER, ERROR_OUTPUT_NEEDS_FILE_FORMAT.format(format=chosen)
         )
+    requested = [QualityTool(tool) for tool in tools]
+    if dry_run:
+        plan = plan_analysis(
+            package_path, requested, include_miri=include_miri, timeout=timeout
+        )
+        _show_plan(miri_ctx, console, plan)
+        return plan.model_dump(mode="json")
 
     if not miri_ctx.quiet and not miri_ctx.json_output:
         console.print(
@@ -219,7 +248,7 @@ def analyze_code(
         with progress_sink(miri_ctx, transient=False) as progress:
             payload = run_analysis(
                 package_path,
-                [QualityTool(tool) for tool in tools],
+                requested,
                 include_miri=include_miri,
                 timeout=timeout,
                 progress=progress,
@@ -234,6 +263,26 @@ def analyze_code(
 
     _present(miri_ctx, console, output, chosen, payload)
     return payload.results.to_wire()
+
+
+def _show_plan(miri_ctx: MIRIContext, console: Console, plan: AnalyzePlan) -> None:
+    """Print what the analysis would run, having run nothing.
+
+    Args:
+        miri_ctx: The shared CLI context.
+        console: Where to print.
+        plan: The plan.
+    """
+    if miri_ctx.json_output:
+        emit_success(plan)
+        return
+    console.print(f"\n[bold]analyze-code would run on[/bold] {plan.package}:")
+    for tool in plan.tools:
+        console.print(f"  {tool}")
+    if plan.include_miri:
+        console.print("  miri (deprecated)")
+    console.print(f"\n[yellow]{plan.warning}[/yellow]")
+    console.print("[dim]Nothing was run: re-run without --dry-run to analyse.[/dim]")
 
 
 def _present(

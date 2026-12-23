@@ -39,6 +39,7 @@ DOCUMENTS: Final[tuple[str, ...]] = (
     "init--dry-run",
     "generate--dry-run",
     "build--dry-run",
+    "analyze-code--dry-run",
 )
 #: A name in backticks: lower case is a tool, an argument or a field;
 #: upper case is an error code; a `miri://` URI is a resource.

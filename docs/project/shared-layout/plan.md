@@ -1,6 +1,6 @@
 # Shared layout: miri, the judge, against the pattern its sister tools use
 
-**Status: an audit and a plan. No code has moved yet. The owner decided D1 to D18 on December 20, 2026 (section 3).** Measured
+**Status, December 22, 2026: J0 is merged (#96). J1, J2, J3's core, J7, S1 and the first four of J4's six parts are built on `feat/shared-layout-j2-error-codes`, which goes up for review now; J4's last three rule areas follow on a branch cut from it. No other step has started. The owner decided D1 to D18 on December 20, 2026 (section 3).** Measured
 December 20, 2026, on miri-py `main` at `7c802a8`, the merge that became release `v0.12.0`. Every `file:line`
 points to that commit and was checked with a command. Paths are relative to the miri-py repo root unless they
 are absolute.
@@ -434,6 +434,8 @@ the checks pin in `docs/install.md:111-114` (says 0.8.0; the pin is 0.9.0), the 
 and a new test that globs every `include` path in `pyproject.toml` finds at least one file for each.
 (`poetry build` stays silent about an include that matches nothing, so it can't be the check.)
 
+**Status:** merged in #96 (`6b0f225`); the test is `tests/unit/test_every_include_ships_a_file.py`.
+
 ### Step J1 · Guard the judge (1.5 to 2 days, D10, D18)
 
 `Workspace.refuse_writes_into_judge` beside `refuse_writes_outside`, called by the plan of every gated tool;
@@ -445,6 +447,11 @@ bad-input code (`USAGE_ERROR` today, `VALIDATION` after J2), a test proves it; a
 rewritten manifest makes `miri score` refuse to run; and `analyze_code` without a token is refused with
 `CONFIRMATION_REQUIRED`, leaving a project whose `setup.py` writes a marker unchanged.
 
+**Status:** built, awaiting merge. The refusals are tested in `tests/unit/server/test_workspace.py`,
+`tests/integration/test_mcp_serves_miri_itself.py` and `tests/integration/test_mcp_gated.py`; the pin lives in
+`miri.yaml` and is tested in `tests/integration/test_checks_pin.py`. The marker test also found what runs the
+project's code: the deprecated miri row (`pip wheel`) and pyroma, and no other tool.
+
 ### Step J2 · Error codes and a clean stdout (1.5 to 2 days, D2)
 
 The five standard codes, `legacy_code` for one minor release, `VALIDATION` for a malformed `--since`, the
@@ -454,6 +461,9 @@ error prints on stdout.
 **Done when:** `miri --json build --dry-run EXTRA` prints one JSON document on stdout with code
 `VALIDATION`; `miri --json changelog --since not-a-version` answers `ok: false`; `miri conformance --family
 cli` still passes 24 of 24.
+
+**Status:** built, awaiting merge (`639c579`); the checks are in `tests/unit/cli/test_errors_follow_the_standard.py`.
+The owner decided on December 22 that `legacy_code` ships in 0.14.0 and goes in the next minor release.
 
 **Settled December 21 by the standard (#30, for 0.10.0):** `CONFIRMATION_REQUIRED` covers both a missing MCP
 confirm token and an unconfirmed `--execute`, so `EXECUTE_NOT_CONFIRMED` becomes it, with `legacy_code`.
@@ -474,6 +484,34 @@ script: neither arghos nor wayfinder has a `__main__`, so `python -m <tool>` fai
 **Done when:** `miri conformance --family cli --subject arghos --json` runs and reports per check; miri still
 passes all it passed; a test runs the family against a fixture CLI that is not miri.
 
+**Status:** core built, awaiting merge. `miri conformance` takes `--subject` and `--declarations`. A cli rule
+chooses its commands from the subject's `--describe` (`command`, `each`), and `miri-cli.json` ships with a JSON
+Schema, `miri-cli-v1.json`. The five rules are loosened to their checks, and eleven more no longer call
+commands only miri has (004, 005, 009, 010, 011, 013, 014, 017, 018, 033 and 039). 041 looked for
+`destructive`; it now reads `mutating`. wayfinder has a `--describe` now. The runs below are from December 22,
+read-only:
+
+| Subject | Passed | Failed | Not applicable |
+|---|---|---|---|
+| miri | 24 | 0 | 0 |
+| arghos 0.10.1 | 23 | 0 | 1 (033: it declares no removed surface) |
+| wayfinder at `4072d9f` (branch `feat/layout-crud`, after its 0.1.0 tag) | 21 | 2 (025 and 029: no `check-update`, no `changelog`) | 1 (033) |
+
+On December 22 wayfinder's owner decided to build both commands to the standard's text, as wayfinder's step V.
+It comes after wayfinder's step U, and an open decision there (D21) picks where `latest` comes from.
+
+Of the December 21 additions, J3 builds `miri-cli.json`, rule 033's condition, `--json` before the subcommand
+and rule 016's `pkg:generic`. On December 22 the owner accepted every choice in this status as built, kept the
+report's format name `conformance-preview-2`, and left `--profile` for a later change. The owner also had
+`--describe` mark `--subject` destructive, since it starts another program. That marks `conformance` itself
+destructive, as `--execute` marks `score`, so the read-only rules no longer call it. A command `--describe` marks mutating runs only
+with `--help`. A read-only command also gets an option no CLI has, and every CLI refuses that before doing any work.
+Rule 009 checks that each read-only command honours a root `--json`, the place the check's remediation names.
+The MCP `conformance` tool takes no subject: an agent can't use it to start an arbitrary program. Two files hold the tests.
+`miri-framework/tests/framework_suite/unit/test_cli_subject.py` runs every rule against a fixture CLI, fixcli. Each
+rewritten rule fails on a broken variant of it. `tests/unit/features/meta/test_conformance_subject.py` covers the
+service and miri's own `miri-cli.json`.
+
 **Added December 21, from wayfinder's and arghos's feedback (proposed; `answers-2.md`, items 1 and 3, and its section on arghos's feedback):**
 - `--profile core|full`. Under `core`, the report counts only checks 001 to 024 and 039 to 043.
 - The standalone file is `miri-cli.json`, in the format `answers-2.md` item 3 gives.
@@ -485,6 +523,30 @@ passes all it passed; a test runs the family against a fixture CLI that is not m
 - Rule 016 accepts `pkg:generic` with a `repository_url`, as the CLI spec allows
   (`cli-lifecycle-specification.md:138,451` on `release/0.10.0`). Ship it in the same week as the
   standard's #37 fix to MIRI-PY-019, 020 and 023, so no adopter finds one side fixed and the other not.
+
+### Step S1 · Adopt standard 0.10.0 (about 1 day; decided by the owner on December 22, before J4)
+
+J4's rules read describe-v2, which arrived with standard 0.10.0, and miri pinned the 0.9.0 checks package. The
+sync moves the pin to `miri_standard_checks-0.10.0` (commit `8dadecc`) and vendors `describe-v2.json`. It also
+brings changes J4 doesn't cover, and the owner chose to adopt them first, as their own step:
+- MIRI-PY-007, 008, 014, 015 and 036 apply only to a library. A wheel whose `lifecycle.json`
+  declares `artifact_kind: "tool"` is excluded from them, with the reason reported. An absent field or file means
+  library. The runner settles this from policy data before any capability, as the precedence rule asks, so 015
+  joins the checks that decide for themselves.
+- MIRI-PY-019 accepts `pkg:generic` with a `repository_url`, and fails `pkg:generic`
+  without one. MIRI-PY-020's project-page clause doesn't fire when the purl is `pkg:generic`. MIRI-PY-023 accepts
+  a `vcs-tags` update check, and fails one that names a different channel from the purl.
+- MIRI-CLI-041 also asks whether each command leaves the machine (`open_world`). Judging that
+  clause means watching a command run, so it moves to J4 with the other observed checks. The new
+  MIRI-CLIX-001 (SHOULD, weight 0) asks every describe-v2 command for `uses_model`. The cli family dropped it,
+  because it loaded only ids beginning `MIRI-CLI-`.
+- miri's own `lifecycle.json` moves to `pkg:generic` with the repository URL and a `vcs-tags` update
+  check, which 0.10.0 now allows. That closes J7's open item.
+
+**Done when:** the full suite passes on the 0.10.0 package, each change above has a test that fails on 0.9.0's
+behaviour, and `miri score` on miri's own wheel reports standard 0.10.0.
+
+**Status, December 22:** built, awaiting merge (`fa400fa`).
 
 ### Step J4 · The 15 missing CLI MUSTs (3 to 5 days)
 
@@ -502,6 +564,89 @@ exit code carry the gate. `grade`, `must_forfeited` and `failed` keep their name
 **Added December 21, from wayfinder's third round (proposed; `answers-3.md`, item 4):** the report's top
 level states `profile` (`core` or `full`) and `accepted_codes` (the product's codes from `miri-cli.json`,
 with the file's path), and `profile` joins the fields that keep their names through 0.14.0.
+
+**Added December 22, decided by the owner:** J4 also brings four rules up to the standard's own text. Rule 022
+checks only that `advisory_sources` exists and isn't empty. The standard also checks each entry's type, url and
+ecosystem, the `advisory_coverage` clause and the `support.security_policy` fallback. Rule 020 checks
+`support.status` but not the block's shape against `lifecycle-v1.json`. Rules 025 and 029 read `--help`, where the
+standard asks for the JSON output of `check-update --json` and `changelog --since <v> --json`. Until J4, a tool can
+pass these four and fail the standard. wayfinder's session found the 020 and 022 gaps while it checked its passes.
+
+**Added December 22, decided by the owner:** rule 024 fetches the URL in `identity.sbom` and checks that it is a
+CycloneDX or SPDX document. It sends `GH_TOKEN` or `GITHUB_TOKEN` only to `api.github.com`, the way `check-update`
+does. With no token, or an answer it can't read, the outcome is a forfeit (`network_unavailable`) rather than a pass
+or a fail. A private repository's release assets answer 404 without a token. wayfinder's session raised this. The
+owner also asked for a feedback draft on 024's scope, held in `standards-contribution/cli-024-scope.md` until the
+owner says to send it.
+
+**Added December 22, decided by the owner:** `check-update` keeps reading GitHub's releases API. Spec §8.3 asks a
+private CLI to consult "an internal release manifest", a static JSON file beside the release artifacts, which could
+also carry `urgency`. §7.1 names the forge's releases API for open source tools. The owner chose to stay with the
+releases API, so the rules for 025 and 028 judge the JSON that `check-update --json` prints, wherever it reads from.
+
+**Decided by the owner on December 22, as J4 started:**
+- J3 let a rule run a command only with `--help`, or with `--dry-run` when the command
+  is mutating, until `--describe` could say which commands spend. describe-v2 now says so for each command. A rule
+  may run a command with no arguments, with stdin closed and in an empty temporary folder. The command qualifies
+  only when `--describe` declares it false on all four of `mutating`, `destructive`, `open_world` and
+  `uses_model`. A describe-v1 document lacks the fields, so nothing in it runs bare. A rule may also run the
+  invocations a check names itself: `check-update --json` and `changelog --since <v> --json`.
+- miri moves to describe-v2. Its `--describe` declares `open_world` and `uses_model` for each command, with
+  `schema_version` "2", so miri's own run can judge 006 and 026.
+- `miri conformance --previous FILE` takes the previous release's saved `--describe`
+  JSON. Without it, 030, 035, 036 and 037 skip as `previous_release_unavailable` and count as forfeits. J4's done
+  when is measured with the file.
+- `miri conformance --network` lets the judge reach the network itself, as `score --network`
+  does. Without it, 024's SBOM fetch and 028's advisory query skip as `network_unavailable`. The subject's own
+  `check-update` in 025 and 027 runs either way, since the subject does that fetching.
+
+**Decided by the owner on December 22, before J4's rules:**
+- The judge watches the network with a trap. It starts a listener on the loopback address and points
+  `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` at it, then records each connection and refuses it. 026 fails a
+  command that reaches the trap, 027 runs `check-update --json` against it as its blocked network, and 041 fails a
+  command declared `open_world: false` that reaches it. Clients that honour the proxy variables are caught, and one
+  that opens its own sockets is not; the outcome says so.
+- miri's describe-v2 lists each command's `error_codes`. The judge reads a subject's own codes from a describe-v2
+  document, and from `miri-cli.json` for a describe-v1 subject. `miri-cli.json` keeps `removed_surfaces`.
+- 029 asks `changelog --since <v> --json` for the previous release's version when `--previous` is given, and
+  otherwise for the second-newest release in the subject's own changelog. Only newer releases may come back.
+- J4 lands as one commit per area: J4a the judge's plumbing (`--previous`, `--network`, the trap, bare runs,
+  requirements, the MCP tool), J4b miri's describe-v2, then the rules for identity (020 to 024), updates and the
+  changelog (025 to 029), lifecycle blocks (031, 032, 034, 038), history (030, 035 to 037) and interaction (006,
+  041).
+
+**Decided by the owner on December 22, for the identity rules (020 to 024):**
+- The judge fetches through `miri_framework.http`. The guarded fetch moved there from `src/miri_py/core/http.py`, and
+  it still allows only https, to public addresses, and checks every redirect again. GitHub's token reader moved
+  with it, so `check-update` and rule 024 send a token the same way.
+- Rule 020 validates a describe-v2 document's `support` against describe-v2's own support definition, and a v1
+  document's against lifecycle-v1's. lifecycle-v1's shape takes only a purl as `replacement`, where rule 021 and
+  describe-v2 also take a subcommand path. `standards-contribution/cli-020-replacement-shape.md` asks the standard
+  to settle it, and is held until the owner says to send it.
+- Rule 024 fails on a clear answer and forfeits on any other. With a token that can read the repository, a missing
+  release or asset fails. A 404 from GitHub without a token forfeits. A 404 or 410 from any other host fails, and
+  401, 403, 5xx or a refused connection forfeits. miri fails 024 until 0.14.0 ships, since the v0.12.0 release has
+  no SBOM.
+
+**Decided by the owner on December 22, for the update and changelog rules (025 to 029):**
+- Rule 029 holds the bounds strictly: a release newer than the current version fails. On this branch miri is at
+  0.12.0 and its feed already lists 0.14.0, so miri fails 029 until the version bump. miri's feed doesn't hide the
+  unreleased entries.
+- Rule 027 forfeits (comparison not possible) when `check-update` gives a definite answer and the trap saw no request.
+  The client may have opened its own socket, which the trap can't block, so the judge didn't take its network away.
+- miri's `check-update --json` says `latest: null` when the manifest can't be read, as the standard's shape gives
+  it. Rule 025 accepts a string or null.
+- Rule 026 fails an ordinary command only for reaching the update host: the host of `update_check.url`, or of the
+  `manifest` that `check-update` names. Another host is left to 041. The clause on update-check cache files isn't
+  judged, since the run keeps the judge's home folder.
+- miri forfeits 028 until 0.14.0 ships: its authoritative source is the latest release's `osv-advisories.zip`,
+  and the v0.12.0 release has none.
+
+**Status, December 22:** J4a (`8b0672a`), J4b (`64f801f`), the identity rules (`9afa24f`) and the update and
+changelog rules (`fd10618`) are built, awaiting merge. The owner chose to put the branch up for review at this
+point, because it had grown to 11 commits, and to write the lifecycle, history and interaction rules on a branch
+cut from it. "Done when" can't be met before 0.14.0 ships: miri fails 024 and 029 and forfeits 028 until its
+release carries an SBOM, an advisory archive and the version its feed lists.
 
 ### Step J5 · MCP checks (3 to 4 days, D4; the definitions wait on arghos's T1 and the standard)
 
@@ -536,6 +681,23 @@ repo; with the public option, a machine with no GitHub login runs `pip install -
 https://miri-whl.github.io/simple/ --extra-index-url https://pypi.org/simple miri-py==<version>` (the miri
 index serves only miri's packages, so dependencies come from PyPI). Either way, `miri check-update --json`
 answers with `update_available` set rather than `null`.
+
+**Status, December 22:** built on the token option, not yet merged. The owner chose its three parts.
+`check-update` reads GitHub's latest-release API with `GH_TOKEN` or `GITHUB_TOKEN`, sent to `api.github.com` only.
+With a token it answers `update_available: false` on 0.12.0. Without one it answers `null` and names the two
+variables. `--describe` says `pkg:generic/miri-py@<version>?repository_url=https://github.com/miri-whl/miri-py` and
+`distribution: private`. The install recipe in `docs/install.md` ("In another repository's CI") downloads the
+release wheel with `gh`, checks `SHA256SUMS`, and installs it.
+
+Two standard checks came with D17. A `pkg:generic` purl brings MIRI-CLI-024 into scope. release.yml now attaches a
+CycloneDX SBOM, and `identity.sbom` names it. Declaring miri private brings MIRI-CLI-023, which needs a source other
+than public OSV. `security/advisories/` now holds miri's own OSV records, none yet. release.yml zips them into
+`osv-advisories.zip`, `--describe` lists that file as the authoritative `osv-local` source, and `check-update` reads
+the latest release's copy.
+
+The wheel's own `lifecycle.json` still claims `pkg:pypi` and a PyPI registry. This step leaves it alone. Changing it
+moves miri's MIRI-PY lifecycle checks, and `build --verify` gates the release on them. The first half of "done when"
+waits on the owner, who has to run a throwaway workflow with a token in another owner's repository.
 
 ### Step C1 · `uses_model` and `open_world` in `--describe` (half a day, after the standard accepts D7)
 
@@ -580,6 +742,11 @@ the same one.
 **Settled December 21 by the standard (for 0.10.0):** `lint-report-v1` declares `sha256` and `filename` in
 `artifact`, both optional, and keeps the object open. Build to those names now. The standard also asks
 implementers to label each report with its conformance profile, Core or Full, which J3's `--profile` writes.
+
+**Drafted December 22, not yet public:** the rest of D9 has no named field. `linter` is open, and the draft
+(`standards-contribution/report-records-how-it-judged.md`) proposes `linter.uses_model` and `linter.elapsed_ms`
+instead of a `run` object. B1 writes them under `linter` until the standard names them. The draft went to
+arghos's session for feedback, and goes upstream only with the owner's OK.
 
 ### Step M1 · Say "no model", and mark what is untrusted (half a day to 1 day, D15)
 
@@ -630,7 +797,9 @@ including what a front end may take from `miri_framework`.
 | X1 | 1 | D8 |
 | L1 | 6.5 to 9 | D13, release 0.14.0 |
 
-About 26.5 to 36.5 working days in 16 steps. The judge steps, J0 to J7, are 14 to 20 of them.
+About 26.5 to 36.5 working days in 16 steps. The judge steps, J0 to J7, are 14 to 20 of them. After J1 to J3
+merge, the owner's order (December 22) is J7, then J4, then J5: J7's install comes first because arghos and
+wayfinder need it to run `miri conformance` in their own CI.
 
 What the other two wait on, and the step that ends the wait:
 

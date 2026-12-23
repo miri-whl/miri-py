@@ -13,6 +13,7 @@ from __future__ import annotations
 import shutil
 from collections import Counter
 from pathlib import Path
+from typing import Final
 
 import pytest
 import yaml
@@ -20,13 +21,33 @@ import yaml
 from miri_framework.artifact import NoArtifact
 from miri_framework.config import current
 from miri_framework.engine.families import CheckTarget, checks_for
-from miri_framework.engine.findings import OutcomeStatus
+from miri_framework.engine.findings import CheckOutcome, OutcomeStatus
 from miri_framework.engine.rules import get_family_rules, load_rules
 from miri_framework.engine.runner import run_family_checks
 
 pytestmark = [pytest.mark.unit, pytest.mark.slow]
 
 FAMILY = "cli"
+
+
+#: How the changelog check words a release past the current version.
+UNRELEASED: Final[str] = "newer than the current version"
+
+
+def unreleased_only(outcome: CheckOutcome) -> bool:
+    """Whether an outcome fails only on releases newer than the current version.
+
+    Args:
+        outcome: One check's outcome.
+
+    Returns:
+        True for a failure every violation of which is that one.
+    """
+    return (
+        outcome.status is OutcomeStatus.FAILED
+        and bool(outcome.violations)
+        and all(UNRELEASED in violation.message for violation in outcome.violations)
+    )
 
 
 @pytest.fixture(scope="module")
@@ -44,11 +65,19 @@ class TestTheFamilyRuns:
         assert len(outcomes) == len(checks_for(CheckTarget.CLI).ids())
 
     def test_covered_rules_pass_against_our_own_cli(self, outcomes) -> None:
-        """The shipped rules hold on the subject that ships them."""
+        """The shipped rules hold on the subject that ships them.
+
+        One failure is expected between releases: miri's change feed lists
+        the release being written before the version is bumped to it, and
+        the changelog check fails a release newer than the current version
+        (decided by the owner on December 22). Only a failure whose every
+        violation says that is let through, so the allowance ends when the
+        version catches up with the feed.
+        """
         executed = {
             o.check_id: o.status
             for o in outcomes
-            if o.status is not OutcomeStatus.SKIPPED
+            if o.status is not OutcomeStatus.SKIPPED and not unreleased_only(o)
         }
         assert executed, "no rule executed - the family run is vacuous"
         failing = {i: s for i, s in executed.items() if s is not OutcomeStatus.PASSED}

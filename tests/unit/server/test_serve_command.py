@@ -118,7 +118,8 @@ class TestWithoutTheSdk:
         )
         assert result.exit_code == USAGE_EXIT
         error = json.loads(result.stdout)["error"]
-        assert error["code"] == "USAGE_ERROR"
+        assert error["code"] == "VALIDATION"
+        assert error["legacy_code"] == "USAGE_ERROR"
         assert SDK_REQUIREMENT in error["message"]
 
     def test_the_hint_never_names_an_index(self) -> None:

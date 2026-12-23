@@ -43,6 +43,7 @@ from .clientconfig import SERVER_NAME
 from .http import ENDPOINT_PATH, HttpGuard, HttpSettings
 from .prompts import PROMPTS, PromptAnswer
 from .resources import RESOURCES, ResourceMissing, ResourceSpec
+from .texts import Text, load
 from .tools import TOOLS, ToolAnswer, ToolSpec
 
 # The SDK logs each failed call at INFO; a client shows the server's
@@ -59,50 +60,9 @@ WORKSPACE_PARAMETER: Final[str] = "workspace"
 DOCSTRING_SECTIONS: Final[tuple[str, ...]] = ("Args:", "Returns:", "Raises:")
 ENVELOPE_OK: Final[str] = "ok"
 
-INSTRUCTIONS: Final[str] = """\
-miri makes Python wheels agent-ready under the MIRI Standard. This server \
-serves the project at {project}; every path a tool takes is relative to it, \
-and a path outside it is refused.
-
-Every tool returns the document the matching miri command prints with \
---json. Most carry schema_version, ok and the command's own fields; score \
-returns the lint-report-v1 document itself. A failure returns ok: false and \
-an error with a machine code (USAGE_ERROR, INVALID_PACKAGE_PATH, ...) and \
-suggestions. A non-compliant project or a failing check is a result, not an \
-error.
-
-Start with score on the built wheel. Its first_move groups the failing MUST \
-checks by root cause, the root that clears the most other checks first; its \
-scores.substance.documents rows each carry the effort their fix takes and \
-whether it blocks the rest, so take the blockers, then the least effort. \
-check and validate read the project's source and its \
-agent-metadata. These tools write nothing and run no project code; score \
-skips the checks that would and reports them as unassessed.
-
-Four tools write into the project or run its code: init, generate, build and \
-score_execute. Each needs the confirm token its plan tool (plan_init, \
-plan_generate, plan_build, plan_score_execute) returns for the same \
-arguments. A plan lists every file the run would touch, or every example it \
-would run. Show the person the plan, and call the tool only when they say \
-to. A token lasts ten minutes and starts one run. It is refused if the \
-plan changed, or if the contents of a file the run reads (the project's \
-files, or the wheel) changed since the plan, even when the plan still \
-lists the same files.
-
-build and score_execute answer at once with a run id and go on in the \
-background: run_status (with wait_seconds to wait for the end) gives the \
-run's step and, once it ends, the document its command prints or its \
-error, and cancel_run stops it at its next step. The server makes one \
-gated run at a time; a gated call while one is under way is refused with \
-BUSY, which is retryable. The token is not spent, but the retry still \
-checks it: after a run that changed the project (a build does) it is \
-refused, and you plan again.
-
-The server keeps the last score report at miri://project/score/last, and \
-lists the package's agent-metadata documents at \
-miri://project/agent-metadata, each with the URI to read it at. Two \
-prompts, make_agent_ready and fix_first_must_failure, walk the whole loop: \
-score, read first_move, plan the fix, confirm, run and score again."""
+#: What the server tells an agent at the start of a session; `{project}` is
+#: the folder it serves (`texts/instructions.md`).
+INSTRUCTIONS: Final[str] = load(Text.INSTRUCTIONS)
 
 
 def _result(document: JsonObject) -> CallToolResult:
@@ -243,7 +203,7 @@ def _annotations(spec: ToolSpec) -> ToolAnnotations:
         # is never advertised as read-only, whatever it writes itself.
         read_only_hint=not (effects.mutating or effects.destructive),
         destructive_hint=effects.destructive,
-        open_world_hint=spec.open_world,
+        open_world_hint=spec.reaches(),
     )
 
 

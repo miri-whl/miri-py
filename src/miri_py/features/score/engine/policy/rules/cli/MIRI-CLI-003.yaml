@@ -1,8 +1,10 @@
-# --version answers name and a dotted version, exit 0.
+# --version prints a version on stdout and exits 0. The first line is a
+# bare version or `<name> <version>`; later lines may hold a copyright.
+# This rule asked for the name `miri`, which only miri prints (D3).
 check: MIRI-CLI-003
 rule:
   operator: cli.invoke
   argv: [--version]
   expect:
     exit_code: {eq: 0}
-    stdout_matches: ['miri \d+\.\d+']
+    stdout_matches: ['\A(?:\S+ )?v?\d+\.\d+\S*[ \t]*(?:\n|\Z)']

@@ -12,7 +12,7 @@
   "properties": {
     "check": {
       "type": "string",
-      "pattern": "^MIRI-(PY|CLI|SURFACE|CONSUMER)-[0-9]{3}$",
+      "pattern": "^MIRI-(PY|PYX|CLI|CLIX|SURFACE|CONSUMER)-[0-9]{3}$",
       "description": "The committee check this rule verifies. Must be active in the vendored registry; the loader refuses it otherwise."
     },
     "rule": {

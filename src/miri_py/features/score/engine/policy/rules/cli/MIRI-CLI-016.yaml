@@ -1,8 +1,11 @@
-# Identity purl: pkg:pypi form in the described identity.
+# identity.purl is present and well formed: the pkg: scheme, a type, a
+# name and an @version. This rule asked for `pkg:pypi`, and a tool
+# installed from a git repository is `pkg:generic` with a
+# repository_url, which the CLI spec allows (D3; miri-standard#37).
 check: MIRI-CLI-016
 rule:
   operator: cli.invoke
   argv: [--describe]
   expect:
     stdout_json:
-      identity.purl: {matches: "^pkg:pypi/"}
+      identity.purl: {matches: '^pkg:[a-z][a-z0-9.+-]*/[^@\s]+@[^?#\s]+'}

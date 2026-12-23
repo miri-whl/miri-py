@@ -1,0 +1,7 @@
+# Behind the network trap, check-update --json exits 0 with
+# update_available null. A definite answer the trap saw no request for is
+# a forfeit: the client may have bypassed the proxy variables.
+check: MIRI-CLI-027
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_offline_degradation

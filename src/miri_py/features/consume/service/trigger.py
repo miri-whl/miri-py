@@ -39,7 +39,7 @@ def respond_to_event(raw: str) -> TriggerResponse:
         absent shape when there is not.
 
     Raises:
-        ServiceError: USAGE_ERROR when no event is given; VALIDATION_ERROR
+        ServiceError: USAGE_ERROR when no event is given; VALIDATION
             when it does not satisfy agent-event-v1. A malformed event is
             never answered with the absent shape: absence means "nothing
             to report about this package", and saying it here would tell
@@ -51,8 +51,9 @@ def respond_to_event(raw: str) -> TriggerResponse:
         event = AgentEvent.model_validate_json(raw)
     except ValidationError as exc:
         raise ServiceError(
-            ErrorCode.VALIDATION_ERROR,
+            ErrorCode.VALIDATION,
             ERROR_INVALID_EVENT.format(count=exc.error_count()),
+            legacy_code=ErrorCode.VALIDATION_ERROR,
             details={
                 DETAIL_ERRORS: [
                     str(error["loc"]) for error in exc.errors()[:MAX_REPORTED_PROBLEMS]

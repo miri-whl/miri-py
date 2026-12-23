@@ -35,6 +35,21 @@ def conformance(
     family: Annotated[
         DrivableFamily, Field(description="The behavioural check family to run.")
     ] = DrivableFamily.CLI,
+    previous: Annotated[
+        str | None,
+        Field(
+            description="The previous release's --describe saved as JSON, a "
+            "path in the project. The checks that compare releases are "
+            "forfeited without it."
+        ),
+    ] = None,
+    network: Annotated[
+        bool,
+        Field(
+            description="Let the judge reach the network itself, to fetch "
+            "the SBOM and query the advisory sources miri's --describe names."
+        ),
+    ] = False,
 ) -> ConformanceReport:
     """Run one of the standard's behavioural check families against this miri.
 
@@ -42,14 +57,18 @@ def conformance(
     result, not an error.
 
     Args:
-        workspace: The project the server serves.
+        workspace: The project the server serves, where `previous` is.
         family: Which family to run.
+        previous: The previous release's saved --describe, or None.
+        network: Whether the judge may reach the network.
 
     Returns:
         The conformance report.
     """
-    del workspace  # It checks miri itself, not the project.
-    return run_conformance(family)
+    # It checks miri itself, not the project; only the saved file is read
+    # from the project.
+    saved = None if previous is None else workspace.path(previous, "previous")
+    return run_conformance(family, previous=saved, network=network)
 
 
 def version(workspace: Workspace) -> VersionPayload:

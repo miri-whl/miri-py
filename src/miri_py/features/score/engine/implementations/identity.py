@@ -1,13 +1,17 @@
-"""Category D checks: identity and security (MIRI-PY-018…025)."""
+"""Category D checks: identity and security (MIRI-PY-018…025).
+
+MIRI-PY-023, the update check, is in `update_check.py`.
+"""
 
 from __future__ import annotations
 
 import json
 import re
-from typing import Final
 from urllib.parse import urlparse
 
 from pydantic import JsonValue
+
+from miri_framework.purl import Purl
 
 from .....core.naming import normalize_name
 from ..constants import (
@@ -23,14 +27,8 @@ from ..constants import (
     PROJECT_PAGE_SEGMENTS,
     PUBLIC_INDEX_HOSTS,
     PUBLIC_OSV_HOST,
-    PURL_ANY_TYPE_PATTERN,
     PURL_TYPE_PYPI,
-    PYPI_JSON_PATH_PATTERN,
-    PYPI_JSON_PREFIX,
     REGISTRY_PLACEHOLDERS,
-    UPDATE_CHECK_TYPE_PEP700_INDEX,
-    UPDATE_CHECK_TYPE_PYPI_JSON,
-    UPDATE_CHECK_TYPES,
     AdvisorySourceType,
 )
 from ..context import WheelContext
@@ -41,9 +39,6 @@ from ._shared import (
     _lifecycle_document,
     _single_violation,
 )
-
-#: Compiled once; clause 2 runs per wheel, not per violation.
-_PYPI_JSON_URL: Final[re.Pattern[str]] = re.compile(PYPI_JSON_PATH_PATTERN)
 
 
 def check_purl_coherence(
@@ -64,8 +59,11 @@ def check_purl_coherence(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
     purl = document.identity.purl
-    match = re.match(PURL_ANY_TYPE_PATTERN, purl)
-    if match is None:
+    # Parsed, not matched: the qualifiers of `pkg:generic/x@1.0?repository_url=`
+    # are not part of the version, and reading them as part of it failed
+    # every wheel that declared its channel the way 0.10.0 asks.
+    parsed = Purl.parse(purl)
+    if parsed is None:
         return _single_violation(
             definition,
             context,
@@ -74,24 +72,16 @@ def check_purl_coherence(
                 "(expected pkg:<type>/<name>@<version>)"
             ],
         )
-    purl_type, purl_path, purl_version = (
-        match.group(1),
-        match.group(2),
-        match.group(3),
-    )
-    # A purl type may carry a namespace (`pkg:github/acme/thing@1.0`);
-    # the distribution name is the last component.
-    purl_name = purl_path.rsplit("/", 1)[-1]
     problems: list[str] = []
-    problems.extend(_purl_type_problems(purl_type, purl, document.identity.registry))
+    problems.extend(_purl_type_problems(parsed, purl, document.identity.registry))
     declared_name = context.declared_name or ""
-    if normalize_name(purl_name) != normalize_name(declared_name):
+    if normalize_name(parsed.name) != normalize_name(declared_name):
         problems.append(
-            f"purl name {purl_name!r} does not match METADATA Name {declared_name!r}"
+            f"purl name {parsed.name!r} does not match METADATA Name {declared_name!r}"
         )
-    if purl_version != context.declared_version:
+    if parsed.version != context.declared_version:
         problems.append(
-            f"purl version {purl_version!r} does not match METADATA "
+            f"purl version {parsed.version!r} does not match METADATA "
             f"Version {context.declared_version!r}"
         )
     if problems:
@@ -99,8 +89,8 @@ def check_purl_coherence(
     return CheckOutcome.passed(definition)
 
 
-def _purl_type_problems(purl_type: str, purl: str, registry: str) -> list[str]:
-    """Clause 4 only, and only where its condition holds.
+def _purl_type_problems(parsed: Purl, purl: str, registry: str) -> list[str]:
+    """Clauses 4 and 5: the purl's type names the channel the wheel comes from.
 
     The clause reads "the purl type is not `pkg:pypi` **for a wheel
     distributed through a Python index**", and that condition was never
@@ -119,22 +109,49 @@ def _purl_type_problems(purl_type: str, purl: str, registry: str) -> list[str]:
     that is not index-shaped already fails 020, and piling a second
     MUST on the same declaration reported one defect twice.
 
+    Standard 0.10.0 added clause 5 for a wheel no index distributes: its
+    purl is `pkg:generic` and MUST carry a `repository_url`, which names
+    the repository as its channel. That repository is then the wheel's
+    registry, so clause 4 does not read it as an index. A registry that
+    is index-shaped and is not that repository still is one, and a
+    `pkg:generic` purl on it is the mismatch clause 4 exists for.
+
     Args:
-        purl_type: The purl's type component.
+        parsed: The purl, split.
         purl: The whole purl, for the message.
         registry: The declared registry URL.
 
     Returns:
-        One message when the clause fires, else empty.
+        One message per clause that fires, else empty.
     """
-    if purl_type == PURL_TYPE_PYPI:
+    if parsed.type == PURL_TYPE_PYPI:
+        return []
+    if parsed.is_generic and not parsed.repository_url:
+        return [
+            f"purl {purl!r} is pkg:generic with no repository_url qualifier, "
+            "so it names no channel to join advisories against"
+        ]
+    if parsed.is_direct and _same_location(parsed.repository_url, registry):
         return []
     if not _is_index_shaped(registry):
         return []
     return [
-        f"purl {purl!r} is type {purl_type!r}, but identity.registry "
+        f"purl {purl!r} is type {parsed.type!r}, but identity.registry "
         f"{registry!r} is a Python index, which serves pkg:pypi"
     ]
+
+
+def _same_location(first: str, second: str) -> bool:
+    """Whether two URLs name one place, ignoring case and a trailing slash.
+
+    Args:
+        first: One URL.
+        second: The other.
+
+    Returns:
+        True when they match once normalized.
+    """
+    return first.rstrip("/").lower() == second.rstrip("/").lower()
 
 
 def _is_index_shaped(registry: str) -> bool:
@@ -195,7 +212,14 @@ def check_distribution_registry(
         )
 
     registry = identity.registry
-    problems.extend(_registry_problems(registry))
+    # 0.10.0: where the purl is pkg:generic, the repository IS the
+    # installable channel, so clause 4's page test does not apply to it.
+    parsed = Purl.parse(identity.purl)
+    problems.extend(
+        _registry_problems(
+            registry, pages_matter=parsed is None or not parsed.is_generic
+        )
+    )
 
     # Clause 3: the two declarations must not contradict each other.
     if distribution and registry:
@@ -218,11 +242,13 @@ def _registry_host(registry: str) -> str:
     return (urlparse(registry).hostname or "").lower()
 
 
-def _registry_problems(registry: str) -> list[str]:
+def _registry_problems(registry: str, *, pages_matter: bool = True) -> list[str]:
     """Clauses 2 and 4: the registry URL itself.
 
     Args:
         registry: The declared registry URL.
+        pages_matter: Whether clause 4 applies; False for a `pkg:generic`
+            wheel, whose registry is its repository.
 
     Returns:
         One message per clause that fires; empty when the URL is an
@@ -238,6 +264,8 @@ def _registry_problems(registry: str) -> list[str]:
     # Clause 4: a page a person reads is not an index pip can be pointed
     # at. Judged on the path, because the host alone cannot tell them
     # apart - pypi.org serves both /simple/ and /project/.
+    if not pages_matter:
+        return []
     path = (urlparse(registry).path or "").lower()
     for segment in PROJECT_PAGE_SEGMENTS:
         if segment in path:
@@ -357,158 +385,6 @@ def check_private_source_rule(
             ],
         )
     return CheckOutcome.passed(definition)
-
-
-def check_update_check(
-    context: WheelContext, definition: CheckDefinition
-) -> CheckOutcome:
-    """MIRI-PY-023: update_check names an endpoint that answers the question.
-
-    This implemented clause 1 of three. Clause 2 asks whether the URL is
-    a queryable index endpoint and clause 3 whether the project name in
-    it matches the purl, and neither was written, so
-    `{"type": "pep700-index", "url": ".../releases"}` passed: the type
-    is in the enum and the URL parses. A releases page answers nobody's
-    "what is the latest version" query, and a declaration that cannot be
-    queried is the same false clean bill MIRI-PY-022 exists to prevent,
-    one field over.
-
-    That is the defect class the standards team named for us: a check
-    testing the form of a thing without testing that the thing occurs.
-    MIRI-PY-020's own docstring records the identical fix, made after
-    the same release page passed the same way.
-
-    No clause consults the network. Whether a URL is shaped like an
-    index endpoint is a property of the URL.
-
-    Args:
-        context: The wheel under analysis.
-        definition: The standard definition of this check.
-
-    Returns:
-        The check outcome (pass, fail with violations, or skip).
-    """
-    document = _lifecycle_document(context)
-    if document is None:
-        return _single_violation(
-            definition, context, ["lifecycle.json missing or unparsable"]
-        )
-    update_check = document.update_check
-    problems: list[str] = []
-    check_type = update_check.type
-    if check_type not in UPDATE_CHECK_TYPES:
-        problems.append(
-            f"update_check.type {check_type!r} not in {sorted(UPDATE_CHECK_TYPES)}"
-        )
-    url = update_check.url
-    if not _is_wellformed_url(url):
-        problems.append(f"update_check.url {url!r} is not a well-formed URL")
-    elif check_type in UPDATE_CHECK_TYPES:
-        problems.extend(
-            _update_endpoint_problems(check_type, url, document.identity.purl)
-        )
-    if problems:
-        return _single_violation(definition, context, problems)
-    return CheckOutcome.passed(definition)
-
-
-def _update_endpoint_problems(check_type: str, url: str, purl: str) -> list[str]:
-    """Clauses 2 and 3: the URL answers the currency question.
-
-    Args:
-        check_type: The declared update-check type.
-        url: The declared URL, already known to be well formed.
-        purl: `identity.purl`, for the name clause.
-
-    Returns:
-        One message per clause that fires; empty when the endpoint is
-        shaped like one that serves a version for this project.
-    """
-    path = (urlparse(url).path or "").lower()
-    problems: list[str] = []
-
-    # Clause 2. A page a person reads is not an endpoint a tool queries,
-    # and the segments that mark one are the same ones MIRI-PY-020
-    # judges a registry by.
-    page = next((seg for seg in PROJECT_PAGE_SEGMENTS if seg in path), "")
-    if page:
-        problems.append(
-            f"update_check.url {url!r} points at a project page ({page!r}), "
-            "not a queryable index endpoint"
-        )
-    elif check_type == UPDATE_CHECK_TYPE_PYPI_JSON and not _PYPI_JSON_URL.match(path):
-        problems.append(
-            f"update_check.url {url!r} is not a PyPI JSON endpoint "
-            "(https://<index>/pypi/<name>/json)"
-        )
-    elif check_type == UPDATE_CHECK_TYPE_PEP700_INDEX and not _names_a_project(path):
-        problems.append(
-            f"update_check.url {url!r} is an index root, not a simple-index "
-            "project URL"
-        )
-
-    # Clause 3. The endpoint must name the project the purl names;
-    # otherwise currency is read off somebody else's release history.
-    if problems:
-        return problems
-    embedded = _project_in_endpoint(path)
-    declared = _purl_project(purl)
-    if embedded and declared and normalize_name(embedded) != normalize_name(declared):
-        problems.append(
-            f"update_check.url names project {embedded!r}, but identity.purl "
-            f"names {declared!r}"
-        )
-    return problems
-
-
-def _names_a_project(path: str) -> bool:
-    """Whether a simple-index path reaches a project rather than the root.
-
-    `https://index.example/simple/` serves the project list and answers
-    no question about one project's versions, so clause 2 refuses it.
-
-    Args:
-        path: The URL path, lower-cased.
-
-    Returns:
-        True when the path carries a project segment.
-    """
-    return len([segment for segment in path.split("/") if segment]) >= 2
-
-
-def _project_in_endpoint(path: str) -> str:
-    """The project name an update endpoint embeds, when it has one.
-
-    Args:
-        path: The URL path, lower-cased.
-
-    Returns:
-        The project segment, or an empty string when the shape carries
-        none to compare.
-    """
-    segments = [segment for segment in path.split("/") if segment]
-    if not segments:
-        return ""
-    if segments[0] == PYPI_JSON_PREFIX and len(segments) >= 2:
-        return segments[1]
-    # A PEP 691/700 simple-index project URL ends in the project.
-    return segments[-1]
-
-
-def _purl_project(purl: str) -> str:
-    """The distribution name a purl carries.
-
-    Args:
-        purl: The declared package URL.
-
-    Returns:
-        The last path component before the version, or an empty string
-        when the purl does not parse.
-    """
-    match = re.match(PURL_ANY_TYPE_PATTERN, purl)
-    if match is None:
-        return ""
-    return match.group(2).rsplit("/", 1)[-1]
 
 
 def check_sbom_presence(

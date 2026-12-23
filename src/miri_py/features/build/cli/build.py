@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Final
 
 import click
-import rich_click as rich_click
 from rich.console import Console
 from rich.table import Table
 
@@ -60,7 +59,7 @@ FAILURE_ADVICE: Final[dict[ErrorCode, str]] = {
 }
 
 
-@rich_click.command()
+@click.command(COMMAND_NAME)
 @click.option(
     "--project-path",
     type=click.Path(exists=True, file_okay=False, path_type=Path),

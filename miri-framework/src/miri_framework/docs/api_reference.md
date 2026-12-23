@@ -37,13 +37,27 @@ print(wiring.product_distribution, wiring.family_config("cli").definitions_dir)
   every rule file against `rule-v1.json` + `operators-v1.json`; an
   unknown operator, a duplicate rule, or an unimportable `native`
   binding raises `RuleError` and the run does not continue.
-- `miri_framework.engine.runner.run_family_checks(family)` — execute a
-  behavioural family against its configured subject; a check with no
-  rule reports skipped with its weight forfeited, never silently passed.
+- `miri_framework.engine.runner.run_family_checks(family, subject=None)`:
+  run a behavioural family against a `CliSubject`, or against the
+  family's configured subject when None. A check with no rule reports
+  skipped with its weight forfeited, never silently passed.
 - Operators: `native`, `document.schema_valid`, `cli.invoke`
   (argv/stdin/exit-code/stdout-JSON dotted-path grammar/stream
   regexes), `mcp.invoke` (one JSON-RPC exchange judged on the raw
   response and the section-4 envelope).
+- `cli.invoke` names a subject's commands by what they are. `command`
+  (`mutating`, `destructive`; `{}` admits any) chooses from the
+  subject's `--describe`, and `{command}` stands for the first command
+  admitted, or for each with `each: true`. `{removed_surface}` stands for
+  each surface the subject declares removed (none makes the rule not
+  applicable), `{declared_codes}` in an `in` list for the codes it adds,
+  and `{describe:<dotted.path>}` for a value in its `--describe`.
+- `miri_framework.operators.cli_subject`: `CliSubject(argv,
+  declarations)` is the program a cli run judges, and it reads its
+  `--describe` once. `load_declarations(path)` reads the subject's
+  `miri-cli.json` (a missing file declares nothing), and
+  `declarations_schema()` is that file's JSON Schema, shipped as
+  `operators/miri-cli-v1.json`.
 
 Running a family returns outcomes, never a verdict — grading is a
 separate decision made from them:
@@ -66,9 +80,10 @@ for outcome in outcomes:
 - `miri_framework.scoring` — the two-score model: additive conformance
   over assessed weight and severity-based health; `GradeBand` includes
   `undetermined`, the verdict when a MUST was forfeited.
-- `miri_framework.cli.conformance.build_report(family, outcomes)` — the
-  graded family report: counts, `must_forfeited`, and the verdict in
-  the scorer's own vocabulary.
+- `miri_framework.cli.conformance.build_report(family, outcomes,
+  subject=None)`: the graded family report, with its counts,
+  `must_forfeited` and the verdict in the scorer's own vocabulary. A
+  conditional check whose condition does not apply counts as covered.
 
 The two scores answer different questions, so build both from the same
 outcomes. A skipped check is not a failure: it leaves the denominator

@@ -12,7 +12,7 @@ rollout.
 
 from __future__ import annotations
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel, ConfigDict
 
@@ -22,6 +22,9 @@ from .models import Requirement
 from .policy import get_policy
 from .registry import CheckRegistry
 from .rules import get_rules
+
+if TYPE_CHECKING:
+    from ..operators.cli_subject import CliSubject
 
 REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
     Requirement.NETWORK: SkipReason.NETWORK_UNAVAILABLE,
@@ -112,7 +115,15 @@ def run_checks(
     # policy/capabilities.yaml.
     offline_fallbacks = get_policy().offline_fallbacks
     outcomes: list[CheckOutcome] = []
+    policy = get_policy()
     for definition in registry.active():
+        # The condition first (0.5.0's precedence rule): a declaration in
+        # the artifact that takes the check out of scope settles it, and
+        # the capability is then irrelevant.
+        exclusion = policy.exclusion_for(definition.id, context)
+        if exclusion:
+            outcomes.append(CheckOutcome.excluded(definition, exclusion))
+            continue
         unsatisfied = [
             requirement
             for requirement in definition.requirements
@@ -141,34 +152,61 @@ def run_checks(
     return outcomes
 
 
-def run_family_checks(family: str) -> list[CheckOutcome]:
-    """Execute one non-primary family against its configured subject.
+def run_family_checks(
+    family: str, subject: CliSubject | None = None
+) -> list[CheckOutcome]:
+    """Execute one non-primary family against a subject.
 
     The cli family (and later surface/consumer) is behavioural: rules
-    invoke the configured subject rather than opening an artifact. A
-    check with no rule yet reports skipped with its weight forfeited —
-    coverage is visible, never silently passed.
+    invoke the subject rather than opening an artifact. A check with no
+    rule yet reports skipped with its weight forfeited — coverage is
+    visible, never silently passed.
 
     Args:
         family: The family name as configuration declares it.
+        subject: The program to judge; the family's configured one when
+            None. Every rule receives it as its context, so it answers
+            `--describe` once for the whole run. It also carries what the
+            run was given: the previous release's `--describe`, and
+            whether the judge may reach the network.
 
     Returns:
         One outcome per check in the vendored family, in id order.
     """
-    from ..artifact import NoArtifact
+    from ..operators.cli_subject import CliSubject as Subject
     from .families import CheckTarget, checks_for
     from .rules import get_family_rules
 
     definitions = checks_for(CheckTarget(family)).checks
     rule_set = get_family_rules(family)
-    context = NoArtifact()
+    context = subject or Subject.configured(family)
+    # What the run was given decides what it can judge: a check that
+    # needs the previous release, or the judge's own network, forfeits
+    # without them, named by the standard's reason, whether or not a rule
+    # exists. The subject's own network use is the subject's business.
+    capabilities = LinterCapabilities(
+        network=context.network, previous_release=context.previous is not None
+    )
     outcomes: list[CheckOutcome] = []
     for check_id in sorted(definitions):
         definition = definitions[check_id]
         implementation = rule_set.implementation_for(check_id)
-        if implementation is None:
+        unsatisfied = [
+            requirement
+            for requirement in definition.requirements
+            if not capabilities.satisfies(requirement)
+        ]
+        if unsatisfied:
             outcomes.append(
-                CheckOutcome.skipped(definition, SkipReason.EXECUTION_DISABLED)
+                CheckOutcome.skipped(
+                    definition, REQUIREMENT_SKIP_REASONS[unsatisfied[0]]
+                )
+            )
+        elif implementation is None:
+            outcomes.append(
+                CheckOutcome.unimplemented(
+                    definition, blocker=NO_IMPLEMENTATION.format(check_id=check_id)
+                )
             )
         else:
             outcomes.append(implementation(context, definition))

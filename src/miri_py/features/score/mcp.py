@@ -309,8 +309,8 @@ def plan_score_execute(
 
 def score_execute(
     workspace: Workspace,
-    confirm: Confirm,
     wheel: Wheel,
+    confirm: Confirm = "",
     profile: Profile = DEFAULT_HEALTH_PROFILE,
     method: Method = HEALTH_METHOD_WEIGHTED_LINEAR,
     previous_releases: PreviousReleases = None,
@@ -329,8 +329,8 @@ def score_execute(
 
     Args:
         workspace: The project the server serves.
-        confirm: The token from plan_score_execute.
         wheel: The wheel.
+        confirm: The token from plan_score_execute.
         profile: The Health profile.
         method: The Health method.
         previous_releases: Prior wheels.

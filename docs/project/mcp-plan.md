@@ -2,7 +2,8 @@
 
 # miri, install to clean-up: the MCP plan
 
-**Status: a plan; nothing here is built yet.** It walks the miri lifecycle as `main` stood at
+**Status: built and released in v0.12.0 (tag on `7c802a8`). The page keeps the plan as it was written;
+the work after it is the [shared layout](shared-layout.md).** It walks the miri lifecycle as `main` stood at
 `6bd9031` on 2026-12-15. For each stage it says what the CLI does today, what a producer MCP
 server would add, and the slice that would add it. Each section has a figure, and those figures
 also print in the [PDF](mcp-plan.pdf) of this page.

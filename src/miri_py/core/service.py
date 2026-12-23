@@ -33,6 +33,8 @@ class ServiceError(Exception):
         suggestions: Next actions the service knows to be right, or None
             to derive them from the code and message.
         exit_code: The status the CLI exits with when it reports this.
+        legacy_code: The name a caller knew this failure by before the
+            standard's rename, when the code alone cannot say it.
     """
 
     def __init__(
@@ -43,6 +45,7 @@ class ServiceError(Exception):
         details: JsonObject | None = None,
         suggestions: list[str] | None = None,
         exit_code: int = DEFAULT_SERVICE_EXIT_CODE,
+        legacy_code: ErrorCode | None = None,
     ) -> None:
         """Record the failure.
 
@@ -52,6 +55,7 @@ class ServiceError(Exception):
             details: Structured context for the error.
             suggestions: Next actions; omit to derive them from the code.
             exit_code: The status the CLI exits with.
+            legacy_code: The old name, when the code alone cannot say it.
         """
         super().__init__(message)
         self.code = code
@@ -59,6 +63,7 @@ class ServiceError(Exception):
         self.details = details
         self.suggestions = suggestions
         self.exit_code = exit_code
+        self.legacy_code = legacy_code
 
     def machine_error(self, command: str = "") -> MachineError:
         """The error object both fronts publish for this failure.
@@ -77,6 +82,7 @@ class ServiceError(Exception):
         )
         return MachineError(
             code=self.code,
+            legacy_code=self.legacy_code,
             message=self.message,
             retryable=self.code.is_retryable(),
             suggestions=suggestions,

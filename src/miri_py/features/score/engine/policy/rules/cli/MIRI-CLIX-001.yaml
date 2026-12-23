@@ -1,0 +1,6 @@
+# Every command declares uses_model (describe-v2). Excluded, with the
+# reason, for a describe-v1 document, which has no field to carry it.
+check: MIRI-CLIX-001
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_model_use_declared

@@ -1,9 +1,14 @@
-# schema_version stamped on every machine payload.
+# schema_version stamped on every machine payload, the error envelope
+# included. The rule induces a failure with an option no CLI has, which
+# every CLI answers without doing any work, on a read-only command.
+# --json goes before the command: the standard asks for one output flag
+# defined at the root (MIRI-CLI-009), so that place works on every
+# conforming CLI (shared-layout answers-2, item 1).
 check: MIRI-CLI-010
 rule:
   operator: cli.invoke
-  argv: [version, --json]
+  argv: [--json, "{command}", --miri-conformance-probe]
+  command: {mutating: false, destructive: false}
   expect:
-    exit_code: {eq: 0}
     stdout_json:
       schema_version: {matches: "^[0-9]+$"}

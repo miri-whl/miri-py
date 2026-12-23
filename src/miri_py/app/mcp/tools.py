@@ -29,6 +29,8 @@ from ...constants.effects import (
     DESTRUCTIVE_FLAGS,
     MUTATING_COMMANDS,
     MUTATING_FLAGS,
+    OPEN_WORLD_COMMANDS,
+    OPEN_WORLD_FLAGS,
 )
 from ...core.json_types import JsonObject
 from ...features.analyze import mcp as analyze
@@ -90,7 +92,8 @@ class ToolSpec:
             command has.
         access: What it may do, when that is less than its commands.
         open_world: Whether it can reach beyond the project, such as the
-            network.
+            network, where its commands don't already say so: a tool that
+            only reads, such as score with `network`, says it here.
         flags: The command's flags whose effect the tool takes on, such as
             `--execute` or `--attest`. A tool is as grave as `--describe`
             says its command is with exactly these flags.
@@ -133,6 +136,25 @@ class ToolSpec:
             or any(flag in DESTRUCTIVE_FLAGS for flag in self.flags),
         )
 
+    def reaches(self) -> bool:
+        """The tool's open-world hint: what --describe says of its commands.
+
+        A tool that runs its command reaches as far as `--describe` says
+        the command does, with the tool's flags, so the server's hint and
+        the command's `open_world` agree (MIRI-CLI-041 compares them). A
+        plan tool, which runs nothing, says only what `open_world` says.
+
+        Returns:
+            Whether it can reach the network or a service off the machine.
+        """
+        if self.open_world:
+            return True
+        if self.access is not Access.AS_COMMAND:
+            return False
+        return any(command in OPEN_WORLD_COMMANDS for command in self.commands) or any(
+            flag in OPEN_WORLD_FLAGS for flag in self.flags
+        )
+
     def command(self) -> str | None:
         """The command an error's suggestions should name.
 
@@ -168,13 +190,6 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("validate",),
         access=Access.READS,
     ),
-    ToolSpec(
-        name="analyze_code",
-        title="Run the code-quality tools on a project",
-        answer=analyze.analyze_code,
-        commands=("analyze-code",),
-        access=Access.READS,
-    ),
     # --- miri itself ---
     ToolSpec(
         name="doctor",
@@ -205,7 +220,6 @@ TOOLS: tuple[ToolSpec, ...] = (
         title="Whether a newer miri release exists",
         answer=meta.check_update,
         commands=("check-update",),
-        open_world=True,
     ),
     # --- what a gated tool would do (its dry run), with its token ---
     ToolSpec(
@@ -236,6 +250,13 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("score",),
         access=Access.READS,
     ),
+    ToolSpec(
+        name="plan_analyze_code",
+        title="Plan running the code-quality tools on a project",
+        answer=analyze.plan_analyze_code,
+        commands=("analyze-code",),
+        access=Access.READS,
+    ),
     # --- the gated tools: each needs its plan's confirm token ---
     ToolSpec(
         name="init",
@@ -264,6 +285,12 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("score",),
         flags=("--execute",),
         open_world=True,
+    ),
+    ToolSpec(
+        name="analyze_code",
+        title="Run the code-quality tools on a project (runs project code)",
+        answer=analyze.analyze_code,
+        commands=("analyze-code",),
     ),
     # --- the gated runs under way: follow one, stop one ---
     ToolSpec(

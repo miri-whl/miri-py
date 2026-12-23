@@ -1,9 +1,11 @@
 # Color and TTY discipline: with both streams redirected (as this
-# operator always runs), no ESC sequences appear on either channel.
+# operator always runs), no ESC sequences appear on either channel. Help
+# is the richest output every CLI prints without doing any work; this
+# rule ran miri's `doctor`, which another CLI doesn't have.
 check: MIRI-CLI-005
 rule:
   operator: cli.invoke
-  argv: [doctor]
+  argv: [--help]
   expect:
     exit_code: {eq: 0}
     stdout_not_matches: ["\\x1b"]

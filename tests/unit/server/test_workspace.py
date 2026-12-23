@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import miri_standard_checks
 import pytest
 
+import miri_py
 from miri_framework.cli.output import ErrorCode
 from miri_py.app.mcp import Workspace, WorkspaceSource
-from miri_py.core.mcp.workspace import PROJECT_DIR_VARIABLE
+from miri_py.core.mcp.workspace import PROJECT_DIR_VARIABLE, Protected
 from miri_py.core.service import ServiceError
 
 USAGE_EXIT = 2
@@ -170,3 +172,73 @@ class TestWritesInside:
         (project / "real").mkdir(parents=True)
         (project / "alias").symlink_to(project / "real")
         Workspace(project.resolve()).refuse_writes_outside(["alias/x.json", "y.txt"])
+
+
+@pytest.mark.unit
+class TestNothingIntoTheJudge:
+    """A plan may not write into what decides a score, or into an install."""
+
+    def test_the_projects_own_files_are_fine(self, tmp_path: Path) -> None:
+        """Metadata, a package init and a dist folder are the project's."""
+        Workspace(tmp_path.resolve()).refuse_writes_into_judge(
+            ["agent-metadata", "src/pkg/__init__.py", "dist/pkg.whl"]
+        )
+
+    def test_a_virtual_environment_is_refused(self, tmp_path: Path) -> None:
+        """The project's `.venv` holds the installed judge; its name is not what counts."""
+        venv = tmp_path / "env-anything"
+        venv.mkdir()
+        (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+        with pytest.raises(ServiceError) as raised:
+            Workspace(tmp_path.resolve()).refuse_writes_into_judge(
+                ["ok.json", "env-anything/bin/tool"]
+            )
+        assert raised.value.code is ErrorCode.VALIDATION
+        assert Protected.ENVIRONMENT in raised.value.message
+        assert raised.value.details == {"protected": ["env-anything/bin/tool"]}
+
+    def test_a_package_folder_by_name_is_refused(self, tmp_path: Path) -> None:
+        """Another interpreter's site-packages is still an install."""
+        with pytest.raises(ServiceError) as raised:
+            Workspace(tmp_path.resolve()).refuse_writes_into_judge(
+                ["lib/python3.9/site-packages/x/rules.yaml"]
+            )
+        assert Protected.INSTALLED in raised.value.message
+
+    def test_a_link_into_an_environment_is_followed(self, tmp_path: Path) -> None:
+        """A harmless name that leads into the environment is refused."""
+        venv = tmp_path / ".venv"
+        (venv / "lib").mkdir(parents=True)
+        (venv / "pyvenv.cfg").write_text("")
+        (tmp_path / "out").symlink_to(venv / "lib", target_is_directory=True)
+        with pytest.raises(ServiceError) as raised:
+            Workspace(tmp_path.resolve()).refuse_writes_into_judge(["out/x.json"])
+        assert Protected.ENVIRONMENT in raised.value.message
+
+    @pytest.mark.parametrize(
+        "judged",
+        [
+            "features/score/engine/policy/rules/python-wheel/rule.yaml",
+            "features/score/engine/implementations/x.py",
+            "schemas/lint-report-v1.json",
+            "miri.yaml",
+        ],
+    )
+    def test_the_judge_is_refused_wherever_it_lies(self, judged: str) -> None:
+        """miri's rules, scoring code, schemas and wiring, by absolute path."""
+        product = Path(miri_py.__file__).parent.resolve()
+        with pytest.raises(ServiceError) as raised:
+            Workspace(product).refuse_writes_into_judge([str(product / judged)])
+        assert Protected.JUDGE in raised.value.message
+
+    def test_the_standards_checks_are_refused(self) -> None:
+        """The check definitions decide a score as much as the rules do."""
+        checks = Path(miri_standard_checks.__file__).parent.resolve()
+        with pytest.raises(ServiceError) as raised:
+            Workspace(checks).refuse_writes_into_judge(["checks/python/x.yaml"])
+        assert Protected.JUDGE in raised.value.message
+
+    def test_miris_own_metadata_is_not_the_judge(self) -> None:
+        """Serving itself, miri may regenerate its own agent-metadata."""
+        product = Path(miri_py.__file__).parent.resolve()
+        Workspace(product).refuse_writes_into_judge(["agent-metadata/x.json"])

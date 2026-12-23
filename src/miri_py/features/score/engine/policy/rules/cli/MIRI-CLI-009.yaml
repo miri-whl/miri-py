@@ -1,8 +1,17 @@
-# One output flag: the machine channel is --json, advertised in help.
+# One flag selects machine output on every command. The standard's fix
+# is a flag defined once at the root and inherited everywhere, so each
+# read-only command is called with the root `--json` and an option no CLI
+# has: the failure must come back as a JSON envelope, which shows the
+# command honoured the flag without doing any work. Commands that write
+# are left out, since a CLI that ignored the unknown option would run
+# them. This rule asked for `--json` in each command's help, which a CLI
+# that defines the flag only at the root does not print.
 check: MIRI-CLI-009
 rule:
   operator: cli.invoke
-  argv: [score, --help]
+  argv: [--json, "{command}", --miri-conformance-probe]
+  command: {mutating: false, destructive: false}
+  each: true
   expect:
-    exit_code: {eq: 0}
-    stdout_matches: ['--json']
+    stdout_json:
+      ok: {eq: false}

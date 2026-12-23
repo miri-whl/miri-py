@@ -1,8 +1,11 @@
-# Wire schema versioned: an integer-string schema_version on the wire.
+# The top-level schema_version in --describe is the document's own
+# version, an integer string independent of the release, so it is never
+# identity.version. This rule read miri's `version --json` and only asked
+# for digits.
 check: MIRI-CLI-018
 rule:
   operator: cli.invoke
-  argv: [version, --json]
+  argv: [--describe]
   expect:
     stdout_json:
-      schema_version: {matches: "^[0-9]+$"}
+      schema_version: {matches: '^(?!{describe:identity.version}$)[0-9]+$'}

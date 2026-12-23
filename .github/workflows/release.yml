@@ -111,6 +111,33 @@ jobs:
             -o dist/miri-score.json
           poetry run miri score dist/*.whl
 
+      # `--describe` names miri `pkg:generic`, which brings MIRI-CLI-024
+      # into scope: the release must name an SBOM of what it installs. It
+      # is built from a clean environment holding only the wheel and the
+      # dependencies pip resolves for it, so it lists what a user gets.
+      - name: Write the SBOM
+        run: |
+          python -m venv .sbom-env
+          .sbom-env/bin/pip install --quiet dist/*.whl
+          pipx run --spec cyclonedx-bom==9.0.2 cyclonedx-py environment \
+            .sbom-env/bin/python --sv 1.6 --of JSON --output-reproducible \
+            -o "dist/miri_py-${GITHUB_REF_NAME#v}.cdx.json"
+
+      # miri's own advisories: `--describe` names this archive as the
+      # authoritative source (osv-local), and check-update reads the latest
+      # release's copy. It is attached even when empty, because an empty
+      # archive says no advisory exists, where a missing one is unreachable.
+      - name: Bundle the advisories
+        run: |
+          python - <<'PY'
+          import pathlib
+          import zipfile
+
+          with zipfile.ZipFile("dist/osv-advisories.zip", "w") as bundle:
+              for record in sorted(pathlib.Path("security/advisories").glob("*.json")):
+                  bundle.write(record, record.name)
+          PY
+
       # A consumer who cannot verify the bytes is trusting the host.
       # The standard's own releases carry this file, and a PEP 503 index
       # entry needs the digest anyway: the `#sha256=` fragment is what
@@ -118,7 +145,7 @@ jobs:
       - name: Write SHA256SUMS
         working-directory: dist
         run: |
-          sha256sum *.whl miri-score.json > SHA256SUMS
+          sha256sum *.whl *.cdx.json osv-advisories.zip miri-score.json > SHA256SUMS
           cat SHA256SUMS
 
       - name: Attach to the release
@@ -126,6 +153,8 @@ jobs:
         with:
           files: |
             dist/*.whl
+            dist/*.cdx.json
+            dist/osv-advisories.zip
             dist/miri-score.json
             dist/SHA256SUMS
           generate_release_notes: true

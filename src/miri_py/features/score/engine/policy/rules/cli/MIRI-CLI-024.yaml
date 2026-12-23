@@ -1,0 +1,8 @@
+# A pkg:generic tool with repository_url carries its module list or names
+# a CycloneDX or SPDX SBOM for the release. Fetching the SBOM needs
+# --network; an answer the judge can't read is a forfeit. Excluded, with
+# the reason, for a tool distributed through a registry.
+check: MIRI-CLI-024
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_composition_legible

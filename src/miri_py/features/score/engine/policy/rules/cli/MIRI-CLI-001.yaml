@@ -1,8 +1,13 @@
-# POSIX option syntax: the root help advertises the standard shape.
+# POSIX parsing: `--` ends the options, so what follows it is an operand
+# even when it looks like an option. `--help` after `--` must not print
+# help. The check's other clauses (grouped short options, `-ovalue`) need
+# a known option, which no CLI's --describe names yet. This rule asked for
+# Click's usage line, which said nothing about parsing and which a CLI in
+# another framework doesn't print (shared-layout D3).
 check: MIRI-CLI-001
 rule:
   operator: cli.invoke
-  argv: [--help]
+  argv: ["{command}", "--", "--help"]
+  command: {mutating: false, destructive: false}
   expect:
-    exit_code: {eq: 0}
-    stdout_matches: ['Usage: .+ \[OPTIONS\] COMMAND']
+    stdout_not_matches: ['Usage:']

@@ -31,6 +31,8 @@ SCHEMA_VERSION: Final[str] = "1"
 ENVELOPE_FIELD_SCHEMA_VERSION: Final[str] = "schema_version"
 ENVELOPE_FIELD_OK: Final[str] = "ok"
 ENVELOPE_FIELD_ERROR: Final[str] = "error"
+ERROR_FIELD_CODE: Final[str] = "code"
+ERROR_FIELD_LEGACY_CODE: Final[str] = "legacy_code"
 
 
 class OutputFormat(StrEnum):
@@ -60,11 +62,24 @@ class OutputFormat(StrEnum):
 class ErrorCode(StrEnum):
     """Closed set of machine error codes (MIRI-CLI-013).
 
-    Codes are added, never repurposed or renamed; the human-facing
-    `message` may change freely, the `code` may not. Documented in the
-    README error-code table.
+    Codes are added, never repurposed; the human-facing `message` may
+    change freely, the `code` may not. Documented in the README
+    error-code table.
+
+    The standard's error envelope (`standards/error-envelope.md` §4) names
+    five codes every artifact raises where their meaning applies. Six of
+    miri's older codes covered those situations under other names, so
+    they are renamed on the wire through `RENAMED_TO_STANDARD`: a member
+    here still says what happened inside miri, and `standard_name` says
+    what a caller sees. The old name rides along as `legacy_code` for one
+    minor release (§7).
     """
 
+    #: The standard's codes (error-envelope.md §4). `AUTH` is absent: no
+    #: miri surface takes credentials, so nothing could raise it.
+    TRANSIENT = "TRANSIENT"
+    VALIDATION = "VALIDATION"
+    FLAG_REMOVED = "FLAG_REMOVED"
     USAGE_ERROR = "USAGE_ERROR"
     SURFACE_REMOVED = "SURFACE_REMOVED"
     INVALID_PACKAGE_PATH = "INVALID_PACKAGE_PATH"
@@ -81,27 +96,39 @@ class ErrorCode(StrEnum):
     VERIFICATION_FAILED = "VERIFICATION_FAILED"
     NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
-    #: An MCP tool that writes into a project or runs its code was called
-    #: without a good token from its plan tool. Added in 0.12.0; distinct
-    #: from EXECUTE_NOT_CONFIRMED, whose remedy is a CLI flag.
+    #: A destructive action was called without the confirmation its
+    #: contract requires: an MCP tool without a good token from its plan
+    #: tool. A standard code (§4), which covers the CLI's missing `--yes`
+    #: as well, so EXECUTE_NOT_CONFIRMED is renamed to it.
     CONFIRMATION_REQUIRED = "CONFIRMATION_REQUIRED"
     #: A gated MCP tool was called while another gated run was under way.
     #: Added in 0.12.0. Retryable: the same call, token and all, succeeds
     #: once that run ends, since the refusal comes before the token is read.
     BUSY = "BUSY"
 
+    def standard_name(self) -> "ErrorCode":
+        """The code a caller sees on the wire.
+
+        Returns:
+            The standard code this one was renamed to, or itself when it
+            is a standard code already or a situation none of the five
+            covers (a tool's own code, §5).
+        """
+        return RENAMED_TO_STANDARD.get(self, self)
+
     def is_retryable(self) -> bool:
         """Whether the identical invocation may later succeed.
 
         MIRI-CLI-014 exists so a transient failure (a network fetch that
         did not answer) is machine-distinguishable from a permanent one
-        (a bad flag, a missing file). Only genuinely transient codes are
-        retryable; everything else needs the caller to change something.
+        (a bad flag, a missing file). Only `TRANSIENT` is retryable, and
+        the codes renamed to it (§3); everything else needs the caller to
+        change something.
 
         Returns:
             True for transient failures only.
         """
-        return self in {ErrorCode.UPDATE_CHECK_UNAVAILABLE, ErrorCode.BUSY}
+        return self.standard_name() is ErrorCode.TRANSIENT
 
     def suggestions_for(self, message: str, command: str = "") -> list[str]:
         """Next actions derived from THIS failure, not boilerplate.
@@ -119,6 +146,10 @@ class ErrorCode(StrEnum):
             be suggested.
         """
         scope = f"miri {command}".strip() or "miri"
+        if self is ErrorCode.VALIDATION:
+            # The message already says which value was wrong; repeating it
+            # would be the padding MIRI-CLI-014 fires on.
+            return [f"run `{scope} --help` for the accepted options and values"]
         if self is ErrorCode.USAGE_ERROR:
             return [f"run `{scope} --help` for the accepted options and arguments"]
         if self is ErrorCode.SURFACE_REMOVED:
@@ -222,12 +253,40 @@ class ErrorCode(StrEnum):
         return []
 
 
+#: miri's codes for situations the standard's five cover, and the standard
+#: code each is published as (error-envelope.md §4 and §7). `VALIDATION_ERROR`
+#: is not here: miri raises it where a project fails its gate or the
+#: validator itself fails, neither of which is bad input, so it stays a
+#: tool code (§5). Where it did mean bad input, the site raises `VALIDATION`
+#: with `legacy_code` instead.
+RENAMED_TO_STANDARD: Final[dict[ErrorCode, ErrorCode]] = {
+    ErrorCode.USAGE_ERROR: ErrorCode.VALIDATION,
+    ErrorCode.INVALID_PACKAGE_PATH: ErrorCode.VALIDATION,
+    ErrorCode.BUSY: ErrorCode.TRANSIENT,
+    ErrorCode.UPDATE_CHECK_UNAVAILABLE: ErrorCode.TRANSIENT,
+    ErrorCode.SURFACE_REMOVED: ErrorCode.FLAG_REMOVED,
+    ErrorCode.EXECUTE_NOT_CONFIRMED: ErrorCode.CONFIRMATION_REQUIRED,
+}
+
+
 class MachineError(BaseModel):
-    """The `error` object of a failure envelope (MIRI-CLI-013)."""
+    """The `error` object of a failure envelope (MIRI-CLI-013).
+
+    Attributes:
+        code: What happened, in miri's own terms; published under its
+            standard name (`ErrorCode.standard_name`).
+        legacy_code: The name a caller knew this failure by before the
+            rename, when `code` alone cannot say it; None to derive it.
+        message: The human-facing explanation.
+        retryable: Whether the identical call may later succeed.
+        suggestions: Next actions derived from this failure.
+        details: Structured context, or None when there is none.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     code: ErrorCode = Field(default=ErrorCode.INTERNAL_ERROR)
+    legacy_code: ErrorCode | None = Field(default=None)
     message: str = Field(default="")
     retryable: bool = Field(default=False)
     suggestions: list[str] = Field(default_factory=list)
@@ -263,12 +322,26 @@ class MachineError(BaseModel):
         keys the envelope carries was written twice, and a renamed field
         would have gone on publishing under its old name.
 
+        The code goes out under its standard name, with the name a caller
+        knew it by as `legacy_code` whenever the two differ (§7).
+
         Returns:
-            The JSON-ready error object: code, message, retryable, and
-            suggestions (MIRI-CLI-013/014), plus details when the error
-            carries any.
+            The JSON-ready error object: code, legacy_code when renamed,
+            message, retryable, and suggestions (MIRI-CLI-013/014), plus
+            details when the error carries any.
         """
-        wire: JsonObject = self.model_dump(mode="json", exclude_none=True)
+        published = self.code.standard_name()
+        legacy = self.legacy_code or (self.code if published is not self.code else None)
+        wire: JsonObject = {ERROR_FIELD_CODE: published.value}
+        if legacy is not None:
+            wire[ERROR_FIELD_LEGACY_CODE] = legacy.value
+        wire.update(
+            self.model_dump(
+                mode="json",
+                exclude_none=True,
+                exclude={ERROR_FIELD_CODE, ERROR_FIELD_LEGACY_CODE},
+            )
+        )
         return wire
 
 
@@ -455,6 +528,7 @@ def emit_error(
     details: JsonObject | None = None,
     suggestions: list[str] | None = None,
     command: str = "",
+    legacy_code: ErrorCode | None = None,
 ) -> NoReturn:
     """Print a failure envelope on the machine channel and exit.
 
@@ -472,12 +546,15 @@ def emit_error(
             derived from the code and message.
         command: The invoked command, used to make derived suggestions
             name the real surface.
+        legacy_code: The name a caller knew this failure by, when the
+            code alone cannot say it (§7).
 
     Returns:
         Never returns; the process exits.
     """
     error = MachineError(
         code=code,
+        legacy_code=legacy_code,
         message=message,
         retryable=code.is_retryable(),
         suggestions=(

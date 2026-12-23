@@ -6,9 +6,9 @@ two documents equal after the JSON contract's own masking. A tool that
 answered differently from its command would be a second implementation,
 which is what the service layer exists to prevent.
 
-`doctor`, `analyze-code` and `check-update` report this machine, its
-installed tools and the network, so they are held to the same shape, as
-their recordings are.
+`doctor` and `check-update` report this machine and the network, so they
+are held to the same shape, as their recordings are. `analyze_code` runs
+the project's build, so it is gated; its plan is compared instead.
 """
 
 from __future__ import annotations
@@ -72,9 +72,6 @@ TOOL_CASES: Final[tuple[ToolCase, ...]] = (
     ToolCase(tool="changelog", case="changelog"),
     ToolCase(tool="version", case="version"),
     ToolCase(tool="conformance", case="conformance"),
-    ToolCase(
-        tool="analyze_code", case="analyze-code", arguments={"path": PROJECT_TOKEN}
-    ),
     ToolCase(tool="doctor", case="doctor"),
     ToolCase(tool="check_update", case="check-update"),
     # A plan tool answers as its command's dry run, plus its token.
@@ -93,6 +90,11 @@ TOOL_CASES: Final[tuple[ToolCase, ...]] = (
         arguments={"wheel": WHEEL_TOKEN},
         argv=("score", WHEEL_TOKEN, "--execute", "--dry-run"),
     ),
+    ToolCase(
+        tool="plan_analyze_code",
+        case="analyze-code--dry-run",
+        arguments={"path": PROJECT_TOKEN},
+    ),
 )
 
 #: What a plan tool adds to its command's dry run.
@@ -102,7 +104,7 @@ CONFIRM_FIELDS: Final[tuple[str, ...]] = ("confirm", "confirm_expires_utc")
 NOT_COMPARED: Final[dict[str, str]] = {
     **{
         tool: "writes or runs code; held to its plan in test_mcp_gated.py"
-        for tool in ("init", "generate", "build", "score_execute")
+        for tool in ("init", "generate", "build", "score_execute", "analyze_code")
     },
     **{
         tool: "mirrors no command: follows a gated run; held in test_mcp_gated.py"

@@ -150,15 +150,6 @@ FIELD_KEY_METHODS: Final[str] = "key_methods"
 # Lifecycle metadata (category D checks).
 FILE_LIFECYCLE: Final[str] = "lifecycle.json"
 SCHEMA_LIFECYCLE: Final[str] = "lifecycle-v1.json"
-#: Every purl the lifecycle schema admits, captured as
-#: (type, path, version). `lifecycle-v1.json` constrains `identity.purl`
-#: with `^pkg:[a-z][a-z0-9.+-]*/.+@.+`, so the type is open and only
-#: MIRI-PY-019 clause 4 narrows it, and only for a wheel distributed
-#: through a Python index. The old pattern pinned `pkg:pypi` here and
-#: reported anything else as failing a schema rule the schema does not
-#: state.
-PURL_ANY_TYPE_PATTERN: Final[str] = r"^pkg:([a-z][a-z0-9.+-]*)/(.+)@(.+)$"
-
 #: The type a Python index serves.
 PURL_TYPE_PYPI: Final[str] = "pypi"
 
@@ -232,9 +223,21 @@ PUBLIC_OSV_HOST: Final[str] = "api.osv.dev"
 #: clause 2 asks a different question of each.
 UPDATE_CHECK_TYPE_PYPI_JSON: Final[str] = "pypi-json"
 UPDATE_CHECK_TYPE_PEP700_INDEX: Final[str] = "pep700-index"
+#: 0.10.0: the repository's tags or releases, for a wheel no index serves.
+UPDATE_CHECK_TYPE_VCS_TAGS: Final[str] = "vcs-tags"
 UPDATE_CHECK_TYPES: Final[frozenset[str]] = frozenset(
-    {UPDATE_CHECK_TYPE_PYPI_JSON, UPDATE_CHECK_TYPE_PEP700_INDEX}
+    {
+        UPDATE_CHECK_TYPE_PYPI_JSON,
+        UPDATE_CHECK_TYPE_PEP700_INDEX,
+        UPDATE_CHECK_TYPE_VCS_TAGS,
+    }
 )
+#: What marks a forge URL as its API rather than a page a person reads:
+#: a host such as `api.github.com`, or an `/api/` segment (GitLab, Gitea).
+VCS_API_HOST_PREFIX: Final[str] = "api."
+VCS_API_PATH_SEGMENT: Final[str] = "api"
+#: The path segments a version listing ends at.
+VCS_LISTING_SEGMENTS: Final[frozenset[str]] = frozenset({"tags", "releases", "latest"})
 
 #: `https://<index>/pypi/<name>/json`, the shape clause 2 names for the
 #: PyPI JSON API, matched against the path alone so any mirror serving

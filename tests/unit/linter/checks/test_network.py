@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.core.http import FetchResult
+from miri_framework.http import FetchResult
 from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, SkipReason
 from miri_py.features.score.engine.implementations import network as network_module
 from miri_py.features.score.engine.runner import LinterCapabilities, run_checks

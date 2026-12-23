@@ -115,7 +115,7 @@ miri-py/
 
 ## Add a CLI command
 
-A new command lives in its feature's `cli` module (`src/miri_py/features/<name>/cli.py`), uses `rich-click`
+A new command lives in its feature's `cli` module (`src/miri_py/features/<name>/cli.py`), uses `click`
 decorators, and prints through the Rich console on the shared context object. Register it with
 `miri.add_command(...)` in `register_commands()` in `src/miri_py/app/cli.py`. Put its strings in `src/miri_py/constants/cli.py` as typed
 `Final` constants, and add tests under `tests/unit/cli/`.

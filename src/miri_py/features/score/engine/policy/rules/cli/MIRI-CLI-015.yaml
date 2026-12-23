@@ -1,4 +1,6 @@
-# --describe implemented: machine self-description with the command map.
+# Introspection exists and is one valid JSON document listing the
+# commands. This rule also asked for `update_check`, which the check
+# doesn't (D3); the update channel is judged by its own checks.
 check: MIRI-CLI-015
 rule:
   operator: cli.invoke
@@ -7,4 +9,3 @@ rule:
     exit_code: {eq: 0}
     stdout_json:
       commands: {exists: true}
-      update_check: {exists: true}

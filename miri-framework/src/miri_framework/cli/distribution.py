@@ -11,9 +11,13 @@ same documents.
 
 from __future__ import annotations
 
+import io
+import zipfile
 from collections.abc import Sequence
 from enum import StrEnum
+from typing import Final
 
+from packaging.version import InvalidVersion, Version
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -25,6 +29,19 @@ from pydantic import (
 )
 
 from .deprecations import DeprecatedSurface
+
+#: How a release tag spells its version: `v0.12.0` for 0.12.0.
+TAG_PREFIX: Final[str] = "v"
+#: The OSV range types whose events are versions this reads with
+#: `packaging`; a GIT range names commits, which a version cannot match.
+OSV_VERSION_RANGE_TYPES: Final[frozenset[str]] = frozenset({"SEMVER", "ECOSYSTEM"})
+#: OSV's spelling of "every version from the start".
+OSV_EARLIEST: Final[str] = "0"
+OSV_RECORD_SUFFIX: Final[str] = ".json"
+#: Bounds on an offline archive, which is a third party's zip: enough for
+#: thousands of records, and no zip bomb gets further than this.
+MAX_ARCHIVE_MEMBERS: Final[int] = 10_000
+MAX_ARCHIVE_UNPACKED_BYTES: Final[int] = 16 * 1024 * 1024
 
 
 class OsvRecord(BaseModel):
@@ -108,45 +125,258 @@ class OsvResponse(BaseModel):
         return [record.id for record in self.vulns if record.id]
 
 
-class PyPIReleaseInfo(BaseModel):
-    """The `info` block of a PyPI JSON release manifest.
+class OsvEvent(BaseModel):
+    """One event of an OSV affected range: where vulnerability starts or ends.
 
     Attributes:
-        version: The latest published version.
+        introduced: The first affected version; "0" for every version.
+        fixed: The first version no longer affected.
+        last_affected: The last version still affected.
     """
 
     model_config = ConfigDict(frozen=True, extra="ignore")
 
-    version: str = Field(default="")
+    introduced: str = Field(default="")
+    fixed: str = Field(default="")
+    last_affected: str = Field(default="")
 
 
-class PyPIRelease(BaseModel):
-    """A PyPI JSON API release manifest, as this command reads it.
+class OsvRange(BaseModel):
+    """An OSV affected range.
 
     Attributes:
-        info: The release block naming the latest version.
+        type: SEMVER, ECOSYSTEM or GIT.
+        events: The range's events, in any order.
     """
 
     model_config = ConfigDict(frozen=True, extra="ignore")
 
-    info: PyPIReleaseInfo = Field(default_factory=PyPIReleaseInfo)
+    type: str = Field(default="")
+    events: list[OsvEvent] = Field(default_factory=list)
+
+    def contains(self, version: Version) -> bool:
+        """Whether this range covers a version, as the OSV schema evaluates it.
+
+        Args:
+            version: The version to test.
+
+        Returns:
+            True when an `introduced` at or below the version is not
+            closed by a `fixed` at or below it, or by a `last_affected`
+            below it. A GIT range never covers a version.
+        """
+        if self.type not in OSV_VERSION_RANGE_TYPES:
+            return False
+        affected = False
+        for event in sorted(self.events, key=_event_position):
+            if event.introduced and _at_or_below(event.introduced, version):
+                affected = True
+            if event.fixed and _at_or_below(event.fixed, version):
+                affected = False
+            if event.last_affected and Version(event.last_affected) < version:
+                affected = False
+        return affected
+
+
+class OsvAffected(BaseModel):
+    """What one OSV record says it affects.
+
+    Attributes:
+        versions: Versions listed one by one.
+        ranges: Ranges of versions.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    versions: list[str] = Field(default_factory=list)
+    ranges: list[OsvRange] = Field(default_factory=list)
+
+    def covers(self, version: Version) -> bool:
+        """Whether this entry covers a version.
+
+        Args:
+            version: The version to test.
+
+        Returns:
+            True when the version is listed or inside a range.
+        """
+        listed = any(_same_version(entry, version) for entry in self.versions)
+        return listed or any(range_.contains(version) for range_ in self.ranges)
+
+
+class OsvAdvisory(OsvRecord):
+    """An OSV record as an offline archive holds it: the id and what it affects.
+
+    Attributes:
+        affected: The packages and versions it covers.
+        withdrawn: When it was withdrawn; empty while it stands.
+    """
+
+    affected: list[OsvAffected] = Field(default_factory=list)
+    withdrawn: str = Field(default="")
+
+    def covers(self, version: Version) -> bool:
+        """Whether this advisory stands and covers a version.
+
+        Args:
+            version: The version to test.
+
+        Returns:
+            False for a withdrawn record; otherwise whether any affected
+            entry covers the version.
+        """
+        if self.withdrawn:
+            return False
+        return any(entry.covers(version) for entry in self.affected)
+
+
+def covering_records(archive: bytes, version: str) -> list[str] | None:
+    """The ids of the records in an OSV offline archive that cover a version.
+
+    The archive is a zip of OSV JSON records, the shape OSV publishes its
+    own offline databases in. It is a third party's document, so the read
+    is total: a zip that will not open, a member that is not a record, or
+    an archive past the size bounds reads as None, which the caller
+    reports as an unreachable source and never as "no advisories".
+
+    Args:
+        archive: The zip's bytes.
+        version: The running version.
+
+    Returns:
+        The covering ids, sorted; None when the archive cannot be read.
+    """
+    try:
+        running = Version(version)
+        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            members = [
+                info
+                for info in bundle.infolist()
+                if info.filename.endswith(OSV_RECORD_SUFFIX)
+            ]
+            unpacked = sum(info.file_size for info in members)
+            if (
+                len(members) > MAX_ARCHIVE_MEMBERS
+                or unpacked > MAX_ARCHIVE_UNPACKED_BYTES
+            ):
+                return None
+            records = [
+                OsvAdvisory.model_validate_json(bundle.read(info)) for info in members
+            ]
+    except (zipfile.BadZipFile, ValueError, ValidationError, InvalidVersion):
+        return None
+    return sorted({record.id for record in records if record.covers(running)})
+
+
+def _event_position(event: OsvEvent) -> Version:
+    """Where an event sits on the version line, for sorting.
+
+    Args:
+        event: The event.
+
+    Returns:
+        Its version; "0" (every version) sorts first.
+    """
+    spelled = event.introduced or event.fixed or event.last_affected or OSV_EARLIEST
+    return Version(spelled)
+
+
+def _at_or_below(bound: str, version: Version) -> bool:
+    """Whether a bound is at or below a version.
+
+    Args:
+        bound: A version as an OSV record spells it; "0" is the earliest.
+        version: The version compared with it.
+
+    Returns:
+        True when `bound` <= `version`.
+    """
+    return Version(bound) <= version
+
+
+def _same_version(spelled: str, version: Version) -> bool:
+    """Whether a listed version is this one.
+
+    Args:
+        spelled: The version as the record lists it.
+        version: The running version.
+
+    Returns:
+        True when they name the same version; False when the listed one
+        is not a version at all.
+    """
+    try:
+        return Version(spelled) == version
+    except InvalidVersion:
+        return False
+
+
+class GitHubAsset(BaseModel):
+    """One file attached to a GitHub release.
+
+    Attributes:
+        name: The file's name.
+        url: The REST API URL that serves its bytes to a request whose
+            Accept is `application/octet-stream`.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    name: str = Field(default="")
+    url: str = Field(default="")
+
+
+class GitHubRelease(BaseModel):
+    """GitHub's latest-release document, as `check-update` reads it.
+
+    The REST API's `releases/latest` answers the newest release that is
+    neither a draft nor a prerelease, so the tag alone is the answer.
+
+    Attributes:
+        tag_name: The release's tag, such as `v0.12.0`.
+        assets: The files attached to it.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    tag_name: str = Field(default="")
+    assets: list[GitHubAsset] = Field(default_factory=list)
 
     @classmethod
-    def version_in(cls, body: str) -> str:
-        """The latest version a manifest body names.
+    def parse(cls, body: str) -> GitHubRelease | None:
+        """Read a latest-release body.
 
         Args:
             body: The raw response body.
 
         Returns:
-            The version, or "" when the document is unreadable or names
-            none — which the caller reports as the tri-state "unknown"
-            rather than as an error (MIRI-CLI-027).
+            The release, or None when the document is not one, which the
+            caller reports as the tri-state "unknown" rather than as an
+            error (MIRI-CLI-027).
         """
         try:
-            return cls.model_validate_json(body).info.version
+            return cls.model_validate_json(body)
         except (ValueError, ValidationError):
-            return ""
+            return None
+
+    def version(self) -> str:
+        """The version this release is tagged with.
+
+        Returns:
+            The tag without its leading `v`; empty when there is no tag.
+        """
+        return self.tag_name.removeprefix(TAG_PREFIX)
+
+    def asset_named(self, name: str) -> GitHubAsset | None:
+        """The attached file with this name.
+
+        Args:
+            name: The file's name.
+
+        Returns:
+            The asset, or None when the release has no file by that name.
+        """
+        return next((asset for asset in self.assets if asset.name == name), None)
 
 
 class UpdateUrgency(StrEnum):
@@ -198,6 +428,8 @@ class UpdatePayload(BaseModel):
     """Machine payload for `miri check-update` (CLI Spec §5.1 shape).
 
     Attributes:
+        latest: The newest release's version; None when the manifest was
+            not read.
         update_available: Tri-state per MIRI-CLI-027 — True/False when the
             manifest answered, None (wire ``null``) when it is unreachable:
             "not knowable right now" is a successful answer, not an error.
@@ -212,7 +444,9 @@ class UpdatePayload(BaseModel):
 
     command: str = Field(default="check-update")
     current: str = Field(default="")
-    latest: str = Field(default="")
+    # None (wire null) when the manifest was not read, as the standard's
+    # §5.1 shows it; this said "" for an unknown latest release.
+    latest: str | None = Field(default=None)
     update_available: bool | None = Field(default=None)
     urgency: UpdateUrgency = Field(default=UpdateUrgency.NONE)
     advisories: list[str] = Field(default_factory=list)

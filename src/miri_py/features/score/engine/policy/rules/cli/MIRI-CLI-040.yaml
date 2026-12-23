@@ -1,8 +1,12 @@
-# Danger marked: at least one flag is declared destructive true, so
-# the marking mechanism demonstrably exists and is populated.
+# Destructive operations are marked with a field a harness can branch on.
+# This rule asked for at least one `destructive: true`, and a CLI with no
+# destructive command marks every command false, which is the honest
+# answer (D3). Whether a command's mark is true to its behaviour needs a
+# fixture project, which J4 brings.
 check: MIRI-CLI-040
 rule:
   operator: cli.invoke
   argv: [--describe]
   expect:
-    stdout_matches: ['"destructive": true']
+    exit_code: {eq: 0}
+    stdout_matches: ['"destructive":\s*(true|false)']

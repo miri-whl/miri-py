@@ -64,6 +64,7 @@ def trigger(ctx: click.Context, event: str) -> bool:
             details=error.details,
             suggestions=error.suggestions,
             command=COMMAND_NAME,
+            legacy_code=error.legacy_code,
         )
     click.echo(json.dumps(response.to_wire()))
     return True

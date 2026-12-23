@@ -9,7 +9,7 @@
     "ok": "bool",
     "command": "str",
     "current": "str",
-    "latest": "str",
+    "latest": "NoneType",
     "update_available": "NoneType",
     "urgency": "str",
     "advisories": "list",

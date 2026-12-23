@@ -44,6 +44,13 @@ BLOCKER_ONLY_FOR_UNIMPLEMENTED: Final[str] = (
     "blocker describes missing implementation coverage, so it belongs "
     "only on a not_implemented outcome"
 )
+#: Every check id an outcome may carry. CLIX joined at 0.10.0, with the
+#: cli family's first extension check.
+CHECK_ID_PATTERN: Final[str] = r"^MIRI-(PY|PYX|CLI|CLIX|SURFACE|CONSUMER)-\d{3}$"
+EXCLUSION_ONLY_FOR_CONDITION: Final[str] = (
+    "an exclusion reason says why a condition does not apply, so it belongs "
+    "only on a condition_not_applicable outcome"
+)
 
 
 class SkipReason(str, Enum):
@@ -207,7 +214,7 @@ class Violation(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    check_id: str = Field(pattern=r"^MIRI-(PY|PYX|CLI|SURFACE|CONSUMER)-\d{3}$")
+    check_id: str = Field(pattern=CHECK_ID_PATTERN)
     severity: Severity
     message: str
     location: str | None = None
@@ -271,7 +278,7 @@ class CheckOutcome(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    check_id: str = Field(pattern=r"^MIRI-(PY|PYX|CLI|SURFACE|CONSUMER)-\d{3}$")
+    check_id: str = Field(pattern=CHECK_ID_PATTERN)
     status: OutcomeStatus
     skip_reason: SkipReason | None = None
     violations: list[Violation] = Field(default_factory=list)
@@ -305,6 +312,11 @@ class CheckOutcome(BaseModel):
     #: producer gating CI on that pass could not tell the two apart
     #: (miri-py #50). Free text, reported and never scored.
     evidence: str = Field(default="")
+    #: Why the check's condition does not apply, for an exclusion the
+    #: standard requires reported with its reason (0.10.0's library-only
+    #: checks: "the linter MUST report the exclusion and its reason").
+    #: Shown wherever `detail()` is; the wire report carries the enum.
+    exclusion: str = Field(default="")
 
     def disposition(self) -> ScoreDisposition:
         """Whether this outcome is measured, excluded or forfeited.
@@ -351,7 +363,8 @@ class CheckOutcome(BaseModel):
             summary = summarise([violation.message for violation in self.violations])
             return f"{tier}; {summary}" if tier else summary
         if self.status is OutcomeStatus.SKIPPED and self.skip_reason:
-            return self.skip_reason.describe()
+            described = self.skip_reason.describe()
+            return f"{described}: {self.exclusion}" if self.exclusion else described
         if self.evidence:
             return f"{tier}; {self.evidence}" if tier else self.evidence
         return tier
@@ -380,6 +393,11 @@ class CheckOutcome(BaseModel):
             raise ValueError(BLOCKER_REQUIRED)
         if self.blocker and not unimplemented:
             raise ValueError(BLOCKER_ONLY_FOR_UNIMPLEMENTED)
+        if (
+            self.exclusion
+            and self.skip_reason is not SkipReason.CONDITION_NOT_APPLICABLE
+        ):
+            raise ValueError(EXCLUSION_ONLY_FOR_CONDITION)
         return self
 
     def with_population(self, population: int) -> CheckOutcome:
@@ -480,6 +498,24 @@ class CheckOutcome(BaseModel):
             status=OutcomeStatus.SKIPPED,
             skip_reason=reason,
             blocker=blocker,
+        )
+
+    @classmethod
+    def excluded(cls, definition: CheckDefinition, why: str) -> CheckOutcome:
+        """A check whose condition does not apply, with the reason.
+
+        Args:
+            definition: The check that does not apply.
+            why: What settled it, for a reader.
+
+        Returns:
+            The excluded outcome.
+        """
+        return cls(
+            check_id=definition.id,
+            status=OutcomeStatus.SKIPPED,
+            skip_reason=SkipReason.CONDITION_NOT_APPLICABLE,
+            exclusion=why,
         )
 
     @classmethod

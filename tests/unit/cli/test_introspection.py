@@ -17,7 +17,7 @@ from miri_py.app.cli import miri
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DESCRIBE_SCHEMA = json.loads(
-    (REPO_ROOT / "src" / "miri_py" / "schemas" / "cli-describe-v1.json").read_text()
+    (REPO_ROOT / "src" / "miri_py" / "schemas" / "describe-v2.json").read_text()
 )
 
 
@@ -30,7 +30,7 @@ class TestDescribe:
     """MIRI-CLI-015/017: the introspection document."""
 
     def test_describe_validates_against_schema(self, runner):
-        """--describe emits a cli-describe-v1 document."""
+        """--describe emits a describe-v2 document."""
         result = runner.invoke(miri, ["--describe"])
         assert result.exit_code == 0
         document = json.loads(result.stdout)
@@ -124,14 +124,12 @@ class TestCheckUpdate:
 
         Not knowing is a successful answer, never an error envelope.
         """
-        from miri_py.core import http
+        from miri_framework import http
 
         monkeypatch.setattr(
             http,
             "http_fetch",
-            lambda url, accept=None, json_body=None: http.FetchResult(
-                status=http.REQUEST_FAILED, body=""
-            ),
+            lambda url, **_: http.FetchResult(status=http.REQUEST_FAILED, body=""),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         assert result.exit_code == 0
@@ -142,16 +140,13 @@ class TestCheckUpdate:
 
     def test_newer_release_reports_update(self, runner, monkeypatch):
         """A newer manifest version reports update_available with hint."""
-        from miri_py.core import http
+        from miri_framework import http
 
-        body = json.dumps({"info": {"version": "99.0.0"}})
+        body = json.dumps({"tag_name": "v99.0.0", "assets": []})
         monkeypatch.setattr(
             http,
             "http_fetch",
-            lambda url, accept=None, json_body=None: http.FetchResult(
-                status=HTTPStatus.OK,
-                body=body if json_body is None else '{"vulns": []}',
-            ),
+            lambda url, **_: http.FetchResult(status=HTTPStatus.OK, body=body),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         assert result.exit_code == 0
@@ -168,17 +163,14 @@ class TestCheckUpdate:
 
     def test_up_to_date_reports_none_urgency(self, runner, monkeypatch):
         """Current == latest → no update, urgency none."""
-        from miri_py.core import http
+        from miri_framework import http
         from miri_py.core.version_manager import VersionManager
 
-        body = json.dumps({"info": {"version": VersionManager.get_version()}})
+        body = json.dumps({"tag_name": f"v{VersionManager.get_version()}"})
         monkeypatch.setattr(
             http,
             "http_fetch",
-            lambda url, accept=None, json_body=None: http.FetchResult(
-                status=HTTPStatus.OK,
-                body=body if json_body is None else '{"vulns": []}',
-            ),
+            lambda url, **_: http.FetchResult(status=HTTPStatus.OK, body=body),
         )
         result = runner.invoke(miri, ["check-update", "--json"])
         payload = json.loads(result.stdout)
@@ -186,82 +178,52 @@ class TestCheckUpdate:
         assert payload["urgency"] == "none"
 
 
-class TestDescribeSafetyFields:
-    """MIRI-CLI-040/041: machine-readable destructive/mutating annotations.
+class TestDescribeV2:
+    """--describe is describe-v2: reach, model use and codes on every command.
 
-    Feature-detected against the vendored cli-describe-v1 schema: the
-    fields were stripped while the schema was additionalProperties:false
-    without them, and emit since the 0.2-draft re-pin declared them.
+    MIRI-CLI-040/041 read the safety marks, 041 and 026 read `open_world`,
+    CLIX-001 reads `uses_model`, and the judge reads `error_codes` for a v2
+    subject in place of miri-cli.json.
     """
 
-    def test_fields_track_the_vendored_schema(self, runner):
-        """Safety fields appear exactly when the schema declares them,
-        and the document validates either way."""
-        from miri_py.features.meta.cli.describe import _schema_declares_safety_fields
+    @pytest.fixture(scope="class")
+    def document(self) -> dict:
+        """miri's own --describe.
 
-        declared = _schema_declares_safety_fields()
-        result = runner.invoke(miri, ["--describe"])
-        document = json.loads(result.stdout)
-        for command in document["commands"]:
-            assert ("destructive" in command) is declared
-            assert ("mutating" in command) is declared
+        Returns:
+            The parsed document.
+        """
+        result = CliRunner().invoke(miri, ["--describe"])
+        return json.loads(result.stdout)
+
+    def test_it_is_v2_and_validates(self, document: dict) -> None:
+        """schema_version "2", and the vendored describe-v2 schema accepts it."""
+        assert document["schema_version"] == "2"
         jsonschema.validate(document, DESCRIBE_SCHEMA)
 
-    def test_annotations_light_up_when_schema_declares_them(self, monkeypatch):
-        """With a declaring schema, score --execute is flagged destructive."""
-        from miri_py.app.cli import miri as group
-        from miri_py.features.meta.cli import describe
+    @pytest.mark.conformance("MIRI-CLIX-001")
+    def test_every_command_answers_all_four(self, document: dict) -> None:
+        """An absent mark is a question nobody answered, so none is absent."""
+        for command in document["commands"]:
+            for mark in ("mutating", "destructive", "open_world", "uses_model"):
+                assert isinstance(command[mark], bool), (command["name"], mark)
+            assert "VALIDATION" in command["error_codes"], command["name"]
 
-        monkeypatch.setattr(describe, "_schema_declares_safety_fields", lambda: True)
-        document = describe.build_describe_document(group)
-
+    def test_the_marks_say_what_the_commands_do(self, document: dict) -> None:
+        """score --execute is destructive, build writes and reaches, version does neither."""
         by_name = {command["name"]: command for command in document["commands"]}
+        flags = {flag["name"]: flag for flag in by_name["score"]["flags"]}
+
         assert by_name["score"]["destructive"] is True
-        execute_flag = next(
-            flag for flag in by_name["score"]["flags"] if flag["name"] == "--execute"
-        )
-        assert execute_flag["destructive"] is True
+        assert flags["--execute"]["destructive"] is True
         assert by_name["build"]["mutating"] is True
+        assert by_name["build"]["open_world"] is True
+        assert by_name["check-update"]["open_world"] is True
+        assert by_name["score"]["open_world"] is False
+        assert flags["--network"]["open_world"] is True
         assert by_name["version"]["destructive"] is False
-
-
-class TestSafetyFieldDetector:
-    """Round-4 regression: the detector must read Draft-07 `definitions`."""
-
-    def test_reads_draft07_definitions(self):
-        from miri_py.features.meta.cli.describe import _declares_safety_fields
-
-        schema = {"definitions": {"flag": {"properties": {"destructive": {}}}}}
-        assert _declares_safety_fields(schema) is True
-
-    def test_reads_newer_defs_spelling(self):
-        from miri_py.features.meta.cli.describe import _declares_safety_fields
-
-        schema = {"$defs": {"flag": {"properties": {"destructive": {}}}}}
-        assert _declares_safety_fields(schema) is True
-
-    def test_real_vendored_schema_is_read_not_missed(self):
-        """Against the real schema the answer reflects its content — and
-        flips to True the moment upstream declares the field (no code
-        change at that re-pin)."""
-        import json as json_module
-        from importlib import resources
-
-        from miri_py.features.meta.cli.describe import (
-            _declares_safety_fields,
-            _schema_declares_safety_fields,
-        )
-
-        schema = json_module.loads(
-            (
-                resources.files("miri_py") / "schemas" / "cli-describe-v1.json"
-            ).read_text()
-        )
-        declared = "destructive" in schema.get("definitions", {}).get("flag", {}).get(
-            "properties", {}
-        )
-        assert _declares_safety_fields(schema) is declared
-        assert _schema_declares_safety_fields() is declared
+        assert by_name["version"]["open_world"] is False
+        assert not any(command["uses_model"] for command in document["commands"])
 
 
 class TestDeprecationCoherence:
@@ -272,7 +234,7 @@ class TestDeprecationCoherence:
         """Every deprecated surface carries a complete lifecycle block.
 
         Commands and flags are both surfaces a caller invokes and both
-        carry a lifecycle in cli-describe-v1, so a deprecation is checked
+        carry a lifecycle in describe-v2, so a deprecation is checked
         wherever it lives rather than only on commands.
         """
         from miri_py.core.deprecations import DEPRECATIONS
@@ -338,7 +300,7 @@ class TestDeprecationCoherence:
         }
         # A flag-scoped deprecation is announced under the surface name
         # the changelog uses (`--format json`), while the lifecycle block
-        # hangs on the carrier flag — cli-describe-v1 has no slot for a
+        # hangs on the carrier flag — describe-v2 has no slot for a
         # retiring CHOICE. Resolve through the record so the two surfaces
         # are compared on the same key.
         for entry in DEPRECATIONS:

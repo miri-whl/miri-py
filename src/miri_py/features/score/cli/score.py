@@ -353,7 +353,12 @@ def _fail(
         Never returns; the process exits.
     """
     if machine:
-        emit_error(error.code, error.message, exit_code=error.exit_code)
+        emit_error(
+            error.code,
+            error.message,
+            exit_code=error.exit_code,
+            legacy_code=error.legacy_code,
+        )
     console.print(f"[red]✗ {error.message}[/red]")
     ctx.exit(error.exit_code)
 

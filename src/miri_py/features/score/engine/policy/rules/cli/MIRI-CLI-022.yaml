@@ -1,9 +1,8 @@
-# Advisory sources declared and non-empty.
+# Every advisory source is well-formed, one covers the tool itself (or
+# advisory_coverage is none and a security policy is named), and an
+# authoritative source names the ecosystem the purl is distributed in. This
+# rule checked only that the array was there and not empty.
 check: MIRI-CLI-022
 rule:
-  operator: cli.invoke
-  argv: [--describe]
-  expect:
-    stdout_json:
-      advisory_sources: {exists: true}
-    stdout_not_matches: ['"advisory_sources": \[\]']
+  operator: native
+  binding: miri_framework.cli_checks:check_advisory_sources

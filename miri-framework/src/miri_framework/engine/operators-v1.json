@@ -55,7 +55,7 @@
       }
     },
     "cli.invoke": {
-      "description": "Invoke the family's configured subject (its own CLI) with argv and assert the machine contract: exit code, fields of the JSON envelope on stdout addressed by dotted path, and regex constraints on raw output. One violation per failed expectation, each naming expected and actual. The subject argv comes from configuration (families.<family>.subject), never from the rule - a rule says WHAT must hold, wiring says WHO is under test. stderr_matches and stderr_not_matches apply the same regex semantics to the diagnostic channel.",
+      "description": "Invoke the family's configured subject (its own CLI) with argv and assert the machine contract: exit code, fields of the JSON envelope on stdout addressed by dotted path, and regex constraints on raw output. One violation per failed expectation, each naming expected and actual. The subject comes from the run (--subject) or from configuration (families.<family>.subject), never from the rule - a rule says WHAT must hold, the run says WHO is under test. Placeholders: {command} (with `command`), {removed_surface} as an argv item (each surface the subject's miri-cli.json lists as removed; none makes the rule not applicable), {declared_codes} as an item of an `in` list (the codes the subject adds to the standard's), and {describe:<dotted.path>} (a value from the subject's --describe). stderr_matches and stderr_not_matches apply the same regex semantics to the diagnostic channel.",
       "arguments": {
         "type": "object",
         "additionalProperties": false,
@@ -151,6 +151,23 @@
           "stdin": {
             "type": "string",
             "description": "Text written to the subject's stdin. Omitted, the stream is closed - a subject that reads gets end-of-file rather than a hang."
+          },
+          "command": {
+            "description": "Choose the command from the subject's --describe by what it is, rather than naming it ({} admits every command): {command} in argv and the expectations stands for the first command admitted, or for each with `each`. A subject whose --describe is unusable, or lists no such command, fails the rule.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mutating": {
+                "type": "boolean"
+              },
+              "destructive": {
+                "type": "boolean"
+              }
+            }
+          },
+          "each": {
+            "description": "Run once per command `command` admits, for a check that says every command.",
+            "type": "boolean"
           }
         }
       }

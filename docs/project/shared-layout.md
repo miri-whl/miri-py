@@ -2,7 +2,7 @@
 
 # miri's shared layout: the judge comes first
 
-**Status: an audit and a plan. The owner decided D1 to D18 on December 20, 2026; nothing is built yet.** Measured on December 20, 2026, on `main` at
+**Status, December 22, 2026: J0 is merged (#96). J1, J2 and J3's core are built on `feat/shared-layout-j2-error-codes` and not yet merged. No other step has started. The owner decided D1 to D18 on December 20, 2026.** Measured on December 20, 2026, on `main` at
 `7c802a8`, the commit tagged `v0.12.0`. Every claim about miri was checked against that commit with a
 command. A [PDF](shared-layout.pdf) of this page has the same content and figures.
 
@@ -266,24 +266,24 @@ size.
 
 *Figure 4. The steps, with their size in working days.*
 
-| Step | What it does |
-|---|---|
-| J0 | Corrects what is out of date |
-| J1 | Guards the judge, and gates `analyze_code` |
-| J2 | Brings the error codes in line, and keeps stdout clean under `--json` |
-| J3 | Makes the CLI rules work on any product |
-| J4 | Writes the 15 missing CLI MUST rules |
-| J5 | Adds the MCP checks |
-| J6 | Sends the proposals to the standard |
-| J7 | Lets other repos' CI install miri |
-| C1 | Adds `uses_model` and `open_world` to `--describe` |
-| C2 | Publishes output schemas on the producer's tools |
-| C3 | Brings the discovery server into the command table |
-| C4 | Finishes the single command table |
-| B1 | Adds the wheel's digest to the report |
-| M1 | Keeps model SDKs out with a test, and labels untrusted text |
-| X1 | Writes miri's own sandbox profile |
-| L1 | Does the layout moves, after 0.14.0 |
+| Step | What it does | Status, December 22 |
+|---|---|---|
+| J0 | Corrects what is out of date | Merged (#96) |
+| J1 | Guards the judge, and gates `analyze_code` | Built, awaiting merge |
+| J2 | Brings the error codes in line, and keeps stdout clean under `--json` | Built, awaiting merge |
+| J3 | Makes the CLI rules work on any product | Core built, awaiting merge |
+| J4 | Writes the 15 missing CLI MUST rules | Not started |
+| J5 | Adds the MCP checks | Not started |
+| J6 | Sends the proposals to the standard | Not started |
+| J7 | Lets other repos' CI install miri | Not started |
+| C1 | Adds `uses_model` and `open_world` to `--describe` | Not started |
+| C2 | Publishes output schemas on the producer's tools | Not started |
+| C3 | Brings the discovery server into the command table | Not started |
+| C4 | Finishes the single command table | Not started |
+| B1 | Adds the wheel's digest to the report | Not started |
+| M1 | Keeps model SDKs out with a test, and labels untrusted text | Not started |
+| X1 | Writes miri's own sandbox profile | Not started |
+| L1 | Does the layout moves, after 0.14.0 | Not started |
 
 Every step has a "done when" line in the plan, which a test or command can check.
 

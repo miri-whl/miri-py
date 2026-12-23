@@ -57,7 +57,6 @@ from .identity import (
     check_purl_coherence,
     check_sbom_presence,
     check_sbom_purls,
-    check_update_check,
 )
 from .network import (
     check_publish_attestations,
@@ -77,6 +76,7 @@ from .tiered import (
     check_manifest_tiered,
     check_quickstart_tiered,
 )
+from .update_check import check_update_check
 
 __all__ = [
     "CheckImpl",

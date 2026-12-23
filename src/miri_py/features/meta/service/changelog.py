@@ -14,8 +14,15 @@ from typing import Final
 from packaging.version import InvalidVersion, Version
 
 from miri_framework.cli.distribution import ChangelogPayload, Release
+from miri_framework.cli.output import ErrorCode
 
+from ....constants.errors import ExitCode
 from ....core.deprecations import deprecations_in
+from ....core.service import ServiceError
+
+ERROR_SINCE_NOT_A_VERSION: Final[str] = (
+    "--since {value!r} is not a version; give one such as 0.11.0"
+)
 
 # The authoritative release history, newest last. Surfaces named here are
 # CLI commands/flags; schema bumps and exit-code changes belong here too.
@@ -220,6 +227,179 @@ RELEASES: Final[tuple[Release, ...]] = (
         ],
         deprecated=list(deprecations_in("0.12.0")),
     ),
+    Release(
+        version="0.14.0",
+        added=[
+            "conformance --subject runs the cli family against another "
+            "program, given as one command line. A rule picks the commands "
+            "it calls from that program's --describe: a command marked "
+            "mutating runs only with --help, and a read-only one may also "
+            "get an option no CLI has, which its parser refuses before doing "
+            "any work",
+            "conformance --declarations names the subject's miri-cli.json, "
+            "and --subject alone reads the one in the current folder: the "
+            "error codes the program adds to the standard's five, and the "
+            "surfaces it removed. The file's JSON Schema ships as "
+            "miri_framework/operators/miri-cli-v1.json, and miri ships its "
+            "own miri-cli.json",
+            "the conformance report's subject field: the command line "
+            "judged, or null when miri judges itself. A check whose "
+            "condition does not apply, such as removed surfaces when none "
+            "is declared, counts as covered, and the summary shows how many",
+            "analyze-code --dry-run lists the tools a run would use, and "
+            "which of them run the project's own build code, and runs "
+            "nothing",
+            "serve's plan_analyze_code tool: analyze_code runs project code "
+            "(its miri row builds a wheel, and pyroma builds the source "
+            "folder), so it now needs that plan tool's confirm token like "
+            "the other gated tools",
+            "each release attaches a CycloneDX SBOM of what the wheel "
+            "installs (miri_py-<version>.cdx.json) and osv-advisories.zip, "
+            "an OSV archive of miri's own advisories; SHA256SUMS covers both",
+            '[tool.miri.lifecycle] artifact_kind = "tool" marks a wheel '
+            "that ships no import API; generate writes it to "
+            "lifecycle.json, and score excludes such a wheel from the five "
+            "checks the standard says judge a library (the sdk manifest, "
+            "usage patterns, the quickstart, runnable examples and the "
+            "discovery API), naming the reason. A wheel that declares "
+            "nothing is a "
+            "library",
+            "a declared purl may carry {version}, which generate replaces "
+            "with the release version, so the purl is written once",
+            "conformance judges the cli family's first extension check "
+            "(SHOULD): every command in a describe-v2 document says whether "
+            "it calls a model. A describe-v1 document is excluded from it",
+            "conformance --previous FILE takes the previous release's saved "
+            "--describe, and the checks that compare releases run only with "
+            "it; without it they are forfeited as "
+            "previous_release_unavailable",
+            "conformance --network lets the judge reach the network itself; "
+            "without it the checks that need it are forfeited as "
+            "network_unavailable. serve's conformance tool takes both, and "
+            "is marked open-world",
+            "each outcome in the conformance report carries skip_reason, so "
+            "a skipped check says whether it has no rule yet, needs "
+            "--previous or --network, or does not apply",
+            "--describe is describe-v2 (schema_version 2). Each command says "
+            "whether it reaches off the machine (open_world: check-update, "
+            "build, analyze-code, serve and conformance do), whether it "
+            "calls a language model (uses_model, false on every command), "
+            "and which error codes it can raise; the --network flag is "
+            "marked open_world",
+            "conformance judges three more identity checks: a deprecated or "
+            "end-of-life CLI names its successor, a private CLI declares an "
+            "advisory source besides public OSV, and a CLI distributed from "
+            "its repository (pkg:generic with repository_url) carries its "
+            "module list or names an SBOM for the release. With --network "
+            "the judge fetches that SBOM and checks that it is CycloneDX or "
+            "SPDX for the release; a token from GH_TOKEN or GITHUB_TOKEN "
+            "goes to api.github.com only. A 404 the judge can't trust, such "
+            "as GitHub's to a request without a token, forfeits the check",
+            "conformance judges three more update checks. Behind the network "
+            "trap, check-update --json must exit 0 with update_available "
+            "null; a definite answer the trap saw no request for is a "
+            "forfeit, since the client may have bypassed the proxy. No "
+            "command declared safe may reach the update host or print update "
+            "text when run bare. With --network, the judge asks the "
+            "authoritative advisory sources itself, and a record covering the "
+            "running version must make urgency security and be listed",
+        ],
+        changed=[
+            "errors use the standard's code where one of its five covers "
+            "the failure: USAGE_ERROR and INVALID_PACKAGE_PATH are published "
+            "as VALIDATION, EXECUTE_NOT_CONFIRMED as CONFIRMATION_REQUIRED, "
+            "SURFACE_REMOVED as FLAG_REMOVED, and BUSY and "
+            "UPDATE_CHECK_UNAVAILABLE as TRANSIENT. Each envelope carries "
+            "the old name as legacy_code, which the next minor release "
+            "drops",
+            "a malformed trigger event fails with VALIDATION; "
+            "VALIDATION_ERROR now means only that a project failed its gate "
+            "or the validator failed",
+            "changelog --since refuses a value that is not a version with "
+            "VALIDATION; it compared the value as text and answered ok: true",
+            "a usage error under --json leaves only the error envelope on stdout",
+            "a gated serve tool called without a confirm token is refused "
+            "with CONFIRMATION_REQUIRED, naming its plan tool; the call "
+            "failed MCP's argument validation",
+            "serve refuses a plan that would write into an installed "
+            "package, a virtual environment, or miri's own rules, scoring "
+            "code, schemas or miri.yaml, even when the project served is "
+            "miri itself",
+            "--describe marks analyze-code destructive, since it runs the "
+            "project's build code, and conformance's --subject flag, since "
+            "it starts another program; conformance still writes nothing",
+            "miri.yaml pins the standard's checks package by commit and "
+            "content digest, and the engine refuses any other package; the "
+            "package's own digest does not cover its manifest",
+            "--describe names the channel miri is on: identity.purl is "
+            "pkg:generic with the repository's URL, distribution is private, "
+            "identity.sbom names the release's SBOM, and the authoritative "
+            "advisory source is the release's osv-advisories.zip. OSV's PyPI "
+            "feed stays, for miri's dependencies only. It said pkg:pypi and "
+            "open-source, where miri has never been",
+            "check-update reads the latest release from GitHub's API with a "
+            "token from GH_TOKEN or GITHUB_TOKEN, sent to api.github.com "
+            "only, and the advisories from that release's archive. It read "
+            "PyPI, which answered 404, so update_available was always null",
+            "the cli family's rules no longer call commands only miri has, "
+            "so another CLI can pass them. The check that --describe marks "
+            "commands mutating read the destructive marks before, and now "
+            "reads the mutating ones",
+            "miri judges against standard 0.10.0 (checks package "
+            "miri_standard_checks-0.10.0, commit 8dadecc), and "
+            "upgrade-metadata targets 0.10.0",
+            "the purl check accepts pkg:generic with a repository_url "
+            "qualifier and fails pkg:generic without one; the registry "
+            "check asks no project page of a pkg:generic package; the "
+            "update-check check accepts a vcs-tags update check, and fails "
+            "one that names a different channel from the purl",
+            "miri's own lifecycle.json names the channel --describe already "
+            "did: pkg:generic with the repository's URL, private "
+            "distribution, and a vcs-tags update check on GitHub's releases",
+            "a purl with qualifiers is read as a purl: generate and the "
+            "purl check matched it with a regular expression that took "
+            "?repository_url=... as part of the version",
+            "an osv-local advisory source is written without an empty "
+            "ecosystem field",
+            "the teaching-error check for removed surfaces follows the "
+            "standard: it finds them by diffing the previous release's "
+            "--describe against the current one, adds the ones miri-cli.json "
+            "lists, and is forfeited without --previous. It ran from "
+            "miri-cli.json alone",
+            "a cli check with no rule yet is reported as not_implemented; it "
+            "said execution_disabled, which no flag recovers",
+            "miri's miri-cli.json lists only the surfaces miri removed; the "
+            "error codes moved to --describe, where the judge reads a "
+            "describe-v2 subject's codes",
+            "serve's open-world hint comes from the sets --describe "
+            "publishes, so the build and analyze_code tools, whose commands "
+            "reach the package index, are marked open-world",
+            "the support check validates the block against the standard's "
+            "support shape, describe-v2's for a v2 document and "
+            "lifecycle-v1's for v1; it checked the status alone",
+            "the advisory-sources check judges each entry's type, url and "
+            "ecosystem; that one source covers the tool itself, or that "
+            "advisory_coverage is none and a security policy is named; and "
+            "that an authoritative source names the ecosystem the purl is "
+            "distributed in. It checked only that the array was not empty",
+            "the guarded fetch moved from miri_py.core.http to "
+            "miri_framework.http, beside github_token, which replaces "
+            "miri_py's release_token, so the cli family's rules fetch through "
+            "the same guard as check-update",
+            "check-update --json says latest: null when the release manifest "
+            "can't be read, as the standard's shape gives it; it said \"\"",
+            "the check-update check runs check-update --json and judges its "
+            "shape: the five keys, an urgency from the four, and current as "
+            "--version says. The changelog check asks changelog --since for "
+            "the --previous release, or for the newest release before the "
+            "current one, and fails a release outside the bounds or one left "
+            "out. Both read --help before",
+            "build's help no longer prints colour into a pipe when "
+            "GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set. build was the "
+            "one command on rich-click, which forces a terminal under those "
+            "variables, and miri no longer depends on rich-click",
+        ],
+    ),
 )
 
 
@@ -228,21 +408,27 @@ def changelog(since_version: str | None = None) -> ChangelogPayload:
 
     Args:
         since_version: Only releases after this version; None for all.
-            A string that is not a version is compared as text, so a
-            malformed `--since` narrows the list rather than failing.
 
     Returns:
         The change feed `miri changelog --json` publishes.
+
+    Raises:
+        ServiceError: VALIDATION when `since_version` is not a version. It
+            used to be compared as text, which answered `ok: true` with a
+            list a caller took for a delta; the standard's error envelope
+            (§4) forbids accepting an invalid value and reporting success.
     """
     releases = list(RELEASES)
     if since_version is None:
         return ChangelogPayload(releases=releases)
     try:
         threshold = Version(since_version)
-    except InvalidVersion:
-        return ChangelogPayload(
-            releases=[r for r in releases if r.version > since_version]
-        )
+    except InvalidVersion as error:
+        raise ServiceError(
+            ErrorCode.VALIDATION,
+            ERROR_SINCE_NOT_A_VERSION.format(value=since_version),
+            exit_code=ExitCode.INVALID_USAGE,
+        ) from error
     return ChangelogPayload(
         releases=[r for r in releases if Version(r.version) > threshold]
     )

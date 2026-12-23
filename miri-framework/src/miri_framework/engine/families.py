@@ -25,8 +25,9 @@ from typing import Final, cast
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..config import DEFINITIONS_FROM_STANDARD, current
+from ..config import DEFINITIONS_FROM_STANDARD, StandardPin, current
 from ..constants import PROVENANCE_FILENAME
+from ..json_types import JsonObject
 from .models import CheckDefinition, CheckProvenance
 from .registry import CheckRegistryError
 
@@ -43,6 +44,13 @@ FIELD_GENERATED_AT: Final[str] = "generated_at"
 #: Keys of one row of its `families` block.
 FIELD_DIRECTORY: Final[str] = "directory"
 FIELD_CHECKLIST_VERSION: Final[str] = "checklist_version"
+ERROR_NOT_THE_PINNED_PACKAGE: Final[str] = (
+    "the installed miri-standard-checks package says it was built at "
+    "{commit} with content {digest}, but this release was tested against "
+    "{pinned_commit} with content {pinned_digest} (the standard block of "
+    "miri.yaml, which `make sync-checks` writes); reinstall the package "
+    "this release depends on rather than scoring against other rules"
+)
 
 REQUIREMENT_LEVEL_MUST: Final[str] = "MUST"
 FAMILY_TOTAL_WEIGHT: Final[int] = 100
@@ -102,6 +110,21 @@ class CheckTarget(StrEnum):
             CheckTarget.SURFACE: "MIRI-SURFACE-",
             CheckTarget.CONSUMER: "MIRI-CONSUMER-",
         }[self]
+
+    @property
+    def id_prefixes(self) -> tuple[str, ...]:
+        """Every prefix a check in this family starts with.
+
+        A family's extension checks (health only, weight 0) take the
+        family's name with an X: `MIRI-CLIX-001` belongs to the cli
+        family. The loader read only `MIRI-CLI-`, so 0.10.0's first CLIX
+        check was dropped without a word, and its weight of 0 left the
+        family's total unchanged, which is why nothing noticed.
+
+        Returns:
+            The core prefix and the extension prefix.
+        """
+        return (self.id_prefix, f"{self.id_prefix.rstrip('-')}X-")
 
     @property
     def manifest_key(self) -> str:
@@ -217,6 +240,51 @@ def _installed_standard() -> ModuleType:
     return cast(ModuleType, miri_standard_checks)
 
 
+@cache
+def standard_schema(name: str) -> JsonObject:
+    """One of the standard's JSON Schemas, as its installed package ships it.
+
+    A rule that validates part of a subject's output against the standard
+    reads the schema here, from the same package the checks come from, so
+    the two cannot drift apart. Cached and shared: a caller must not change
+    what it gets.
+
+    Args:
+        name: The schema's file name, such as `describe-v2.json`.
+
+    Returns:
+        The schema.
+    """
+    return cast(JsonObject, _installed_standard().schema(name))
+
+
+def _refuse_unpinned(commit: str, digest: str, pin: StandardPin) -> None:
+    """Refuse a checks package other than the one the product pins.
+
+    The package's own digest check passes a manifest rewritten with a new
+    digest, so the commit and the digest are compared with the pin the
+    product carries, which nothing in the package can change.
+
+    Args:
+        commit: The commit the installed package's manifest names.
+        digest: The content digest it names.
+        pin: What the product was tested against.
+
+    Raises:
+        CheckRegistryError: When either differs.
+    """
+    if (commit, digest) == (pin.checks_commit_sha, pin.content_sha256):
+        return
+    raise CheckRegistryError(
+        ERROR_NOT_THE_PINNED_PACKAGE.format(
+            commit=commit,
+            digest=digest,
+            pinned_commit=pin.checks_commit_sha,
+            pinned_digest=pin.content_sha256,
+        )
+    )
+
+
 def family_source(target: CheckTarget) -> tuple[Path, CheckProvenance]:
     """Where one family's definitions live, and what vouches for them.
 
@@ -239,8 +307,9 @@ def family_source(target: CheckTarget) -> tuple[Path, CheckProvenance]:
         Its directory, and the provenance to record for it.
 
     Raises:
-        CheckRegistryError: When the package is absent, or its contents
-            do not match the digest it declares.
+        CheckRegistryError: When the package is absent, its contents
+            do not match the digest it declares, or it is not the
+            package the product pins.
     """
     declared = current().definitions_dir
     override = declared / target.subdir if target.subdir else declared
@@ -256,9 +325,20 @@ def family_source(target: CheckTarget) -> tuple[Path, CheckProvenance]:
             "rather than trusting the rules it carries"
         )
     manifest = standard.manifest()
+    pin = current().standard_pin
+    if pin is not None:
+        _refuse_unpinned(
+            str(manifest.get(FIELD_COMMIT_SHA)),
+            str(manifest.get(FIELD_CONTENT_SHA256)),
+            pin,
+        )
     family = standard.families()[target.manifest_key]
     directory = standard.root() / family[FIELD_DIRECTORY]
-    definitions = list(directory.glob(f"{target.id_prefix}*.yaml"))
+    definitions = [
+        path
+        for prefix in target.id_prefixes
+        for path in directory.glob(f"{prefix}*.yaml")
+    ]
     return directory, CheckProvenance(
         upstream_repo=UPSTREAM_REPO,
         upstream_path=family[FIELD_DIRECTORY],
@@ -293,7 +373,7 @@ def load_family(target: CheckTarget) -> CheckFamily:
         definition = CheckDefinition.model_validate(yaml.safe_load(entry.read_text()))
         # Surface and consumer share one directory in the standard's
         # package, so the family is the prefix, not the folder.
-        if not definition.id.startswith(target.id_prefix):
+        if not definition.id.startswith(target.id_prefixes):
             continue
         checks[definition.id] = definition
 

@@ -94,7 +94,8 @@ class TestErrorEnvelope:
         payload = parse_payload(result.stdout)
         assert payload["schema_version"] == SCHEMA_VERSION
         assert payload["ok"] is False
-        assert payload["error"]["code"] == "INVALID_PACKAGE_PATH"
+        assert payload["error"]["code"] == "VALIDATION"
+        assert payload["error"]["legacy_code"] == "INVALID_PACKAGE_PATH"
         assert payload["error"]["message"]
 
     def test_error_prose_not_on_stdout(self, runner, tmp_path):
@@ -129,21 +130,22 @@ class TestParseErrorEnvelope:
         return (0 if code is None else code), out, err
 
     def test_unknown_flag_json_gets_envelope(self, monkeypatch, capsys):
-        """`miri --json score --bogus` emits USAGE_ERROR on stdout, exit 2."""
+        """`miri --json score --bogus` emits VALIDATION on stdout, exit 2."""
         code, out, err = self._run_main(
             ["--json", "score", "--bogus-flag"], monkeypatch, capsys
         )
         assert code == 2
         payload = json.loads(out)
         assert payload["ok"] is False
-        assert payload["error"]["code"] == "USAGE_ERROR"
+        assert payload["error"]["code"] == "VALIDATION"
+        assert payload["error"]["legacy_code"] == "USAGE_ERROR"
         assert "No such option" in payload["error"]["message"]
 
     def test_missing_argument_json_gets_envelope(self, monkeypatch, capsys):
         """A missing required argument is a usage error in the envelope."""
         code, out, err = self._run_main(["--json", "score"], monkeypatch, capsys)
         assert code == 2
-        assert json.loads(out)["error"]["code"] == "USAGE_ERROR"
+        assert json.loads(out)["error"]["code"] == "VALIDATION"
 
     def test_unknown_flag_human_stays_prose(self, monkeypatch, capsys):
         """Without --json the failure stays human prose on stderr."""
@@ -196,7 +198,7 @@ class TestErrorEnvelopeRichness:
         generate_error = self._error(
             ["--json", "generate", "--bogus-flag"], monkeypatch, capsys
         )
-        assert score_error["code"] == generate_error["code"] == "USAGE_ERROR"
+        assert score_error["code"] == generate_error["code"] == "VALIDATION"
         assert "miri score --help" in score_error["suggestions"][0]
         assert "miri generate --help" in generate_error["suggestions"][0]
         assert score_error["suggestions"] != generate_error["suggestions"]
@@ -206,10 +208,14 @@ class TestErrorEnvelopeRichness:
         """Only genuinely transient codes are retryable."""
         from miri_framework.cli.output import ErrorCode
 
+        assert ErrorCode.TRANSIENT.is_retryable() is True
         assert ErrorCode.UPDATE_CHECK_UNAVAILABLE.is_retryable() is True
         # A gated run refused because another is under way succeeds later.
         assert ErrorCode.BUSY.is_retryable() is True
         for code in (
+            ErrorCode.VALIDATION,
+            ErrorCode.FLAG_REMOVED,
+            ErrorCode.CONFIRMATION_REQUIRED,
             ErrorCode.USAGE_ERROR,
             ErrorCode.INVALID_PACKAGE_PATH,
             ErrorCode.VALIDATION_ERROR,

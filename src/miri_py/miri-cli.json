@@ -1,0 +1,33 @@
+{
+  "schema_version": "1",
+  "removed_surfaces": [
+    {
+      "argv": [
+        "lint"
+      ],
+      "removed_in": "0.7.0",
+      "replacement": "score"
+    },
+    {
+      "argv": [
+        "compare-agents"
+      ],
+      "removed_in": "0.2.0",
+      "replacement": ""
+    },
+    {
+      "argv": [
+        "quality-report"
+      ],
+      "removed_in": "0.2.0",
+      "replacement": "analyze-code"
+    },
+    {
+      "argv": [
+        "validate-rules"
+      ],
+      "removed_in": "0.4.0",
+      "replacement": ""
+    }
+  ]
+}

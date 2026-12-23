@@ -88,6 +88,34 @@ ENV_MIRI_EXECUTE: Final[str] = "MIRI_EXECUTE"
 ENV_FLAG_ENABLED: Final[str] = "1"
 
 
-# The release manifest `--describe` declares under update_check and
-# `check-update` reads: this distribution's PyPI JSON document.
-PYPI_JSON_URL: Final[str] = "https://pypi.org/pypi/miri-py/json"
+# Where miri is actually distributed (D6, D17): wheels attached to the
+# private repository's GitHub releases. Nothing is on PyPI, whose JSON
+# page this pointed at and which answered 404.
+SOURCE_REPOSITORY_URL: Final[str] = "https://github.com/miri-whl/miri-py"
+#: The purl the describe schema names for direct distribution:
+#: `pkg:generic` with a `repository_url` qualifier.
+PURL_TEMPLATE: Final[str] = (
+    "pkg:generic/miri-py@{version}?repository_url=" + SOURCE_REPOSITORY_URL
+)
+#: Each release's CycloneDX SBOM, which release.yml attaches beside the
+#: wheel. A `pkg:generic` purl brings MIRI-CLI-024 into scope, and this is
+#: how miri meets it.
+SBOM_URL_TEMPLATE: Final[str] = (
+    SOURCE_REPOSITORY_URL + "/releases/download/v{version}/miri_py-{version}.cdx.json"
+)
+#: The release manifest `--describe` declares and `check-update` reads.
+#: The repository is private, so it answers only with a token.
+LATEST_RELEASE_URL: Final[str] = (
+    "https://api.github.com/repos/miri-whl/miri-py/releases/latest"
+)
+UPDATE_CHECK_TYPE_GITHUB_RELEASES: Final[str] = "github-releases"
+#: miri's own advisories, as an OSV offline archive: release.yml zips the
+#: records under `security/advisories/` and attaches the zip to each
+#: release. The latest release's copy is the one that knows of advisories
+#: against older versions. MIRI-CLI-023 asks a private tool for a source
+#: besides public OSV, which has no records for it.
+ADVISORY_ARCHIVE_NAME: Final[str] = "osv-advisories.zip"
+ADVISORY_ARCHIVE_URL: Final[str] = (
+    SOURCE_REPOSITORY_URL + "/releases/latest/download/" + ADVISORY_ARCHIVE_NAME
+)
+SECURITY_POLICY_URL: Final[str] = SOURCE_REPOSITORY_URL + "/blob/main/SECURITY.md"

@@ -1,8 +1,9 @@
-# Version coherence: described identity carries a dotted version.
+# identity.version is the version --version prints. This rule only asked
+# that identity.version look like a version.
 check: MIRI-CLI-017
 rule:
   operator: cli.invoke
-  argv: [--describe]
+  argv: [--version]
   expect:
-    stdout_json:
-      identity.version: {matches: '^\d+\.\d+'}
+    exit_code: {eq: 0}
+    stdout_matches: ['(?<![\d.]){describe:identity.version}(?![\d.])']

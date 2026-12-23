@@ -66,9 +66,9 @@ The tools fall into four groups.
 
 | Group | Tools |
 |---|---|
-| Read the project | `score`, `check`, `validate`, `analyze_code`, `doctor`, `conformance`, `version`, `changelog`, `check_update` |
-| Plan a change | `plan_init`, `plan_generate`, `plan_build`, `plan_score_execute` |
-| Make the change | `init`, `generate`, `build`, `score_execute` |
+| Read the project | `score`, `check`, `validate`, `doctor`, `conformance`, `version`, `changelog`, `check_update` |
+| Plan a change | `plan_init`, `plan_generate`, `plan_build`, `plan_score_execute`, `plan_analyze_code` |
+| Make the change | `init`, `generate`, `build`, `score_execute`, `analyze_code` |
 | Follow a run | `run_status`, `cancel_run` |
 
 Beside the tools, the server keeps two resources. The first, `miri://project/score/last`, holds the last score
@@ -82,9 +82,11 @@ score to a wheel that passes. The second prompt, `fix_first_must_failure`, fixes
 
 ## The confirmation step
 
-`init`, `generate`, `build` and `score_execute` each need a `confirm` token. Their plan tools hand the tokens out,
-one with each plan. A plan is the command's dry run. It lists every file the run would write, or every example it
-would execute. Here is `plan_build` on a small project called greet, trimmed to its first document:
+`init`, `generate`, `build`, `score_execute` and `analyze_code` each need a `confirm` token. Their plan tools hand
+the tokens out, one with each plan. A plan is the command's dry run. It lists every file the run would write, every
+example it would execute, or every quality tool it would run. `analyze_code` is in this group because two of its
+parts build the project: the deprecated miri row, and pyroma. Building runs the project's `setup.py` or build
+backend. Here is `plan_build` on a small project called greet, trimmed to its first document:
 
 ```json
 {
@@ -110,16 +112,19 @@ would execute. Here is `plan_build` on a small project called greet, trimmed to 
 }
 ```
 
-The agent shows you that plan and calls `build` with the token only once you agree. The token is bound to the
-tool, to the arguments the plan was made with, and to the plan itself. It is also bound to the contents of every
-file the run reads: the project's files for `init`, `generate` and `build`, and the wheel for `score_execute`. It
-lasts ten minutes and starts one run. `build` refuses the token for other arguments, or once a file in the project
-has been edited since the plan, even when the plan still lists the same files. When the server restarts, every
-token it handed out lapses.
+The agent shows you that plan and calls `build` with the token only once you agree. The token is bound to the tool, to
+the arguments the plan was made with, and to the plan itself. It is also bound to the contents of every file the run
+reads: the project's files for `init`, `generate`, `build` and `analyze_code`, and the wheel for `score_execute`. It
+lasts ten minutes and starts one run. `build` refuses the token for other arguments, or once a file in the project has
+been edited since the plan, even when the plan still lists the same files. When the server restarts, every token it
+handed out lapses.
 
-miri itself writes only inside the project. If a symbolic link would carry one of its writes out, the plan is
-refused, and the run checks again when it starts. The build backend is the project's own code, though, and so are
-the examples `score_execute` runs. That code writes wherever it says, and that is why both wait for your word.
+miri itself writes only inside the project. If a symbolic link would carry one of its writes out, the plan is refused,
+and the run checks again when it starts. A plan is also refused when it would write into an installed package or a
+virtual environment, or into what judges a score: the standard's checks, miri's rules and scoring code, its schemas
+and its `miri.yaml`. When the project is miri itself, those lie inside it. The build backend is the project's own
+code, though, and so are the examples `score_execute` runs. That code writes wherever it says, and that is why both
+wait for your word.
 
 A call without a valid token writes nothing. Its answer is an error that names the way forward:
 
@@ -175,8 +180,8 @@ The answer is always a `runs` list, even for one run. A finished run carries the
 ```
 
 `cancel_run` stops a run at its next step. The server makes one gated run at a time. While a run is under way,
-it refuses another gated call with `BUSY`. That error is retryable, because the refused call does not spend its
-token. That token is still checked on the retry, though, and a build changes what it confirmed: the build
+it refuses another gated call with `TRANSIENT`, which carries `legacy_code: "BUSY"` for callers that knew the old
+name. That error is retryable, because the refused call does not spend its token. That token is still checked on the retry, though, and a build changes what it confirmed: the build
 regenerates the agent-metadata and writes `dist/`. After a build, the agent plans again.
 
 Scoring the wheel that build made gave greet 43 of 48 points. That is a conformance score of 90. Its health score

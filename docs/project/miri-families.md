@@ -176,11 +176,11 @@ Only MIRI-CLI applies. If the CLI ships as a Python wheel, that wheel also gets 
 
 **Subject:** the program's argv. miri starts the program and reads its `--describe`, its `--json`
 output and its error envelope, none of which depends on the program's language. For the few details
-`--describe` can't give, the subject names a small standalone file. That file is never `pyproject.toml`,
-which only Python projects have.
+`--describe` can't give, miri reads a small standalone file, `miri-cli.json`. That file is never
+`pyproject.toml`, which only Python projects have.
 
 ```bash
-miri conformance --family cli --subject ./target/release/mytool --json    # proposed (#82)
+miri conformance --family cli --subject ./target/release/mytool --json    # J3 (#82)
 ```
 
 **When:** in the dev loop, against the binary you just built. In CI, the same command runs after the
@@ -188,7 +188,7 @@ build step and fails the job on a MUST failure. At release, five CLI checks (030
 `--describe` against the current one to catch a command removed without warning, and MIRI-CLI-028 needs
 the network to check advisories.
 
-**Today:** this doesn't run, because `miri conformance` takes no subject and always runs miri itself.
+**Today:** this runs once J3 (#82) merges. It is built on a branch and awaits review.
 
 ### Scenario 3: an MCP server only
 
@@ -231,7 +231,7 @@ MIRI-MCP's level 1 and all of MIRI-SURFACE. MIRI-CONSUMER judges a third part, `
 
 ```bash
 miri score dist/arghos-1.4.0-py3-none-any.whl                # today
-miri conformance --family cli --subject arghos --json        # proposed (#82)
+miri conformance --family cli --subject arghos --json        # J3 (#82)
 miri conformance --family mcp --subject "arghos mcp" --json  # proposed (#84)
 ```
 
@@ -334,7 +334,8 @@ Running `miri conformance` on miri today gives these results:
 | `--family consumer` | 18 | 15 | 15 | 3 | undetermined |
 
 Each family's subject is fixed in `src/miri_py/miri.yaml`: the CLI family runs `python -m miri_py`, and
-SURFACE runs `python -m miri_py mcp`. `miri conformance` has no option to point either family elsewhere.
+SURFACE runs `python -m miri_py mcp`. J3 (#82) adds `--subject`, which points the CLI family at another
+program. Nothing yet points SURFACE elsewhere.
 In the CLI family, the 15 MUSTs without a rule are 006, 021, 023, 024, 026, 027, 028, 030, 031, 032, 034,
 035, 036, 037 and 038. The command exits 1 only when a check fails, so a CI job that ran it today would
 pass with those 15 MUSTs unchecked.

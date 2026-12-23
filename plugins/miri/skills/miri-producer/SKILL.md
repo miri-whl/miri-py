@@ -48,18 +48,18 @@ loop for the person. Each takes an optional `wheel`.
 |---|---|
 | `score` | Scores a wheel without running it; checks that would run its examples come back unassessed. |
 | `check`, `validate` | Read the project's MIRI layout and its agent-metadata documents. |
-| `analyze_code` | Runs the code-quality tools on the project. |
 | `doctor`, `version`, `changelog`, `check_update`, `conformance` | Questions about miri itself. |
-| `plan_init`, `plan_generate`, `plan_build`, `plan_score_execute` | Say what the gated tool would do, and return its `confirm` token. |
+| `plan_init`, `plan_generate`, `plan_build`, `plan_score_execute`, `plan_analyze_code` | Say what the gated tool would do, and return its `confirm` token. |
 | `init`, `generate` | Write into the project, with a token. |
 | `build` | Runs the project's build backend and writes the wheel, with a token, in the background. |
 | `score_execute` | Scores the wheel by running its examples, with a token, in the background. |
+| `analyze_code` | Runs the code-quality tools on the project, with a token. Its miri row and pyroma build the project, which runs its code. |
 | `run_status`, `cancel_run` | Follow a background run, or stop it at its next step. |
 
 ## Asking before acting
 
-`init`, `generate`, `build` and `score_execute` write into the project or
-run its code. Each needs the token its plan tool returned, and the token
+`init`, `generate`, `build`, `score_execute` and `analyze_code` write into
+the project or run its code. Each needs the token its plan tool returned, and the token
 is the person's consent, not yours:
 
 - Show the plan first. For `init` and `generate` it is the `planned`
@@ -67,8 +67,9 @@ is the person's consent, not yours:
   the `build_command` it runs, the `output_dir`, the `metadata_documents`
   it regenerates and the `existing_artifacts` there. Its `artifacts` stays
   empty until the run names the files it built. For `score_execute` it is
-  the code it would run. Call the gated tool only after the person says
-  yes to that plan.
+  the code it would run. For `analyze_code` it is the `tools` it would
+  run and the `runs_project_code` among them. Call the gated tool only
+  after the person says yes to that plan.
 - A token starts one run. It lapses at `confirm_expires_utc`, ten minutes
   after the plan, and binds the arguments, the plan and the contents of
   the files the run reads. A different argument, or a project or wheel
@@ -77,12 +78,14 @@ is the person's consent, not yours:
   new plan, then wait for a yes to it, even when it matches the old one.
   A restarted server has lapsed every token it issued.
 - The server makes one gated run at a time. A gated call while another is
-  under way is refused with `BUSY`. That code is retryable and the token
+  under way is refused with `TRANSIENT` (`legacy_code: BUSY`). That code is retryable and the token
   is not spent: wait on `run_status`, then call again. The retry still
   checks the token, so after a run that changed the project (a build
   does) it is refused with `CONFIRMATION_REQUIRED`. Plan again then.
 - A plan that would have miri write through a symbolic link out of the
-  project is refused with `USAGE_ERROR`, before any token is issued. The
+  project is refused with `VALIDATION`, before any token is issued. So is
+  a plan that would write into an installed package, a virtual
+  environment, or miri's own rules and scoring code. The
   build backend and the examples `score_execute` runs are the project's
   own code, and write where that code says.
 

@@ -14,7 +14,6 @@ an artifact.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping, Sequence
 from importlib import resources
 from typing import Final
@@ -28,10 +27,13 @@ from pydantic import (
     ValidationError,
 )
 
+from miri_framework.purl import Purl
+
 from .....core.json_types import JsonObject
 from .....core.lifecycle import (
     AdvisorySource,
     AdvisorySourceKind,
+    ArtifactKind,
     SupportBlock,
     SupportStatus,
     UpdateCheckBlock,
@@ -55,16 +57,10 @@ ADVISORY_TYPE_OSV: Final[str] = "osv"
 UPDATE_CHECK_TYPE_PYPI_JSON: Final[str] = "pypi-json"
 PYPI_JSON_URL_TEMPLATE: Final[str] = "https://pypi.org/pypi/{name}/json"
 
-#: Any purl, not only a PyPI one. `lifecycle-v1.json` constrains
-#: `identity.purl` with `^pkg:[a-z][a-z0-9.+-]*/.+@.+`, so a package
-#: distributed outside a Python index may name its own type. This
-#: builder hard-coded `pkg:pypi/` for every artifact it ever wrote,
-#: including the private ones `[tool.miri.lifecycle]` was added to stop
-#: overclaiming for: a team shipping release assets could declare the
-#: registry, the advisory sources and the update check truthfully, and
-#: still had a PyPI purl asserted on its behalf in the one field every
-#: advisory lookup joins on. Two consumers reported it independently.
-PURL_ANY_TYPE_PATTERN: Final[str] = r"^pkg:([a-z][a-z0-9.+-]*)/(.+)@(.+)$"
+#: Where a declared purl takes the release version, so a project names
+#: its channel once rather than editing the purl at every release:
+#: `pkg:generic/thing@{version}?repository_url=https://...`.
+PURL_VERSION_SLOT: Final[str] = "{version}"
 
 #: `pkg:pypi/<name>@<version>`, the default when nothing is declared.
 PURL_PYPI_TEMPLATE: Final[str] = "pkg:pypi/{name}@{version}"
@@ -90,6 +86,7 @@ DOCUMENT_KEY_ORDER: Final[tuple[str, ...]] = (
     "advisory_sources",
     "update_check",
     "support",
+    "artifact_kind",
     "vex",
 )
 
@@ -123,14 +120,18 @@ def _coherent_purl(declared: str | None, normalized: str, version: str) -> str:
     """
     if not declared:
         return PURL_PYPI_TEMPLATE.format(name=normalized, version=version)
-    match = re.match(PURL_ANY_TYPE_PATTERN, declared.strip())
-    if match is None:
+    # Any purl type the schema admits, not only `pkg:pypi`: a package
+    # outside a Python index names its own. Parsed rather than matched,
+    # because `pkg:generic/x@1.0?repository_url=...` carries qualifiers
+    # after its version and a regular expression read them as part of it.
+    declared = declared.strip().replace(PURL_VERSION_SLOT, version)
+    parsed = Purl.parse(declared)
+    if parsed is None:
         raise LifecycleBuildError(
             f"[tool.miri.lifecycle] purl {declared!r} is not a purl with a "
             "version: expected pkg:<type>/<name>@<version>"
         )
-    _, path, declared_version = match.group(1), match.group(2), match.group(3)
-    name = path.rsplit("/", 1)[-1]
+    name, declared_version = parsed.name, parsed.version
     if normalize_name(name) != normalized:
         raise LifecycleBuildError(
             f"[tool.miri.lifecycle] purl names {name!r}, but this "
@@ -141,7 +142,7 @@ def _coherent_purl(declared: str | None, normalized: str, version: str) -> str:
             f"[tool.miri.lifecycle] purl pins version {declared_version!r}, "
             f"but this release is {version!r}"
         )
-    return declared.strip()
+    return declared
 
 
 class IdentityBlock(BaseModel):
@@ -218,6 +219,8 @@ class LifecycleDraft(BaseModel):
         advisory_sources: Where advisories are published.
         update_check: How a consumer learns about new releases.
         support: The package's lifecycle status.
+        artifact_kind: `library` or `tool`, written only when declared:
+            absent means library (lifecycle-v1, 0.10.0).
         vex: Where the VEX document is published, when one is.
     """
 
@@ -229,6 +232,7 @@ class LifecycleDraft(BaseModel):
     advisory_sources: list[AdvisorySource] = Field(default_factory=list)
     update_check: UpdateCheckBlock = Field(default_factory=UpdateCheckBlock)
     support: SupportBlock = Field(default_factory=SupportBlock)
+    artifact_kind: ArtifactKind | None = Field(default=None)
     vex: str | None = Field(default=None)
 
     def as_document(self) -> JsonObject:
@@ -284,6 +288,7 @@ class LifecycleBuilder:
         update_check: UpdateCheckBlock | Mapping[str, JsonValue] | None = None,
         support: SupportBlock | Mapping[str, JsonValue] | None = None,
         vex: str | None = None,
+        artifact_kind: str | None = None,
     ) -> JsonObject:
         """Build a lifecycle.json document with open-source defaults.
 
@@ -293,7 +298,8 @@ class LifecycleBuilder:
             distribution: "open-source" (defaults injected per spec §4.1) or
                 "private" (registry and advisory_sources must be supplied).
             purl: The package URL to declare. Defaults to
-                `pkg:pypi/<normalized>@<version>`. A package distributed
+                `pkg:pypi/<normalized>@<version>`. `{version}` in it takes
+                the release version. A package distributed
                 outside a Python index declares its own type here; the
                 name and version components must still agree with the
                 distribution, because MIRI-PY-019 clauses 1 and 2 hold
@@ -308,6 +314,9 @@ class LifecycleBuilder:
                 the PyPI JSON API for open-source distribution.
             support: Overriding support block; defaults to active status.
             vex: URL of a VEX document, when one exists.
+            artifact_kind: `library` or `tool`, when declared. A tool is
+                excluded from the five checks that judge a library's
+                import API (0.10.0).
 
         Returns:
             A dict validating against lifecycle-v1.json.
@@ -360,6 +369,7 @@ class LifecycleBuilder:
                 advisory_sources=list(advisory_sources or []),
                 update_check=update_check or UpdateCheckBlock(),
                 support=support or SupportBlock(),
+                artifact_kind=artifact_kind,
                 vex=vex,
             )
         except ValidationError as error:

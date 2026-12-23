@@ -66,6 +66,41 @@ poetry run miri doctor     # 34 checks; System Status: HEALTHY
 Run `miri doctor` when something behaves oddly. It reports the Python environment, the external analysis tools it can
 find, and where the check definitions are being read from.
 
+### In another repository's CI
+
+A workflow in another repository can't read a private repository's releases with its own `GITHUB_TOKEN`. It needs a
+token that can read miri-py, stored as a secret in the repository that runs miri.
+
+1. Create a fine-grained personal access token. Set its resource owner to `miri-whl`, give it access to the
+   `miri-py` repository only, and grant one permission: **Contents**, read-only. Give it an expiry date.
+2. In the repository that will run miri, add the token as an Actions secret named `MIRI_TOKEN`.
+3. Add a step that downloads the release wheel, checks its digest, and installs it:
+
+```yaml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install miri
+        env:
+          GH_TOKEN: ${{ secrets.MIRI_TOKEN }}
+          MIRI_VERSION: "0.12.0"
+        run: |
+          gh release download "v${MIRI_VERSION}" --repo miri-whl/miri-py \
+            --pattern "miri_py-${MIRI_VERSION}-py3-none-any.whl" --pattern SHA256SUMS
+          sha256sum --ignore-missing -c SHA256SUMS
+          pip install "miri_py-${MIRI_VERSION}-py3-none-any.whl"
+          miri --version
+```
+
+`gh` comes installed on GitHub's hosted runners. Pin `MIRI_VERSION` rather than reading the latest release, so a new
+miri release can't change your build's verdict between two runs of the same commit. `--ignore-missing` lets the
+check pass with only the wheel downloaded, since `SHA256SUMS` also lists the release's SBOM and advisory archive.
+
+Keep `GH_TOKEN` set on later steps that run `miri check-update`. It reads the latest release from GitHub's API with
+that token, and without one it answers `update_available: null`. miri sends the token to `api.github.com` and to no
+other host.
+
 ### Installing beside your own tools
 
 miri is meant to live in the environment it reports on, so its runtime pins are kept loose enough to let it. It

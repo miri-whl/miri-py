@@ -6,15 +6,21 @@ the meta feature's `service/changelog.py`; this command renders what it returns.
 
 from __future__ import annotations
 
+from typing import Final
+
 import click
 
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.output import emit_success, json_output_option
 
+from ....core.service import ServiceError
+from ....core.service_bridge import report_service_error
 from ..service.changelog import changelog as release_changes
 
+COMMAND_NAME: Final[str] = "changelog"
 
-@click.command("changelog")
+
+@click.command(COMMAND_NAME)
 @click.option(
     "--since",
     "since_version",
@@ -36,7 +42,10 @@ def changelog(ctx: click.Context, since_version: str | None) -> bool:
     """
     miri_ctx = MIRIContext.of(ctx)
 
-    payload = release_changes(since_version)
+    try:
+        payload = release_changes(since_version)
+    except ServiceError as error:
+        report_service_error(miri_ctx, error, COMMAND_NAME)
     releases = payload.releases
 
     if miri_ctx.json_output:

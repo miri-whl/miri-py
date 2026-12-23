@@ -1,13 +1,19 @@
-# Removed-surface honesty: a removed command answers SURFACE_REMOVED on
-# the machine channel, so an agent on an older --describe can tell
-# removed from mistyped. validate-rules was removed in 0.4.0.
+# Removed-surface honesty: each surface the subject's miri-cli.json lists
+# as removed answers with a structured error, not a parse failure, so an
+# agent on an older --describe can tell removed from mistyped. The code is
+# the standard's FLAG_REMOVED (error-envelope.md §4) or one the tool
+# declares. The check is conditional: a tool that removed nothing has
+# nothing to call, and the rule reports not applicable. This rule called
+# miri's `validate-rules`; miri now lists its removals in its own
+# miri-cli.json.
 check: MIRI-CLI-033
 rule:
   operator: cli.invoke
-  argv: [validate-rules, --json]
+  argv: [--json, "{removed_surface}"]
   expect:
     exit_code: {ne: 0}
     stdout_json:
       ok: {eq: false}
-      error.code: {eq: SURFACE_REMOVED}
-      error.message: {matches: removed}
+      error.code: {in: [FLAG_REMOVED, "{declared_codes}"]}
+      error.retryable: {eq: false}
+      error.suggestions: {exists: true}

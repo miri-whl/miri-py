@@ -1,6 +1,6 @@
 {
   "source": "miri-whl/miri-standard examples/fixtures/python",
-  "commit_sha": "20af27dd751b5fdde28aed777c1d0adc81717e19",
+  "commit_sha": "8dadecc139b4033aa61bb3666a6f0b85ce2f5579",
   "content_sha256": "f0c96ef131b17963e4b33092878f2e743a2ef681632a4c7432ba7fee6f5b7b74",
   "arms": [
     "conforming-1.0.0",

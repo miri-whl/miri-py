@@ -1,0 +1,14 @@
+{
+  "schema_version": "1",
+  "error_codes": [
+    {
+      "code": "SURFACE_GONE",
+      "meaning": "A command a release removed; the suggestions name its replacement.",
+      "retryable": false
+    }
+  ],
+  "removed_surfaces": [
+    {"argv": ["legacy"], "removed_in": "2.0.0", "replacement": "list"},
+    {"argv": ["export"], "removed_in": "2.0.0", "replacement": "show"}
+  ]
+}

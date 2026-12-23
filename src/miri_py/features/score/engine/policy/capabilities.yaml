@@ -47,3 +47,25 @@ offline_fallbacks:
   # blanket skip would withdraw a verdict the linter could have
   # reached, which is the same error the entries above exist to avoid.
   - MIRI-PY-036
+
+# 0.10.0: five checks apply to a library only. A wheel says it is not one
+# by declaring `artifact_kind: "tool"` in lifecycle.json; absent means
+# library, and so does an absent lifecycle.json. The kind is read from
+# the declaration and never inferred from entry points or layout. The
+# runner settles this before any capability, which is the precedence
+# rule above, applied by data: 008 is a declarative rule with no code of
+# its own to do it, and 015 needs execution the runner would otherwise
+# report missing for a wheel the check doesn't apply to.
+declared_exclusions:
+  - document: lifecycle.json
+    field: artifact_kind
+    equals: tool
+    reason: >-
+      lifecycle.json declares artifact_kind "tool", and the check judges a
+      library's import API
+    checks:
+      - MIRI-PY-007
+      - MIRI-PY-008
+      - MIRI-PY-014
+      - MIRI-PY-015
+      - MIRI-PY-036

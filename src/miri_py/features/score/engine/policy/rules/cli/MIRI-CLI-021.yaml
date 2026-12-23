@@ -1,0 +1,6 @@
+# A deprecated or end-of-life tool names its successor, as a purl or as
+# the subcommand path an absorbing CLI now offers.
+check: MIRI-CLI-021
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_successor_named

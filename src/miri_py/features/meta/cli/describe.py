@@ -1,9 +1,9 @@
 """miri-py's `--describe` wiring — the DATA half (MIRI-CLI-015).
 
-The document models, the click traversal, and the safety feature
-detection live in `miri_framework.cli.describe`; this module states OUR
-identity, OUR safety annotations, and where OUR vendored schema lives,
-and keeps the historical dotted paths working.
+The document models and the click traversal live in
+`miri_framework.cli.describe`; this module states OUR identity, OUR
+annotations (what each command writes, runs, reaches and raises), and
+keeps the historical dotted paths working.
 """
 
 from __future__ import annotations
@@ -20,71 +20,53 @@ from miri_framework.cli.describe import (  # noqa: F401
     DescribeDocument,
     DescribeFlag,
     DescribeIdentity,
+    Distribution,
     FlagLifecycle,
-    SchemaDefinitions,
     UpdateCheckPointer,
-    declares_safety_fields,
 )
 from miri_framework.cli.describe import (
     build_describe_document as _build_describe_document,
 )
 
-from ....constants.cli import PYPI_JSON_URL
+from ....constants.cli import (
+    PURL_TEMPLATE,
+    SBOM_URL_TEMPLATE,
+    SECURITY_POLICY_URL,
+)
 from ....constants.effects import (
     DESTRUCTIVE_COMMANDS,
     DESTRUCTIVE_FLAGS,
+    MODEL_COMMANDS,
     MUTATING_COMMANDS,
     MUTATING_FLAGS,
+    OPEN_WORLD_COMMANDS,
+    OPEN_WORLD_FLAGS,
 )
-from ....constants.files import ProjectDirectory
+from ....constants.errors import COMMAND_ERROR_CODES, SHARED_ERROR_CODES
 from ....core.deprecations import RECORD
 from ....core.version_manager import VersionManager
+from ..service.identity import ADVISORY_SOURCES, UPDATE_CHECK
 
-PURL_TEMPLATE: Final[str] = "pkg:pypi/miri-py@{version}"
-
-# Machine-readable safety annotations (MIRI-CLI-040/041), feature-detected
-# against the vendored cli-describe-v1 schema so an upstream change lights
-# them up with no code change here. The sets live in `constants.effects`,
+# The annotations live in `constants.effects` and `constants.errors`,
 # where the MCP server reads them too, so both fronts say the same thing.
-
-#: The historical private spelling, still what the tests exercise.
-_declares_safety_fields = declares_safety_fields
-
 CONFIG: Final[DescribeConfig] = DescribeConfig(
     purl_template=PURL_TEMPLATE,
-    update_check=UpdateCheckPointer(url=PYPI_JSON_URL),
-    advisory_sources=(AdvisorySource(),),
+    distribution=Distribution.PRIVATE,
+    sbom_template=SBOM_URL_TEMPLATE,
+    update_check=UPDATE_CHECK,
+    advisory_sources=ADVISORY_SOURCES,
+    security_policy=SECURITY_POLICY_URL,
     destructive_flags=DESTRUCTIVE_FLAGS,
     destructive_commands=DESTRUCTIVE_COMMANDS,
     mutating_flags=MUTATING_FLAGS,
     mutating_commands=MUTATING_COMMANDS,
+    open_world_flags=OPEN_WORLD_FLAGS,
+    open_world_commands=OPEN_WORLD_COMMANDS,
+    model_commands=MODEL_COMMANDS,
+    error_codes=COMMAND_ERROR_CODES,
+    shared_error_codes=SHARED_ERROR_CODES,
     version_provider=VersionManager.get_version,
 )
-
-
-def _schema_declares_safety_fields() -> bool:
-    """Whether the vendored cli-describe-v1 schema declares destructive/mutating.
-
-    Returns:
-        True once the upstream schema's flag definition carries the
-        safety fields; False while it is additionalProperties:false
-        without them (emitting the fields then would fail our own
-        validation gate).
-    """
-    import json
-    from importlib import resources
-
-    try:
-        schema = json.loads(
-            (
-                resources.files("miri_py")
-                / ProjectDirectory.SCHEMAS
-                / "cli-describe-v1.json"
-            ).read_text()
-        )
-    except (OSError, ValueError):
-        return False
-    return declares_safety_fields(schema)
 
 
 def build_describe_document(group: click.Group) -> dict:
@@ -95,11 +77,6 @@ def build_describe_document(group: click.Group) -> dict:
             --help).
 
     Returns:
-        The cli-describe-v1 document as a JSON-ready dict.
+        The describe-v2 document as a JSON-ready dict.
     """
-    return _build_describe_document(
-        group,
-        config=CONFIG,
-        record=RECORD,
-        with_safety=_schema_declares_safety_fields(),
-    )
+    return _build_describe_document(group, config=CONFIG, record=RECORD)

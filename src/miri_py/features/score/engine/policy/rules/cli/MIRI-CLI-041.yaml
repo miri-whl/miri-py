@@ -1,8 +1,10 @@
-# Read/write visibility: every described flag declares destructive
-# true or false, so an agent can see writes before invoking them.
+# The read-vs-write nature of each command is in --describe: a
+# `mutating` field. This rule looked for `destructive`, which is the
+# danger mark MIRI-CLI-040 reads, not the read/write one.
 check: MIRI-CLI-041
 rule:
   operator: cli.invoke
   argv: [--describe]
   expect:
-    stdout_matches: ['"destructive": (true|false)']
+    exit_code: {eq: 0}
+    stdout_matches: ['"mutating":\s*(true|false)']

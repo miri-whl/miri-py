@@ -89,7 +89,6 @@ def main():
         "jsonschema",
         "pydantic",
         "rich",
-        "rich_click",
         "pathspec",
         "pygments",
         "typing_extensions",

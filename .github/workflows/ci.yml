@@ -372,8 +372,11 @@ jobs:
       # Each carries @pytest.mark.conformance("MIRI-CLI-037"), which is
       # how the conformance map attributes a test to a check, so
       # neither can drop it.
+      # Tests 268 -> 269, by the owner's decision on December 23, 2026:
+      # standard 0.10.0 adds MIRI-CLIX-001, and the conformance map can
+      # count it as pinned only through a marker naming its id.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 268
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 269
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data
@@ -394,8 +397,17 @@ jobs:
       - name: Docs — the site builds clean
         run: poetry run mkdocs build --strict --site-dir .tmp/site
 
+      # Lowered from 53 to 51 in J4, by the owner's decision: the support
+      # check (020) now validates the block against the standard's schema,
+      # and the advisory-sources check (022) compares entries with each
+      # other and with the purl's ecosystem. The expectation grammar can
+      # say neither, so both rules became native. Lowered again to 49, by
+      # the owner's decision: the check-update check (025) compares current
+      # with what --version prints, a second invocation, and the changelog
+      # check (029) picks its --since version from the subject's own history
+      # and then checks the bounds.
       - name: Rules — the declarative count only rises
-        run: poetry run python scripts/declarative_audit.py --floor 53
+        run: poetry run python scripts/declarative_audit.py --floor 49
 
       # Stage B2: miri_framework is the engine every Python miri-* tool
       # shares. The day it imports miri_py it stops being shareable and
@@ -405,50 +417,4 @@ jobs:
         run: poetry run python scripts/import_direction_audit.py
 
       - name: Conformance map — every family at its pinned coverage
-        run: |
-          poetry run python scripts/conformance_map.py --json > conformance.json
-          poetry run python - <<'EOF'
-          import json
-
-          # target: (pinned, total). Moves ONLY with a deliberate change.
-          #
-          # cli 41 -> 43: 024 and 037 were held back as "conditional and
-          # not evaluable here". They are evaluable — 024 by asserting no
-          # SBOM claim is made while the condition is inapplicable, and
-          # 037 by checking every recorded removal is coherent for the
-          # first release. Both now have tests.
-          #
-          # consumer 15 -> 17: the 0.4.0 re-pin added CONSUMER-050 and
-          # 051; both are covered.
-          #
-          # consumer 17 -> 18: MIRI-CONSUMER-052 was implemented in
-          # 949b875, which updated the README scoreboard and this map's
-          # own output but not this pin — so the guard that exists to
-          # notice the map going stale went red for the one reason it
-          # should not, a check gaining coverage. The failure was
-          # correct and the pin was the stale thing.
-          PINS = {"cli": (43, 43), "surface": (18, 18), "consumer": (18, 18)}
-
-          with open("conformance.json", encoding="utf-8") as handle:
-              coverage = json.load(handle)
-
-          by_target: dict[str, list[str]] = {}
-          for check_id, entry in coverage.items():
-              by_target.setdefault(entry["target"], []).append(check_id)
-
-          for target, (expected_pinned, expected_total) in PINS.items():
-              ids = by_target.get(target, [])
-              pinned = [i for i in ids if coverage[i]["tests"]]
-              assert len(ids) == expected_total, (
-                  target, "total", len(ids), expected_total
-              )
-              assert len(pinned) == expected_pinned, (
-                  target,
-                  "pinned",
-                  len(pinned),
-                  expected_pinned,
-                  sorted(set(ids) - set(pinned)),
-              )
-              print(f"{target}: {len(pinned)}/{len(ids)} pinned")
-          print("conformance map holds")
-          EOF
+        run: poetry run python scripts/conformance_map_audit.py

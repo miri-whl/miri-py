@@ -1,8 +1,8 @@
-# changelog --since exists on the changelog surface.
+# changelog --since <v> --json lists each release after v up to the
+# current one, and none outside. v is the --previous release, or the newest
+# release before the current one in changelog --json. This rule read
+# changelog --help.
 check: MIRI-CLI-029
 rule:
-  operator: cli.invoke
-  argv: [changelog, --help]
-  expect:
-    exit_code: {eq: 0}
-    stdout_matches: ['--since']
+  operator: native
+  binding: miri_framework.cli_checks:check_changelog_since

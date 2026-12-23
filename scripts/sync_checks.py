@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Sync the vendored MIRI Standard check definitions from miri-whl/miri-standard.
+"""Pin the MIRI Standard's checks package, and vendor its shared schemas.
 
-This script is the ONLY writer of src/miri_py/features/score/engine/data/. It fetches
-the canonical check definitions (standards/python/checks/*.yaml) and their
-schema (schemas/check-v2.json) at a pinned upstream commit, validates them, and
-writes them verbatim alongside a provenance record.
+The check definitions are read at run time from the installed
+`miri_standard_checks` package; this script validates them, writes the
+package's commit and content digest into the `standard` block of
+src/miri_py/miri.yaml (the engine refuses any other package), and
+writes the standard's shared schemas into src/miri_py/schemas/. It is
+the only writer of both.
 
 Prefer --wheel: the standard publishes `miri_standard_checks-<v>.whl` as a
 data-only package carrying every definition and schema, with a manifest
@@ -99,6 +101,12 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
     # shipped in released wheels; `dependencies` is the field
     # MIRI-PY-015's second clause reads.
     "agent-examples-v1.json",
+    # describe-v2, new in 0.10.0: the describe document for a command
+    # line and an MCP server alike. It adds `open_world`, `uses_model`
+    # and `error_codes` per command, which cli-describe-v1 closes out.
+    # miri's own --describe validates against it from J4, and the cli
+    # rules read those fields to decide what may run bare.
+    "describe-v2.json",
 )
 
 # The upstream commit the vendored mirror is pinned to. Bump deliberately, review
@@ -113,7 +121,7 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
 # sync_fixtures.py, which imports it. Full sha, not abbreviated: the
 # fixtures mirror records whatever it is handed, and a short one there
 # against a full one in the checks mirror fails the pins-agree guard.
-PINNED_SHA: Final[str] = "20af27dd751b5fdde28aed777c1d0adc81717e19"
+PINNED_SHA: Final[str] = "8dadecc139b4033aa61bb3666a6f0b85ce2f5579"
 
 # Every family carries its own 100-point scale, so the weight invariant is
 # per family and never global.
@@ -124,6 +132,10 @@ DATA_DIR: Final[Path] = (
     REPO_ROOT / "src" / "miri_py" / "features" / "score" / "engine" / "data"
 )
 SCHEMAS_DIR: Final[Path] = REPO_ROOT / "src" / "miri_py" / "schemas"
+# The product wiring whose `standard` block pins the checks package.
+MIRI_CONFIG: Final[Path] = REPO_ROOT / "src" / "miri_py" / "miri.yaml"
+# The manifest fields the pin copies, each one line of that block.
+PIN_FIELDS: Final[tuple[str, ...]] = ("checks_commit_sha", "content_sha256")
 PROVENANCE_FILE: Final[Path] = DATA_DIR / "PROVENANCE.json"
 
 
@@ -293,6 +305,32 @@ def resolve_wheel(location: str, expected_sha256: str | None) -> Path:
     else:
         print(f"  sha256 {digest} verified against SHA256SUMS")
     return target
+
+
+def write_pin(manifest: dict[str, Any]) -> None:
+    """Write the wheel's commit and content digest into miri.yaml.
+
+    Only the two values change, so the block's comments stay. The engine
+    compares the installed package's manifest with them before it loads
+    a check, so a manifest rewritten after install is refused.
+
+    Args:
+        manifest: The released wheel's manifest.
+
+    Raises:
+        SystemExit: When the block does not hold exactly one line per field.
+    """
+    text = MIRI_CONFIG.read_text()
+    for name in PIN_FIELDS:
+        line = re.compile(rf"^(  {name}: )\S+$", re.MULTILINE)
+        # A commit and a digest are hex, so the value is safe as a template.
+        text, count = line.subn(rf"\g<1>{manifest[name]}", text)
+        if count != 1:
+            raise SystemExit(
+                f"{MIRI_CONFIG}: expected one `{name}:` line in its standard "
+                f"block, found {count}; nothing was pinned"
+            )
+    MIRI_CONFIG.write_text(text)
 
 
 def wheel_manifest() -> dict[str, Any]:
@@ -713,6 +751,13 @@ def main() -> int:
     for family in FAMILIES:
         print(f"  {family.target:<14} {len(per_family[family.target]):>3} validated")
     print(f"  standard {standard} at {sha[:12]} — definitions read from the package")
+    if WHEEL is not None:
+        write_pin(wheel_manifest())
+        print(f"Pinned the checks package in {MIRI_CONFIG.relative_to(REPO_ROOT)}")
+    else:
+        print(
+            "  the pin in miri.yaml is unchanged: only a released wheel carries the digest"
+        )
 
     for schema_name in UPSTREAM_SHARED_SCHEMAS:
         shared_schema = fetch_file(f"schemas/{schema_name}", sha)

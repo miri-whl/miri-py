@@ -194,7 +194,7 @@ class TestAProjectIsServedFromItsOwnEnvironment:
 #: extra does, and which says nothing when asked to serve.
 NO_EXTRA = """#!/bin/sh
 if [ "$1" = "--json" ]; then
-  echo '{"ok": false, "error": {"code": "USAGE_ERROR", "message": "serve needs the mcp extra"}}'
+  echo '{"ok": false, "error": {"code": "VALIDATION", "legacy_code": "USAGE_ERROR", "message": "serve needs the mcp extra"}}'
   exit 2
 fi
 exit 0

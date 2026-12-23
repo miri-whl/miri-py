@@ -23,3 +23,35 @@ class ExitCode(IntEnum):
 # Error Messages
 ERROR_FILE_NOT_FOUND: Final[str] = "File not found: {path}"
 ERROR_INVALID_JSON: Final[str] = "Invalid JSON format in file: {path}"
+
+
+# The error codes each command can raise, in the names a caller sees on
+# the wire: USAGE_ERROR is published as VALIDATION, EXECUTE_NOT_CONFIRMED
+# as CONFIRMATION_REQUIRED (ErrorCode.standard_name). `--describe` lists
+# them per command (describe-v2's `error_codes`), so an agent learns the
+# set without a side table. The table may list a code a command no longer
+# raises, and never miss one it does:
+# `tests/unit/cli/test_command_error_codes.py` reads each command's
+# feature code for the ErrorCode members it uses and fails on a gap.
+#: Any command can raise these: a usage error, and a crash.
+SHARED_ERROR_CODES: Final[frozenset[str]] = frozenset({"VALIDATION", "INTERNAL_ERROR"})
+#: The codes a command raises beyond the shared ones.
+COMMAND_ERROR_CODES: Final[dict[str, frozenset[str]]] = {
+    "analyze-code": frozenset({"ANALYSIS_FAILED"}),
+    "build": frozenset(
+        {
+            "BUILD_FAILED",
+            "CONFLICT",
+            "GENERATION_FAILED",
+            "VALIDATION_ERROR",
+            "VERIFICATION_FAILED",
+        }
+    ),
+    "doctor": frozenset({"DIAGNOSTICS_FAILED"}),
+    "generate": frozenset({"CONFLICT", "GENERATION_FAILED"}),
+    "init": frozenset({"CONFLICT", "INIT_FAILED"}),
+    "score": frozenset({"CONFIRMATION_REQUIRED", "RENDER_FAILED"}),
+    "trigger": frozenset({"VALIDATION_ERROR"}),
+    "upgrade-metadata": frozenset({"NOT_IMPLEMENTED"}),
+    "validate": frozenset({"VALIDATION_ERROR"}),
+}
