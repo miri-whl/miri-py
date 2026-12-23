@@ -28,7 +28,7 @@ from ..constants import (
 from ..context import DIST_INFO_SUFFIX, WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
-from ._shared import _lifecycle_document, _single_violation
+from ._shared import _single_violation
 
 if TYPE_CHECKING:
     from miri_py.core.deprecation_scanner import DeprecationMarker
@@ -324,7 +324,7 @@ def check_support_status(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    document = _lifecycle_document(context)
+    document = context.shipped.lifecycle
     if document is None:
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]

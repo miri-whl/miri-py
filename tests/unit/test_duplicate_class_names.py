@@ -61,13 +61,11 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
         "miri_py/features/generate/engine/api_index.py",
         "miri_py/features/consume/engine/envelope.py",
     },
+    # The lifecycle writer's entry, and `--describe`'s as written and as read.
     "AdvisorySource": {
-        "miri_py/features/meta/cli/describe.py",
-        "miri_py/features/score/engine/implementations/_shared.py",
-    },
-    "SupportBlock": {
         "miri_py/core/lifecycle.py",
-        "miri_py/features/score/engine/implementations/_shared.py",
+        "miri_framework/cli/describe.py",
+        "miri_framework/operators/described.py",
     },
 }
 

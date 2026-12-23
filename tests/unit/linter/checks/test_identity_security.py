@@ -132,6 +132,51 @@ class TestPurlCoherence:
 
 
 @pytest.mark.unit
+class TestOneBadFieldCostsOnlyItself:
+    """A lifecycle that fails its schema in one place is judged everywhere else.
+
+    The whole document used to be one strict model, so a single field of
+    the wrong type made every lifecycle check report "lifecycle.json
+    missing or unparsable" about a document that was there.
+    """
+
+    def test_a_purl_that_is_not_a_string_is_quoted_as_written(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """019 names the value, and the support block beside it still reads."""
+        wheel = lifecycle_wheel(tmp_path, lambda d: d["identity"].update(purl=3))
+
+        outcomes = outcome_map(wheel, registry)
+
+        assert (
+            "purl 3 is not a versioned purl"
+            in outcomes[CHECK_PURL].violations[0].message
+        )
+        assert outcomes[CHECK_ADVISORY_SOURCES].status is OutcomeStatus.PASSED
+
+    def test_an_advisory_entry_that_is_not_an_object_keeps_its_place(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """021 reports it at its own index, and the next entry at its own."""
+        wheel = lifecycle_wheel(
+            tmp_path,
+            lambda d: d.update(
+                advisory_sources=[
+                    "osv",
+                    {"type": "rss", "url": "https://x.example/feed"},
+                ]
+            ),
+        )
+
+        outcome = outcome_map(wheel, registry)[CHECK_ADVISORY_SOURCES]
+
+        assert outcome.status is OutcomeStatus.FAILED
+        message = outcome.violations[0].message
+        assert "entry 0: not an object" in message
+        assert "entry 1: unknown type 'rss'" in message
+
+
+@pytest.mark.unit
 class TestSourceDeclarations:
     """MIRI-PY-020/021/022/023: declared sources must be usable."""
 

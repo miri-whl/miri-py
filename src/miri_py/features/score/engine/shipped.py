@@ -12,9 +12,13 @@ from __future__ import annotations
 from functools import cached_property
 
 from miri_framework.artifact import ArtifactContext
-from miri_framework.documents import ShippedManifest, ShippedMigrationGuide
+from miri_framework.documents import (
+    ShippedLifecycle,
+    ShippedManifest,
+    ShippedMigrationGuide,
+)
 
-from .constants import FILE_MIGRATION_GUIDE, FILE_SDK_MANIFEST
+from .constants import FILE_LIFECYCLE, FILE_MIGRATION_GUIDE, FILE_SDK_MANIFEST
 
 
 class ShippedDocuments:
@@ -43,3 +47,9 @@ class ShippedDocuments:
         """`migration-guide.json`."""
         document, _error = self._artifact.document(FILE_MIGRATION_GUIDE)
         return ShippedMigrationGuide.read(document)
+
+    @cached_property
+    def lifecycle(self) -> ShippedLifecycle | None:
+        """`lifecycle.json`."""
+        document, _error = self._artifact.document(FILE_LIFECYCLE)
+        return ShippedLifecycle.read(document)

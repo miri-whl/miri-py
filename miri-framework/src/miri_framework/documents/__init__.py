@@ -7,6 +7,13 @@ message instead of failing the document. The generator writes these
 documents from models of its own.
 """
 
+from .lifecycle import (
+    ShippedAdvisorySource,
+    ShippedIdentity,
+    ShippedLifecycle,
+    ShippedSupport,
+    ShippedUpdateCheck,
+)
 from .manifest import (
     ApiEntry,
     CodeIndexPointer,
@@ -21,9 +28,14 @@ __all__ = [
     "ApiEntry",
     "CodeIndexPointer",
     "Nesting",
+    "ShippedAdvisorySource",
     "ShippedDeprecation",
+    "ShippedIdentity",
+    "ShippedLifecycle",
     "ShippedManifest",
     "ShippedMigrationGuide",
     "ShippedQuickReference",
+    "ShippedSupport",
     "ShippedSurfaceScope",
+    "ShippedUpdateCheck",
 ]

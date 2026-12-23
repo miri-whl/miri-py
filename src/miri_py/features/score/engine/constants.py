@@ -309,6 +309,8 @@ SBOMS_DIR_NAME: Final[str] = "sboms"
 FIELD_COMPONENTS: Final[str] = "components"
 BINARY_COMPONENT_SUFFIXES: Final[tuple[str, ...]] = (".so", ".pyd", ".dylib", ".dll")
 FIELD_PURL: Final[str] = "purl"
+#: The lifecycle's advisory entries, by their name in the document.
+FIELD_ADVISORY_SOURCES: Final[str] = "advisory_sources"
 
 # Examples, docs, and templates (categories C and F).
 EXAMPLES_DIR_NAME: Final[str] = "examples"

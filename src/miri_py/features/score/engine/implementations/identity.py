@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+from typing import Final
 from urllib.parse import urlparse
 
 from pydantic import JsonValue
@@ -19,6 +20,7 @@ from ..constants import (
     DISTRIBUTION_OPEN_SOURCE,
     DISTRIBUTION_PRIVATE,
     DISTRIBUTION_VALUES,
+    FIELD_ADVISORY_SOURCES,
     FIELD_COMPONENTS,
     FIELD_NAME,
     FIELD_PURL,
@@ -36,9 +38,11 @@ from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
 from ._shared import (
     _is_wellformed_url,
-    _lifecycle_document,
     _single_violation,
 )
+
+#: Where a problem about the whole advisory list sorts: before every entry's.
+NO_ENTRY: Final[int] = -1
 
 
 def check_purl_coherence(
@@ -53,12 +57,15 @@ def check_purl_coherence(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    document = _lifecycle_document(context)
+    document = context.shipped.lifecycle
     if document is None:
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
-    purl = document.identity.purl
+    identity = document.identity
+    purl = identity.purl
+    # A purl written as anything but a string is quoted as written.
+    shown = identity.written(FIELD_PURL) if identity.misread(FIELD_PURL) else purl
     # Parsed, not matched: the qualifiers of `pkg:generic/x@1.0?repository_url=`
     # are not part of the version, and reading them as part of it failed
     # every wheel that declared its channel the way 0.10.0 asks.
@@ -68,12 +75,12 @@ def check_purl_coherence(
             definition,
             context,
             [
-                f"purl {purl!r} is not a versioned purl "
+                f"purl {shown!r} is not a versioned purl "
                 "(expected pkg:<type>/<name>@<version>)"
             ],
         )
     problems: list[str] = []
-    problems.extend(_purl_type_problems(parsed, purl, document.identity.registry))
+    problems.extend(_purl_type_problems(parsed, purl, identity.registry))
     declared_name = context.declared_name or ""
     if normalize_name(parsed.name) != normalize_name(declared_name):
         problems.append(
@@ -193,7 +200,7 @@ def check_distribution_registry(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    document = _lifecycle_document(context)
+    document = context.shipped.lifecycle
     if document is None:
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]
@@ -313,23 +320,31 @@ def check_advisory_sources(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    document = _lifecycle_document(context)
+    document = context.shipped.lifecycle
     if document is None:
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
     sources = document.advisory_sources
-    problems: list[str] = []
-    if not sources:
-        problems.append("advisory_sources is empty")
-    for index, source in enumerate(sources):
+    left_out = document.dropped(FIELD_ADVISORY_SOURCES)
+    problems: list[tuple[int, str]] = []
+    if document.misread(FIELD_ADVISORY_SOURCES):
+        problems.append((NO_ENTRY, "advisory_sources is not a list"))
+    elif not sources and not left_out:
+        problems.append((NO_ENTRY, "advisory_sources is empty"))
+    problems.extend(
+        (item.index, f"entry {item.index}: not an object")
+        for item in left_out
+        if item.index is not None
+    )
+    for index, source in document.indexed(FIELD_ADVISORY_SOURCES, sources):
         source_type = source.type
         declared = AdvisorySourceType.of(source_type)
         if declared is None:
-            problems.append(f"entry {index}: unknown type {source_type!r}")
+            problems.append((index, f"entry {index}: unknown type {source_type!r}"))
         location = source.location()
         if not location:
-            problems.append(f"entry {index}: no url or path")
+            problems.append((index, f"entry {index}: no url or path"))
         # Whether a location must be a URL is a property of the source
         # type, so the type answers it. This compared against the bare
         # literal "osv-local" — silently false if either spelling
@@ -344,9 +359,13 @@ def check_advisory_sources(
         elif (
             declared is None or declared.location_is_a_url
         ) and not _is_wellformed_url(location):
-            problems.append(f"entry {index}: url {location!r} is not well-formed")
+            problems.append(
+                (index, f"entry {index}: url {location!r} is not well-formed")
+            )
     if problems:
-        return _single_violation(definition, context, problems)
+        # In the document's order: an entry left out sits where it was written.
+        ordered = sorted(problems, key=lambda problem: problem[0])
+        return _single_violation(definition, context, [text for _at, text in ordered])
     return CheckOutcome.passed(definition)
 
 
@@ -362,7 +381,7 @@ def check_private_source_rule(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    document = _lifecycle_document(context)
+    document = context.shipped.lifecycle
     if document is None:
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]

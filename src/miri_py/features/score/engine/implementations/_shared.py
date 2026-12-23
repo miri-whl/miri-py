@@ -22,10 +22,9 @@ from pydantic import (
     field_validator,
 )
 
+from miri_framework.documents import ShippedIdentity
+
 from .....core.json_types import JsonObject
-from ..constants import (
-    FILE_LIFECYCLE,
-)
 from ..context import METADATA_SCHEMAS, WheelContext
 from ..findings import CheckOutcome, Violation
 from ..models import CheckDefinition
@@ -248,93 +247,6 @@ def _is_wellformed_url(value: str) -> bool:
     return UrlScheme.is_reachable(parsed.scheme) and bool(parsed.netloc)
 
 
-class LifecycleIdentity(BaseModel):
-    """The `identity` block of lifecycle.json.
-
-    Attributes:
-        purl: The package URL the wheel claims.
-        distribution: `private` or the public default.
-        registry: Where the wheel says it is published.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="allow")
-
-    purl: str = ""
-    distribution: str = ""
-    registry: str = ""
-
-
-class AdvisorySource(BaseModel):
-    """One entry of `advisory_sources`, as a reader sees it.
-
-    Deliberately looser than
-    `core.lifecycle.AdvisorySource`, which the builder uses:
-    `type` is a free string here so a check can *report* a type outside
-    the schema's enum, which a model that enforced the enum would refuse
-    to load at all.
-
-    `path` used to be declared beside `url`, and `location()` fell back
-    to it. No schema-valid document can carry it — `lifecycle-v1.json`
-    sets `additionalProperties: false` on this block and lists only
-    `type`, `ecosystem`, `url` and `authoritative`, with `url`
-    required. The field came from reading MIRI-PY-018's phrase "a
-    well-formed URL or path" as two fields, when it describes what the
-    single `url` may contain: for `osv-local`, a local path.
-
-    Worse than dead: a malformed entry carrying `path` and no `url` used
-    to satisfy the "no url or path" test through the fallback, so the
-    one entry the check should have flagged looked located.
-
-    Attributes:
-        type: Which kind of source this is, as written.
-        url: Where it lives. For `osv-local`, a local path.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="allow")
-
-    type: str = ""
-    url: str = ""
-
-    def location(self) -> str:
-        """Where this source says it is.
-
-        Returns:
-            The url, which for `osv-local` carries a path, or an empty
-            string when the entry names nowhere.
-        """
-        return self.url
-
-
-class UpdateCheck(BaseModel):
-    """The `update_check` block.
-
-    Attributes:
-        type: How updates are checked for.
-        url: The endpoint, when the type needs one.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="allow")
-
-    type: str = ""
-    url: str = ""
-
-
-class SupportBlock(BaseModel):
-    """The `support` block.
-
-    Attributes:
-        status: Where in its life the package is.
-        replacement: What supersedes it, for the statuses that need one.
-        security_policy: Where the security policy is published.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="allow")
-
-    status: str = ""
-    replacement: str = ""
-    security_policy: str = ""
-
-
 # An archive member path, and the key MIRI-PY-038 tests for.
 PATH_SEPARATOR: Final[str] = "/"
 PLACEHOLDERS_FIELD: Final[str] = "placeholders"
@@ -426,60 +338,11 @@ class TemplatesIndex(BaseModel):
             return cls()
 
 
-class LifecycleDocument(BaseModel):
-    """agent-metadata/lifecycle.json, as the checks read it.
-
-    Every block here was reached through `.get(name, {}).get(field, "")`
-    chains — `document.get("identity", {}).get(FIELD_PURL, "")` and eight
-    more like it across four check modules. The document's shape is
-    fixed by the standard's own schema, so none of those reads needed to
-    be untyped.
-
-    `extra="allow"` throughout: the checks read a slice, and a document
-    carrying more than the slice is not thereby invalid.
-
-    Attributes:
-        identity: What the wheel claims to be.
-        advisory_sources: Where security advisories are published.
-        update_check: How a consumer learns about new releases.
-        support: The package's lifecycle status.
-        vex: Where the VEX document is published, when one is.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="allow")
-
-    identity: LifecycleIdentity = Field(default_factory=LifecycleIdentity)
-    advisory_sources: tuple[AdvisorySource, ...] = ()
-    update_check: UpdateCheck = Field(default_factory=UpdateCheck)
-    support: SupportBlock = Field(default_factory=SupportBlock)
-    vex: str = ""
-
-
-def _lifecycle_document(context: WheelContext) -> LifecycleDocument | None:
-    """The parsed lifecycle.json document, when present and parseable.
-
-    Args:
-        context: The wheel under analysis.
-
-    Returns:
-        The parsed document, or None when absent or malformed.
-    """
-    document, _error = context.agent_metadata_json(FILE_LIFECYCLE)
-    if not isinstance(document, dict):
-        return None
-    try:
-        return LifecycleDocument.model_validate(document)
-    except ValidationError:
-        # A document whose blocks are the wrong shape is as unusable as
-        # one that would not parse, and the callers already handle None.
-        return None
-
-
 DISTRIBUTION_PRIVATE: Final[str] = "private"
 DEFAULT_REGISTRY_BASE: Final[str] = "https://pypi.org"
 
 
-def _declared_identity(context: WheelContext) -> LifecycleIdentity:
+def _declared_identity(context: WheelContext) -> ShippedIdentity:
     """The lifecycle.json identity block, or an empty dict.
 
     Args:
@@ -488,8 +351,8 @@ def _declared_identity(context: WheelContext) -> LifecycleIdentity:
     Returns:
         The identity object ({} when lifecycle.json or the block is absent).
     """
-    document = _lifecycle_document(context)
-    return document.identity if document else LifecycleIdentity()
+    document = context.shipped.lifecycle
+    return document.identity if document else ShippedIdentity()
 
 
 def _declared_registry_base(context: WheelContext) -> str:

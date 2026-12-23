@@ -12,7 +12,7 @@ There are two families on purpose, and the difference is load-bearing:
   writer  `core.lifecycle` — enforces the vocabularies, so a
           document this package generates is schema-valid or the build
           fails.
-  reader  `linter.checks.implementations._shared` — tolerates them, so
+  reader  `miri_framework.documents.lifecycle` — tolerates them, so
           `MIRI-PY-033` can *report* a status outside the enum. A reader
           that enforced it would raise while loading and the check could
           never run.
@@ -29,6 +29,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from miri_framework.documents import ShippedAdvisorySource as ReaderSource
+from miri_framework.documents import ShippedSupport as ReaderSupport
 from miri_py.core.lifecycle import (
     AdvisorySource as WriterSource,
 )
@@ -39,12 +41,6 @@ from miri_py.core.lifecycle import (
     UpdateCheckType,
 )
 from miri_py.features.score.engine.constants import AdvisorySourceType
-from miri_py.features.score.engine.implementations._shared import (
-    AdvisorySource as ReaderSource,
-)
-from miri_py.features.score.engine.implementations._shared import (
-    SupportBlock as ReaderSupport,
-)
 
 pytestmark = pytest.mark.unit
 

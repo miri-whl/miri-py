@@ -1,6 +1,6 @@
 # Type sweep: model the data, drop the isinstance checks
 
-**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (SDK manifest and migration guide built)
+**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (SDK manifest, migration guide and lifecycle built)
 **Priority**: HIGH. It runs before the rest of J4, whose history rules would read more `--describe` JSON.
 **Estimated duration**: seven steps, one commit each
 **Branch**: `feat/shared-layout-j4-rules`, after the J4 lifecycle commit (the owner chose to keep one branch)
@@ -224,7 +224,26 @@ The owner decided two things on December 23:
       - What else reads differently, only for a guide its schema rejects: a `deprecated` or `replacement` that isn't a string
         reads as empty instead of as its string form; and a `removal_version` written as a number is
         reported as not PEP 440 instead of compared.
-- [ ] Lifecycle, changelog, API index and usage patterns, one commit each.
+- [x] **Lifecycle.**
+      - `documents/lifecycle.py` holds `ShippedLifecycle` and its blocks (`ShippedIdentity`,
+        `ShippedAdvisorySource`, `ShippedUpdateCheck`, `ShippedSupport`), read through
+        `context.shipped.lifecycle`. They replace the five models and `_lifecycle_document` in `_shared.py`.
+        Like those, they load a status or type outside the schema's enum, so MIRI-PY-033 and 021 can report
+        it, and an absent field reads as "", as every check already treated it.
+      - The old reader was one strict model, so a single field of the wrong type made every lifecycle check
+        (MIRI-PY-005, 019 to 023, 026, 027, 033) report "lifecycle.json missing or unparsable" about a
+        document that was there. Now the field reads as empty and the rest is judged. MIRI-PY-021 reports an
+        advisory entry that isn't an object at its own index, and numbers the entries after it as written;
+        it says `advisory_sources is not a list` when that is the case. MIRI-PY-019 quotes a purl that
+        isn't a string as written.
+      - The duplicate-name list loses `SupportBlock` and names where `AdvisorySource` is now defined.
+      - Measured: loose `isinstance` came down from 233 to 232; the old model had already typed these
+        reads. The 23 runs gave the same 989 outcomes as HEAD, and 11 copies of miri 0.12.0 with a valid but
+        different lifecycle each (public and private identities, odd statuses, bad update checks, bad or
+        empty advisory lists, a mismatched purl, no identity block) gave the same outcomes, with 005, 026
+        and 027 run on a stubbed wire. Two broken copies (`"purl": 3`, a string among the advisory sources)
+        differ as described above.
+- [ ] Changelog, API index and usage patterns, one commit each.
 - [ ] Probes (`probes/discovery_apis.py`) read the installed package's manifest in a subprocess; they move
       onto the same reader when its commit comes.
 
