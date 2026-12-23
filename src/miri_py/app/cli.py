@@ -4,7 +4,6 @@ This module provides the main entry point for the unified MIRI command-line inte
 consolidating all MIRI tools under a single, intuitive command structure.
 """
 
-import contextlib
 import sys
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, TypeAlias
@@ -340,23 +339,6 @@ def _emit_removed_surface(record: "RemovedSurface") -> None:
     sys.exit(2)
 
 
-def _show_on_stderr(exc: click.ClickException) -> None:
-    """Print click's account of a failure on stderr, all of it.
-
-    `UsageError.show` writes to stderr, but it builds its text with
-    `ctx.get_usage()`, and under rich-click that call prints the usage
-    panel to the console, which is stdout. Under `--json` that put the
-    panel ahead of the error envelope, so stdout no longer held one JSON
-    document (MIRI-CLI-013). Redirecting stdout for the call keeps every
-    line of the human account on stderr.
-
-    Args:
-        exc: The failure to describe.
-    """
-    with contextlib.redirect_stdout(sys.stderr):
-        exc.show()
-
-
 def main() -> None:
     """Main entry point for the MIRI CLI.
 
@@ -391,7 +373,7 @@ def main() -> None:
             _emit_removed_surface(removed)
         # Human-facing prose stays on stderr; machine callers get the
         # envelope on stdout (MIRI-CLI-013).
-        _show_on_stderr(exc)
+        exc.show()
         if "--json" in sys.argv:
             from miri_framework.cli.output import ErrorCode, emit_error
 
@@ -407,7 +389,7 @@ def main() -> None:
             )
         sys.exit(exc.exit_code)
     except click.ClickException as exc:
-        _show_on_stderr(exc)
+        exc.show()
         if "--json" in sys.argv:
             from miri_framework.cli.output import ErrorCode, emit_error
 

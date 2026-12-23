@@ -28,7 +28,7 @@ flowchart TB
 ## The CLI
 
 `src/miri_py/app/cli.py` defines the `miri` group and registers seventeen commands. Each command lives in its feature
-under `features/` and uses `rich-click`, and a shared context object carries the Rich console; `app/serve.py` holds
+under `features/` and uses `click`, and a shared context object carries the Rich console; `app/serve.py` holds
 `serve`, the producer server's entry. `miri --describe` prints a machine-readable description of every command.
 
 | Group | Commands | Code |

@@ -394,6 +394,10 @@ RELEASES: Final[tuple[Release, ...]] = (
             "the --previous release, or for the newest release before the "
             "current one, and fails a release outside the bounds or one left "
             "out. Both read --help before",
+            "build's help no longer prints colour into a pipe when "
+            "GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set. build was the "
+            "one command on rich-click, which forces a terminal under those "
+            "variables, and miri no longer depends on rich-click",
         ],
     ),
 )

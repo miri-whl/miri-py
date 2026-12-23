@@ -171,9 +171,10 @@ class TestAnInvalidSinceIsRefused:
 class TestAUsageErrorLeavesOneDocument:
     """Under --json, stdout holds the envelope and nothing else.
 
-    In process, rich-click's console is bound to the stdout it found at
-    import, so a test using capsys never saw the usage panel that a real
-    run printed ahead of the JSON. This runs miri as a process.
+    In process, rich-click, which `build` used until 0.14.0, bound its
+    console to the stdout it found at import, so a test using capsys never
+    saw the usage panel that a real run printed ahead of the JSON. This
+    runs miri as a process, as an agent does.
     """
 
     def test_stdout_is_exactly_the_envelope(self) -> None:

@@ -34,7 +34,6 @@ classifiers = [
 dependencies = [
     "click>=8.0.0,<9",
     "rich>=13.0.0,<15",
-    "rich-click>=1.6.0,<2",
     "jsonschema>=4.0.0,<5",
     "pydantic>=2.5.0,<3",
     "pydantic-settings>=2.10.1,<3",

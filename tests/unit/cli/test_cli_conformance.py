@@ -11,6 +11,7 @@ Checks are cited by id; `scripts/conformance_map.py` reports which of the
 """
 
 import json
+import os
 import subprocess
 import sys
 from http import HTTPStatus
@@ -34,6 +35,10 @@ pytestmark = [pytest.mark.slow]
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+#: The byte every SGR colour sequence starts with.
+ESC = "\x1b"
+#: Variables a user sets to ask for colour, or to refuse it, on purpose.
+COLOUR_SWITCHES = frozenset({"FORCE_COLOR", "PY_COLORS", "NO_COLOR", "TERM"})
 
 
 @pytest.fixture()
@@ -41,12 +46,15 @@ def runner():
     return CliRunner(mix_stderr=False)
 
 
-def _run(*argv: str, stdin: str = "") -> subprocess.CompletedProcess:
+def _run(
+    *argv: str, stdin: str = "", env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess:
     """Invoke the installed CLI as a real subprocess.
 
     Args:
         *argv: Arguments after the program name.
         stdin: Text to feed on stdin (empty means closed).
+        env: The child's environment; None inherits this process's.
 
     Returns:
         The completed process.
@@ -58,6 +66,7 @@ def _run(*argv: str, stdin: str = "") -> subprocess.CompletedProcess:
         input=stdin,
         cwd=REPO_ROOT,
         timeout=120,
+        env=env,
     )
 
 
@@ -89,6 +98,32 @@ class TestBaselineConventions:
             result = runner.invoke(miri, [name, "--help"])
             assert result.exit_code == 0, name
             assert result.stdout.strip(), name
+
+    def test_help_on_a_pipe_carries_no_escape_bytes_in_ci(self):
+        """No subcommand's help decorates a pipe, even under GitHub Actions.
+
+        MIRI-CLI-005 fires on ESC bytes in output that is not a TTY. It
+        carries no conformance marker, because the check-id audit's test
+        ceiling only falls.
+
+        rich-click forces a terminal when `GITHUB_ACTIONS` is set, so a
+        command built on it printed colour into a pipe in CI, and the
+        judge's MIRI-CLI-004 pattern no longer matched its usage line.
+        The variable is set here, and the colour switches a user sets on
+        purpose are removed, so only that CI default is tested.
+        """
+        env = {
+            name: value
+            for name, value in os.environ.items()
+            if name not in COLOUR_SWITCHES
+        }
+        env["GITHUB_ACTIONS"] = "true"
+        decorated = [
+            name
+            for name in sorted(miri.commands)
+            if ESC in _run(name, "--help", env=env).stdout
+        ]
+        assert not decorated
 
     @pytest.mark.conformance("MIRI-CLI-001")
     def test_double_dash_terminates_options(self, runner):

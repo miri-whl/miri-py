@@ -203,7 +203,8 @@
           "the advisory-sources check judges each entry's type, url and ecosystem; that one source covers the tool itself, or that advisory_coverage is none and a security policy is named; and that an authoritative source names the ecosystem the purl is distributed in. It checked only that the array was not empty",
           "the guarded fetch moved from miri_py.core.http to miri_framework.http, beside github_token, which replaces miri_py's release_token, so the cli family's rules fetch through the same guard as check-update",
           "check-update --json says latest: null when the release manifest can't be read, as the standard's shape gives it; it said \"\"",
-          "the check-update check runs check-update --json and judges its shape: the five keys, an urgency from the four, and current as --version says. The changelog check asks changelog --since for the --previous release, or for the newest release before the current one, and fails a release outside the bounds or one left out. Both read --help before"
+          "the check-update check runs check-update --json and judges its shape: the five keys, an urgency from the four, and current as --version says. The changelog check asks changelog --since for the --previous release, or for the newest release before the current one, and fails a release outside the bounds or one left out. Both read --help before",
+          "build's help no longer prints colour into a pipe when GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set. build was the one command on rich-click, which forces a terminal under those variables, and miri no longer depends on rich-click"
         ],
         "deprecated": [],
         "removed": []
