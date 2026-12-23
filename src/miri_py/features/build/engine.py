@@ -181,7 +181,7 @@ def _is_example_member(name: str) -> bool:
     )
 
 
-def build_examples_index(wheel_members: list) -> dict:
+def build_examples_index(wheel_members: Sequence[str]) -> JsonObject:
     """Derive the AGENT_EXAMPLES index from a wheel's example members.
 
     Args:

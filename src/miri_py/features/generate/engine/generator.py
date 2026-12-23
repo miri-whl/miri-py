@@ -477,7 +477,7 @@ class MetadataGenerator(DocumentGeneration):
             return ()
         return document.miri.exclude
 
-    def _cli_module_prefixes(self) -> frozenset:
+    def _cli_module_prefixes(self) -> frozenset[str]:
         """First-level package subtrees hosting the CLI surface (§5.4).
 
         The conventional ``cli`` subpackage is always excluded; the

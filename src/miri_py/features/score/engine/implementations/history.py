@@ -17,7 +17,7 @@ from ._shared import PublishedVersions, qualified_api_names
 from .deprecation import _migration_deprecations, _names_match
 
 
-def _api_surface(context: WheelContext) -> set | None:
+def _api_surface(context: WheelContext) -> set[str] | None:
     """The public API component names from a wheel's sdk-manifest.
 
     Args:

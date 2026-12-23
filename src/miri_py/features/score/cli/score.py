@@ -219,7 +219,7 @@ def score(
     profile: str,
     method: str,
     output_format: str,
-    previous_releases: tuple,
+    previous_releases: tuple[Path, ...],
     compare_to: Path | None,
     network: bool,
     execute: bool,

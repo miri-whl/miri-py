@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
@@ -19,9 +20,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _svg_figures import (  # noqa: E402
     ACCENT,
     BAD,
+    EDGE,
     GOOD,
     INK,
-    MONO,
+    PILLS,
     TINT,
     TITLE,
     W,
@@ -248,88 +250,143 @@ def layout() -> str:
     return "\n".join(out)
 
 
-STEP_W: Final[int] = 74
+@dataclass(frozen=True)
+class Step:
+    """One step in the order figure.
+
+    Attributes:
+        name: The step's id, as section 9's table names it.
+        days: Its size in working days.
+        title: What it does, in a few words.
+        waits_on: Who an open step waits on, or an empty string.
+    """
+
+    name: str
+    days: str
+    title: str
+    waits_on: str = ""
 
 
-def _step(x: float, y: float, name: str, days: str, dashed: bool) -> list[str]:
-    """One step: its name and its size.
+# Finished steps, drawn green with a tick and this note. Add a step in the commit
+# that finishes it, and mark its row in section 9's table in the same commit.
+# C1 came with J4b (64f801f): every command in --describe carries uses_model.
+DONE: Final[dict[str, str]] = {
+    "J0": "done Dec 21",
+    "J1": "done Dec 23",
+    "J2": "done Dec 23",
+    "S1": "done Dec 23",
+    "C1": "done Dec 23",
+}
+# Steps built with work left, drawn amber with what is left. Move one to DONE
+# when nothing is.
+PART: Final[dict[str, str]] = {
+    "J3": "profile open",
+    "J4": "5 of 7 parts",
+    "J7": "proof open",
+}
+# A step's box by its state: green is done, amber is partly built.
+NODE_BOXES: Final[dict[str, tuple[str, str]]] = {
+    "green": ("#f1f8f3", "#9fcfb1"),
+    "amber": ("#fdf6ea", "#e2a35c"),
+    "plan": ("#ffffff", EDGE),
+}
+TICK: Final[str] = "\u2713"
+STEP_W: Final[int] = 128
+STEP_H: Final[int] = 74
+COLUMNS: Final[int] = 5
+LANES: Final[list[tuple[str, list[Step]]]] = [
+    (
+        "JUDGE FIRST, IN THE OWNER'S ORDER · 15 TO 21 DAYS",
+        [
+            Step("J0", "0.5 d", "corrections"),
+            Step("J1", "1.5–2 d", "guard the judge"),
+            Step("J2", "1.5–2 d", "error codes"),
+            Step("J3", "3–4 d", "rules, any CLI"),
+            Step("J7", "0.5–1 d", "CI install"),
+            Step("S1", "1 d", "standard 0.10.0"),
+            Step("J4", "3–5 d", "15 CLI MUSTs"),
+            Step("J5", "3–4 d", "MCP checks", "arghos T1"),
+            Step("J6", "1–1.5 d", "proposals"),
+        ],
+    ),
+    (
+        "THE CONTRACT · 6 TO 7.5 DAYS",
+        [
+            Step("C1", "0.5 d", "uses_model"),
+            Step("C2", "1–1.5 d", "outputSchema"),
+            Step("C3", "1.5–2 d", "context server"),
+            Step("C4", "0.5 d", "one table"),
+            Step("B1", "1 d", "report records"),
+            Step("M1", "0.5–1 d", "no model"),
+            Step("X1", "1 d", "sandbox profile"),
+        ],
+    ),
+    ("THE LAYOUT · AFTER 0.14.0", [Step("L1", "6.5–9 d", "the layout", "0.14.0")]),
+]
+
+
+def _step(x: float, y: float, step: Step) -> list[str]:
+    """One step, in the state DONE and PART give it.
 
     Args:
         x: Left.
         y: Top.
-        name: The step's name.
-        days: Its size in days.
-        dashed: Draw it dashed, for a step that waits on someone else.
+        step: The step.
 
     Returns:
         The SVG elements.
     """
-    return [
-        box(x, y, STEP_W, 52, dashed=dashed),
-        text(
-            x + STEP_W / 2,
-            y + 22,
-            name,
-            weight=700,
-            fill=INK,
-            anchor="middle",
-            family=MONO,
-        ),
-        text(x + STEP_W / 2, y + 42, days, anchor="middle"),
+    kind, note = "plan", step.waits_on
+    if step.name in DONE:
+        kind, note = "green", DONE[step.name]
+    elif step.name in PART:
+        kind, note = "amber", PART[step.name]
+    fill, edge = NODE_BOXES[kind]
+    out = [
+        box(x, y, STEP_W, STEP_H, dashed=bool(step.waits_on), fill=fill, edge=edge),
+        text(x + 9, y + 21, f"{step.name} · {step.days}", 13, 700, ACCENT),
+        text(x + 9, y + 41, step.title, fill=INK),
     ]
+    if kind == "green":
+        out.append(text(x + 119, y + 22, TICK, 15, 700, PILLS["green"][1], "end"))
+    if note:
+        out += pill(x + 8, y + 49, note, kind)[0]
+    return out
 
 
 def order() -> str:
-    """Figure 4: the steps in order, and who each wait ends for.
+    """Figure 4: the steps in order, and which are done.
 
     Returns:
         The SVG document.
     """
-    out = head(392, "o")
-    lanes = [
-        (
-            "JUDGE FIRST · 14 TO 20 DAYS",
-            [
-                ("J0", "0.5", False),
-                ("J1", "1.5–2", False),
-                ("J2", "1.5–2", False),
-                ("J3", "3–4", False),
-                ("J4", "3–5", False),
-                ("J5", "3–4", True),
-                ("J6", "1–1.5", False),
-                ("J7", "0.5–1", False),
-            ],
-        ),
-        (
-            "THE CONTRACT · 6 TO 7.5 DAYS",
-            [
-                ("C1", "0.5", True),
-                ("C2", "1–1.5", False),
-                ("C3", "1.5–2", False),
-                ("C4", "0.5", False),
-                ("B1", "1", False),
-                ("M1", "0.5–1", False),
-                ("X1", "1", False),
-            ],
-        ),
-        ("THE LAYOUT · AFTER 0.14.0", [("L1", "6.5–9", True)]),
-    ]
-    y = 0
-    for name, steps in lanes:
-        out += band(y, 100, name)
-        for index, (step, days, dashed) in enumerate(steps):
-            out += _step(12 + index * (STEP_W + 10), y + 34, step, days, dashed)
-        y += 110
-    out += lines(
-        12,
-        y + 20,
-        [
-            "Dashed: waits on someone else. J5's family waits on arghos's T1 draft;",
-            "C1 on the standard accepting the next describe schema; L1 on release 0.14.0.",
-        ],
+    out: list[str] = []
+    y = top = height = 0
+    for name, steps in LANES:
+        rows = -(-len(steps) // COLUMNS)
+        top, height = y, max(42 + rows * (STEP_H + 12), 136)
+        out += band(top, height, name)
+        for index, step in enumerate(steps):
+            row, column = divmod(index, COLUMNS)
+            out += _step(12 + column * 137, top + 30 + row * (STEP_H + 12), step)
+        y = top + height + 10
+    # The tally and the key sit beside L1, in the last lane's spare width.
+    total = sum(len(steps) for _, steps in LANES)
+    left = total - len(DONE) - len(PART)
+    summary = (
+        f"{len(DONE)} of {total} steps done, {len(PART)} built with work open, "
+        f"{left} to do"
     )
+    out.append(text(160, top + 46, summary, TITLE, 700, ACCENT))
+    key = [
+        "Green with a tick is done; C1 came with J4b's describe-v2. Amber is",
+        "built with work open: J3's --profile, J4's history and interaction",
+        "rules, J7's install proof in another owner's CI. Dashed waits on",
+        "someone else: J5 on arghos's T1 draft, L1 on release 0.14.0.",
+    ]
+    out += lines(160, top + 68, key)
     out.append("</svg>")
-    return "\n".join(out)
+    return "\n".join(head(top + height + 2, "o") + out)
 
 
 FIGURES: Final[dict[str, Callable[[], str]]] = {

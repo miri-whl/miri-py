@@ -133,7 +133,7 @@ def check_version_scheme(
 # setuptools-via-build both produce it) and gets the benefit of the doubt;
 # only a missing Generator header fails. Full verification needs the source
 # tree (future --project-dir mode).
-DECLARATIVE_GENERATORS: Final[tuple] = (
+DECLARATIVE_GENERATORS: Final[tuple[str, ...]] = (
     "poetry",
     "hatchling",
     "flit",

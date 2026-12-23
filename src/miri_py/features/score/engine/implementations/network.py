@@ -39,7 +39,7 @@ SIMPLE_INDEX_PATH: Final[str] = "/simple/{name}/"
 SIMPLE_INDEX_ACCEPT: Final[str] = "application/vnd.pypi.simple.v1+json"
 
 
-def fetch_published_versions(context: WheelContext) -> list | None:
+def fetch_published_versions(context: WheelContext) -> list[str] | None:
     """The project's published versions per its declared registry (PEP 691).
 
     Args:

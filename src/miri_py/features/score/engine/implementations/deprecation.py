@@ -6,6 +6,8 @@ and are not implemented here.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from packaging.version import InvalidVersion, Version
 from pydantic import JsonValue
 
@@ -28,8 +30,11 @@ from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
 from ._shared import _lifecycle_document, _single_violation
 
+if TYPE_CHECKING:
+    from miri_py.core.deprecation_scanner import DeprecationMarker
 
-def _wheel_deprecation_markers(context: WheelContext) -> list:
+
+def _wheel_deprecation_markers(context: WheelContext) -> list[DeprecationMarker]:
     """PEP 702 markers found in the wheel's Python sources.
 
     Args:
@@ -42,7 +47,7 @@ def _wheel_deprecation_markers(context: WheelContext) -> list:
     from miri_py.core.deprecation_scanner import DeprecationScanner
 
     scanner = DeprecationScanner()
-    markers = []
+    markers: list[DeprecationMarker] = []
     for member in context.names:
         if not member.endswith(FILE_EXT_PY) or DIST_INFO_SUFFIX in member.split("/")[0]:
             continue
@@ -184,7 +189,7 @@ def check_inventory_derived(
     return CheckOutcome.passed(definition)
 
 
-def _manifest_names(context: WheelContext) -> set:
+def _manifest_names(context: WheelContext) -> set[str]:
     """All interface names discoverable in sdk-manifest.json's api_index.
 
     Args:
@@ -194,14 +199,13 @@ def _manifest_names(context: WheelContext) -> set:
         Every string key and 'name' value found recursively.
     """
     document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    names: set = set()
+    names: set[str] = set()
 
     def collect(node: JsonValue) -> None:
         """Gather keys and name values recursively."""
         if isinstance(node, dict):
             for key, value in node.items():
-                if isinstance(key, str):
-                    names.add(key)
+                names.add(key)
                 if key == FIELD_NAME and isinstance(value, str):
                     names.add(value)
                 collect(value)

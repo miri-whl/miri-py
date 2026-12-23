@@ -109,7 +109,11 @@ CORE_METADATA_MAJOR_PREFIX: Final[str] = "2."
 FILE_METADATA: Final[str] = DistInfoFile.METADATA.value
 FILE_WHEEL: Final[str] = DistInfoFile.WHEEL.value
 FILE_RECORD: Final[str] = DistInfoFile.RECORD.value
-REQUIRED_DIST_INFO_FILES: Final[tuple] = (FILE_METADATA, FILE_WHEEL, FILE_RECORD)
+REQUIRED_DIST_INFO_FILES: Final[tuple[str, ...]] = (
+    FILE_METADATA,
+    FILE_WHEEL,
+    FILE_RECORD,
+)
 
 # agent-metadata document basenames and their vendored schema files.
 FILE_SDK_MANIFEST: Final[str] = "sdk-manifest.json"
@@ -312,7 +316,7 @@ INTERNAL_HOST_MARKERS: Final[tuple[str, ...]] = (
 SBOMS_DIR_NAME: Final[str] = "sboms"
 #: The CycloneDX array a document lists its bundled libraries in.
 FIELD_COMPONENTS: Final[str] = "components"
-BINARY_COMPONENT_SUFFIXES: Final[tuple] = (".so", ".pyd", ".dylib", ".dll")
+BINARY_COMPONENT_SUFFIXES: Final[tuple[str, ...]] = (".so", ".pyd", ".dylib", ".dll")
 FIELD_PURL: Final[str] = "purl"
 
 # Examples, docs, and templates (categories C and F).

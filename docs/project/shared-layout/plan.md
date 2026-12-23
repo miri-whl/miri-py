@@ -1,6 +1,6 @@
 # Shared layout: miri, the judge, against the pattern its sister tools use
 
-**Status, December 22, 2026: J0 is merged (#96). J1, J2, J3's core, J7, S1 and the first four of J4's six parts are built on `feat/shared-layout-j2-error-codes`, which goes up for review now; J4's last three rule areas follow on a branch cut from it. No other step has started. The owner decided D1 to D18 on December 20, 2026 (section 3).** Measured
+**Status, December 23, 2026: J0 is merged (#96). J1, J2, J3's core, J7, S1 and the first four of J4's parts merged in #97 (`e079913`), and C1 came with J4b. J4's lifecycle rules are built on `feat/shared-layout-j4-rules`; its history and interaction rules are next, after the type sweep (`docs/project/type-sweep/plan.md`). No other step has started. The owner decided D1 to D18 on December 20, 2026 (section 3).** Measured
 December 20, 2026, on miri-py `main` at `7c802a8`, the merge that became release `v0.12.0`. Every `file:line`
 points to that commit and was checked with a command. Paths are relative to the miri-py repo root unless they
 are absolute.
@@ -48,7 +48,7 @@ its PDF is `docs/project/shared-layout.pdf`.
   file tools an agent can rewrite anything; nothing in miri stops it. The checks package fails closed on a
   change but is compared only with itself.
 - miri's own wheel scores 98 read-only and 99 with `--execute`, with no MUST failure.
-- The plan is about 26.5 to 36.5 working days in 16 steps. Of those, 14 to 20 days are the judge steps
+- The plan is about 27.5 to 37.5 working days in 17 steps. Of those, 15 to 21 days are the judge steps
   arghos and wayfinder wait on. From them, miri waits only on arghos's draft of the MCP checks (its step
   T1). From the standard body it needs four proposals accepted: the error-code floor, a declared tool kind,
   the next describe schema, and MIRI-MCP.
@@ -447,7 +447,7 @@ bad-input code (`USAGE_ERROR` today, `VALIDATION` after J2), a test proves it; a
 rewritten manifest makes `miri score` refuse to run; and `analyze_code` without a token is refused with
 `CONFIRMATION_REQUIRED`, leaving a project whose `setup.py` writes a marker unchanged.
 
-**Status:** built, awaiting merge. The refusals are tested in `tests/unit/server/test_workspace.py`,
+**Status:** merged in #97 (`e079913`). The refusals are tested in `tests/unit/server/test_workspace.py`,
 `tests/integration/test_mcp_serves_miri_itself.py` and `tests/integration/test_mcp_gated.py`; the pin lives in
 `miri.yaml` and is tested in `tests/integration/test_checks_pin.py`. The marker test also found what runs the
 project's code: the deprecated miri row (`pip wheel`) and pyroma, and no other tool.
@@ -462,7 +462,7 @@ error prints on stdout.
 `VALIDATION`; `miri --json changelog --since not-a-version` answers `ok: false`; `miri conformance --family
 cli` still passes 24 of 24.
 
-**Status:** built, awaiting merge (`639c579`); the checks are in `tests/unit/cli/test_errors_follow_the_standard.py`.
+**Status:** merged in #97 (`639c579`, merge `e079913`); the checks are in `tests/unit/cli/test_errors_follow_the_standard.py`.
 The owner decided on December 22 that `legacy_code` ships in 0.14.0 and goes in the next minor release.
 
 **Settled December 21 by the standard (#30, for 0.10.0):** `CONFIRMATION_REQUIRED` covers both a missing MCP
@@ -484,7 +484,7 @@ script: neither arghos nor wayfinder has a `__main__`, so `python -m <tool>` fai
 **Done when:** `miri conformance --family cli --subject arghos --json` runs and reports per check; miri still
 passes all it passed; a test runs the family against a fixture CLI that is not miri.
 
-**Status:** core built, awaiting merge. `miri conformance` takes `--subject` and `--declarations`. A cli rule
+**Status:** core merged in #97 (`e079913`); `--profile` is still open. `miri conformance` takes `--subject` and `--declarations`. A cli rule
 chooses its commands from the subject's `--describe` (`command`, `each`), and `miri-cli.json` ships with a JSON
 Schema, `miri-cli-v1.json`. The five rules are loosened to their checks, and eleven more no longer call
 commands only miri has (004, 005, 009, 010, 011, 013, 014, 017, 018, 033 and 039). 041 looked for
@@ -546,7 +546,7 @@ brings changes J4 doesn't cover, and the owner chose to adopt them first, as the
 **Done when:** the full suite passes on the 0.10.0 package, each change above has a test that fails on 0.9.0's
 behaviour, and `miri score` on miri's own wheel reports standard 0.10.0.
 
-**Status, December 22:** built, awaiting merge (`fa400fa`).
+**Status, December 23:** merged in #97 (`fa400fa`, merge `e079913`).
 
 ### Step J4 · The 15 missing CLI MUSTs (3 to 5 days)
 
@@ -655,7 +655,8 @@ releases API, so the rules for 025 and 028 judge the JSON that `check-update --j
   command, and is held until the owner says to send it.
 
 **Status, December 22:** J4a (`8b0672a`), J4b (`64f801f`), the identity rules (`9afa24f`) and the update and
-changelog rules (`fd10618`) are built, awaiting merge. The owner chose to put the branch up for review at this
+changelog rules (`fd10618`) merged in #97 (`e079913`), and the lifecycle rules (`90f63a9`) are built on
+`feat/shared-layout-j4-rules`. The owner chose to put the branch up for review at this
 point, because it had grown to 11 commits, and to write the lifecycle, history and interaction rules on a branch
 cut from it. "Done when" can't be met before 0.14.0 ships: miri fails 024 and 029 and forfeits 028 until its
 release carries an SBOM, an advisory archive and the version its feed lists.
@@ -694,7 +695,7 @@ https://miri-whl.github.io/simple/ --extra-index-url https://pypi.org/simple mir
 index serves only miri's packages, so dependencies come from PyPI). Either way, `miri check-update --json`
 answers with `update_available` set rather than `null`.
 
-**Status, December 22:** built on the token option, not yet merged. The owner chose its three parts.
+**Status, December 23:** built on the token option and merged in #97 (`e079913`); the install proof is still open. The owner chose its three parts.
 `check-update` reads GitHub's latest-release API with `GH_TOKEN` or `GITHUB_TOKEN`, sent to `api.github.com` only.
 With a token it answers `update_available: false` on 0.12.0. Without one it answers `null` and names the two
 variables. `--describe` says `pkg:generic/miri-py@<version>?repository_url=https://github.com/miri-whl/miri-py` and
@@ -718,6 +719,9 @@ The new schema is `describe-v2.json`, without the `cli-` prefix, so a server can
 
 **Done when:** every command in `miri --describe` carries `uses_model: false`, and the document validates
 against the new schema.
+
+**Status, December 23:** done, with J4b (`64f801f`, merged in #97). Every command declares `open_world` and
+`uses_model`, and `miri --describe` reports schema_version 2, validated against describe-v2.
 
 ### Step C2 · `outputSchema` on the producer's tools (1 to 1.5 days, D12)
 
@@ -800,6 +804,7 @@ including what a front end may take from `miri_framework`.
 | J5 | 3 to 4 | D4; its family waits on arghos T1 and the standard |
 | J6 | 1 to 1.5 | D2, D4, D5, D7, D9 |
 | J7 | 0.5 to 1 | D6 |
+| S1 | 1 | standard 0.10.0 (added December 22, before J4) |
 | C1 | 0.5 | the standard accepting D7 |
 | C2 | 1 to 1.5 | D12 |
 | C3 | 1.5 to 2 | D11 |
@@ -809,7 +814,7 @@ including what a front end may take from `miri_framework`.
 | X1 | 1 | D8 |
 | L1 | 6.5 to 9 | D13, release 0.14.0 |
 
-About 26.5 to 36.5 working days in 16 steps. The judge steps, J0 to J7, are 14 to 20 of them. After J1 to J3
+About 27.5 to 37.5 working days in 17 steps. The judge steps, J0 to J7 and S1, are 15 to 21 of them. After J1 to J3
 merge, the owner's order (December 22) is J7, then J4, then J5: J7's install comes first because arghos and
 wayfinder need it to run `miri conformance` in their own CI.
 

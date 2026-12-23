@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && poetry run python scripts/claude_hooks.py edit",
+            "timeout": 30,
+            "statusMessage": "Checking the edit for loose types"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && poetry run python scripts/claude_hooks.py stop",
+            "timeout": 120,
+            "statusMessage": "Running the type gates"
+          }
+        ]
+      }
+    ]
+  }
+}

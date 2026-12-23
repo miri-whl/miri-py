@@ -167,7 +167,7 @@ def check_templates_coherent(
             definition, context, [f"{FILE_TEMPLATES_INDEX} unparsable: {exc}"]
         )
     violations: list[Violation] = []
-    indexed: set = set()
+    indexed: set[str] = set()
     for entry in TemplatesIndex.of(document).templates:
         file_name = entry.basename()
         if file_name:

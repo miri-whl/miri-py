@@ -344,7 +344,7 @@ def build_describe_document(
     *,
     config: DescribeConfig,
     record: DeprecationRecord,
-) -> dict:
+) -> JsonObject:
     """Build the introspection document from the live command group.
 
     Args:

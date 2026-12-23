@@ -21,7 +21,7 @@ import re
 from fnmatch import fnmatchcase
 from typing import Final
 
-from miri_framework.json_types import JsonValue
+from miri_framework.json_types import JsonObject, JsonValue
 
 from .....constants.metadata import KEY_METHOD_PATTERN, SurfaceCoverage
 from ..constants import (
@@ -53,7 +53,7 @@ _CONSOLE_SCRIPTS_SECTION: Final[str] = "[console_scripts]"
 _ENTRY_POINTS_FILE: Final[str] = "entry_points.txt"
 
 
-def addressable_names(api_index: dict) -> frozenset[str]:
+def addressable_names(api_index: JsonObject) -> frozenset[str]:
     """Every name the index can take a consumer to.
 
     A top-level key addresses itself; a `module`-typed entry addresses
@@ -158,7 +158,7 @@ def console_script_targets(context: WheelContext) -> frozenset[tuple[str, str]]:
     return frozenset(targets)
 
 
-def _declared_scope(manifest: dict) -> tuple[bool, tuple[str, ...]]:
+def _declared_scope(manifest: JsonObject) -> tuple[bool, tuple[str, ...]]:
     """What the manifest says about how much of the package it covers.
 
     Args:
@@ -182,7 +182,9 @@ def _declared_scope(manifest: dict) -> tuple[bool, tuple[str, ...]]:
     return True, tuple(str(pattern) for pattern in patterns)
 
 
-def _excluded(definition: PublicDefinition, root: str, patterns: tuple) -> bool:
+def _excluded(
+    definition: PublicDefinition, root: str, patterns: tuple[str, ...]
+) -> bool:
     """Whether a declared scope puts this definition out of bounds.
 
     `fnmatch`, not `pathlib`: the schema fixes the dialect because two
@@ -225,7 +227,7 @@ def _unkeyable_method(definition: PublicDefinition) -> bool:
 
 
 def undescribed_definitions(
-    context: WheelContext, manifest: dict
+    context: WheelContext, manifest: JsonObject
 ) -> tuple[PublicDefinition, ...]:
     """Public definitions no `api_index` entry reaches.
 
@@ -262,7 +264,7 @@ def undescribed_definitions(
 
 
 def surface_gap_violation(
-    context: WheelContext, definition: CheckDefinition, manifest: dict
+    context: WheelContext, definition: CheckDefinition, manifest: JsonObject
 ) -> Violation | None:
     """The one violation the reverse-direction clause reports, if any.
 

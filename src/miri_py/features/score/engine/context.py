@@ -265,7 +265,7 @@ class WheelContext:
         return headers.get(HEADER_VERSION) if headers else None
 
     @cached_property
-    def record_paths(self) -> set | None:
+    def record_paths(self) -> set[str] | None:
         """Paths listed in RECORD, or None when RECORD is missing/unreadable."""
         if self.dist_info is None:
             return None

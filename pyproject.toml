@@ -118,6 +118,10 @@ interrogate = "^1.7.0"
 # tests/integration/test_mcp_http.py posts raw requests to the HTTP transport.
 # It used to arrive through openai; it is named here now that openai is gone.
 httpx = "^0.28.1"
+# Runs only scripts/isinstance_audit.py: it asks which isinstance calls a
+# declared type already answers, and what type each tested value has.
+# mypy stays the type checker.
+basedpyright = "^1.40.3"
 
 [tool.poetry.group.docs.dependencies]
 mkdocs = "^1.6.0"
@@ -170,6 +174,19 @@ extend-exclude = '''
   | examples
 )/
 '''
+
+[tool.basedpyright]
+# Not a second type checker: mypy is that. Every rule is off except the
+# three that find a test the declared types already answer, which mypy
+# can't report. scripts/isinstance_audit.py runs it; see
+# docs/project/type-sweep/plan.md.
+include = ["src/miri_py", "miri-framework/src/miri_framework"]
+extraPaths = ["src", "miri-framework/src"]
+pythonVersion = "3.11"
+typeCheckingMode = "off"
+reportUnnecessaryIsInstance = "error"
+reportUnnecessaryComparison = "error"
+reportUnnecessaryContains = "error"
 
 [tool.mypy]
 # Pydantic ships a mypy plugin, and without it mypy cannot read
