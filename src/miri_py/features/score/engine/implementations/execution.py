@@ -17,7 +17,6 @@ from typing import Final
 
 from miri_framework.json_types import JsonValue
 
-from ..constants import FILE_SDK_MANIFEST
 from ..context import AGENT_METADATA_DIR, WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
@@ -310,11 +309,11 @@ def check_discovery_apis(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    manifest, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    manifest = context.manifest
     gap = (
-        surface_gap_violation(context, definition, manifest)
-        if isinstance(manifest, dict)
-        else None
+        None
+        if manifest is None
+        else surface_gap_violation(context, definition, manifest)
     )
     if not context.execution_allowed:
         if gap is not None:

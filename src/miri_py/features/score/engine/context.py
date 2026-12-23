@@ -17,6 +17,7 @@ from functools import cached_property
 from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
+from miri_framework.documents import ShippedManifest
 from miri_framework.json_types import JsonObject
 from miri_framework.naming import same_distribution
 
@@ -366,6 +367,12 @@ class WheelContext:
             return None, str(exc)
 
     @cached_property
+    def manifest(self) -> ShippedManifest | None:
+        """The shipped `sdk-manifest.json`; None when absent or not an object."""
+        document, _error = self.agent_metadata_json(FILE_SDK_MANIFEST)
+        return ShippedManifest.read(document)
+
+    @cached_property
     def has_binary_components(self) -> bool:
         """Whether the wheel bundles non-Python compiled components.
 
@@ -651,10 +658,7 @@ class WheelContext:
         Returns:
             The subset of `example_files` under a shipped import package.
         """
-        roots = tuple(f"{name}/" for name in self.import_name_candidates)
-        if not roots:
-            return []
-        return [name for name in self.example_files if name.startswith(roots)]
+        return [name for name in self.example_files if self.within_import_package(name)]
 
     def dist_info_text(self, basename: str) -> str | None:
         """Read a custom .dist-info member as text.

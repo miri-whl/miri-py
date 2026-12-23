@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from miri_framework.documents import CodeIndexPointer
 from miri_framework.json_types import JsonObject
 
 from ..constants import (
@@ -9,7 +10,6 @@ from ..constants import (
     CODE_INDEX_KEY_FORMAT,
     CODE_INDEX_KEY_PATH,
     CODE_INDEX_SUFFIXES,
-    FIELD_API_INDEX,
     FIELD_BREAKING_CHANGES,
     FIELD_DEPRECATIONS,
     FIELD_GENERATED_AT,
@@ -168,13 +168,10 @@ def _api_component_names(context: WheelContext) -> set[str] | None:
     Returns:
         The names, or None when the manifest is absent or unusable.
     """
-    document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    if not isinstance(document, dict):
+    manifest = context.manifest
+    if manifest is None or not manifest.has_index():
         return None
-    api_index = document.get(FIELD_API_INDEX)
-    if not isinstance(api_index, dict):
-        return None
-    return set(api_index.keys())
+    return set(manifest.index_names())
 
 
 def _vacuity_violation(
@@ -527,20 +524,17 @@ def check_build_time_generation(
     return CheckOutcome.passed(definition)
 
 
-def _declared_code_index(context: WheelContext) -> JsonObject | None:
+def _declared_code_index(context: WheelContext) -> CodeIndexPointer | None:
     """The `code_index` object `sdk-manifest.json` declares, if any.
 
     Args:
         context: The wheel under analysis.
 
     Returns:
-        The object, or None when no manifest ships or it declares none.
+        The pointer, or None when no manifest ships or it declares none.
     """
-    document, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    if not isinstance(document, dict):
-        return None
-    declared = document.get(MANIFEST_KEY_CODE_INDEX)
-    return declared if isinstance(declared, dict) else None
+    manifest = context.manifest
+    return None if manifest is None else manifest.code_index
 
 
 def _shipped_index_members(context: WheelContext) -> list[str]:
@@ -605,10 +599,9 @@ def check_code_index_declared(
         )
 
     violations: list[Violation] = []
-    path = declared.get(CODE_INDEX_KEY_PATH)
-    declared_format = declared.get(CODE_INDEX_KEY_FORMAT)
+    path = declared.path
 
-    if not isinstance(path, str) or not path:
+    if not path:
         violations.append(
             Violation.for_check(
                 definition,
@@ -640,13 +633,14 @@ def check_code_index_declared(
                     )
                 )
 
-    if declared_format not in tuple(CodeIndexFormat):
+    if declared.format not in tuple(CodeIndexFormat):
         allowed = ", ".join(sorted(f.value for f in CodeIndexFormat))
         violations.append(
             Violation.for_check(
                 definition,
                 f"{MANIFEST_KEY_CODE_INDEX}.{CODE_INDEX_KEY_FORMAT} is "
-                f"{declared_format!r}, outside the closed set ({allowed})",
+                f"{declared.written(CODE_INDEX_KEY_FORMAT)!r}, outside the "
+                f"closed set ({allowed})",
                 location=FILE_SDK_MANIFEST,
             )
         )

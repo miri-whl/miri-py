@@ -52,6 +52,9 @@ BOUNDARY = frozenset(
         "miri-framework/src/miri_framework/operators/expectations.py",
     }
 )
+#: Folders whose every module is such a boundary: the readers of the
+#: agent-metadata documents a wheel ships.
+BOUNDARY_FOLDERS = ("miri-framework/src/miri_framework/documents/",)
 ANY = "Any"
 BLOCK = 2
 MAKE_AUDITS = ROOT / "make" / "test.mk"
@@ -140,7 +143,7 @@ def edit(payload: dict[str, object]) -> int:
     now = _findings(path.read_text(encoding="utf-8"))
     before = _findings(_at_head(relative))
     added = {kind: now[kind] - before[kind] for kind in now if now[kind] > before[kind]}
-    if relative in BOUNDARY:
+    if relative in BOUNDARY or relative.startswith(BOUNDARY_FOLDERS):
         added.pop(SHAPE, None)
     if not added:
         return 0

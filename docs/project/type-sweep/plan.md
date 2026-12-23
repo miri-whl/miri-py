@@ -1,6 +1,6 @@
 # Type sweep: model the data, drop the isinstance checks
 
-**Status**: 🚧 T0, T1 and T2 built on December 23; T3 next
+**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (SDK manifest built)
 **Priority**: HIGH. It runs before the rest of J4, whose history rules would read more `--describe` JSON.
 **Estimated duration**: seven steps, one commit each
 **Branch**: `feat/shared-layout-j4-rules`, after the J4 lifecycle commit (the owner chose to keep one branch)
@@ -165,11 +165,44 @@ green, and lowers the loose ceiling to what it measures.
 
 ### T3. Agent-metadata documents in the score engine (113 calls)
 
-- [ ] `WheelContext` gains one typed reader per document (SDK manifest, API index, usage patterns, migration
-      guide, lifecycle), item by item as in decision 2.
-- [ ] The document models move to where both generate and score may import them. `tests/unit/test_layout.py`
-      decides the place; the move is proposed to the owner before it's made.
-- [ ] Rewrite the implementations and probes on the readers.
+The owner decided two things on December 23:
+
+1. The readers live in a new package, `miri_framework/documents/`, one module per document, each built on
+   `Foreign`. Score reads them now; T4 moves the consume brief (`consume/brief/published.py`) and the MCP
+   slices (`mcp/documents.py`) onto them. Generate keeps its own models (`SdkManifest`, `MigrationGuide` and
+   the rest), because they are writers: their defaults fill what an author left out, and a check has to see
+   that it was left out.
+2. One commit per document: the SDK manifest first, then the migration guide, lifecycle, changelog, API
+   index and usage patterns. Each commit is checked against HEAD's conformance and lowers the `isinstance`
+   ceiling.
+
+- [x] **SDK manifest.**
+      - `Foreign` reads maps entry by entry: an entry that doesn't read is left out and kept by key
+        (`dropped_keys`), as a list item is kept by index.
+      - `documents/manifest.py` holds `ShippedManifest`, `ApiEntry`, `ShippedQuickReference`, `ShippedSurfaceScope` and
+        `CodeIndexPointer`. An entry that isn't an object still counts as a name: a release shipping
+        `"Client": 3` still claims a `Client`. A nesting written as a list of named objects reads as the
+        same map, in all three nestings.
+      - `WheelContext.manifest` reads the document once. The 14 reads in `history.py`, `freshness.py`,
+        `_surface_gap.py`, `execution.py`, `agent_metadata.py`, `tiered.py`, `substance_lenses.py` and
+        `deprecation.py` use it. MIRI-PY-007's schema rung keeps the raw document, because the schema
+        judges what was written. The shape comparison behind MIRI-PY-043 reads each entry's `as_written()`.
+      - Deleted: `qualified_api_names` and `addressable_names` (now `ShippedManifest.qualified_names` and
+        `addressable_names`), `_declared_scope`, `surface_lens`'s unused `manifest_basename` argument, and
+        the field constants nothing read any more. `discoverable_example_files` calls
+        `within_import_package` instead of rebuilding its roots, which kept `context.py` under the cap.
+      - Measured: loose `isinstance` came down from 277 to 241. Scoring 23 runs with HEAD's code and with
+        this commit's, over miri's own releases 0.7.2 to 0.12.0 paired with their predecessors, three
+        Google wheels, grpcio and a broken wheel, gave the same 989 outcomes and messages. The probe ran
+        without execution, so MIRI-PY-015 and the execution half of 036 rest on their tests.
+      - What reads differently, only for a manifest its own schema rejects: an `api_index` written as a list
+        reads as no index (MIRI-PY-015, 017, 037 and the surface lens used to walk the list); a non-string item in
+        `quick_reference`, `surface_scope.exclude`, an entry's `purpose` or `file` is left out instead of
+        turned into a string; a nesting written as a list is walked into, where two readers stopped at the
+        names; and `error_handling` written as a list no longer gives names.
+- [ ] Migration guide, lifecycle, changelog, API index and usage patterns, one commit each.
+- [ ] Probes (`probes/discovery_apis.py`) read the installed package's manifest in a subprocess; they move
+      onto the same reader when its commit comes.
 
 ### T4. Consume brief and the MCP context server (73 calls)
 

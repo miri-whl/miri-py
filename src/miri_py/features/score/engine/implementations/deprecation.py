@@ -198,7 +198,7 @@ def _manifest_names(context: WheelContext) -> set[str]:
     Returns:
         Every string key and 'name' value found recursively.
     """
-    document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    manifest = context.manifest
     names: set[str] = set()
 
     def collect(node: JsonValue) -> None:
@@ -213,9 +213,9 @@ def _manifest_names(context: WheelContext) -> set[str]:
             for item in node:
                 collect(item)
 
-    if isinstance(document, dict):
-        collect(document.get(FIELD_API_INDEX, {}))
-        collect(document.get(FIELD_QUICK_REFERENCE, {}))
+    if manifest is not None:
+        collect(manifest.written(FIELD_API_INDEX))
+        collect(manifest.written(FIELD_QUICK_REFERENCE))
     return names
 
 

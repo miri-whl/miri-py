@@ -14,18 +14,14 @@ import re
 from dataclasses import dataclass
 from typing import Final
 
+from miri_framework.documents import ShippedQuickReference
+
 from .context import WheelContext
 from .doc_blocks import unbound_local_names
 from .substance_layout import FENCED_PYTHON
 
 IDENTIFIER: Final[re.Pattern[str]] = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-FIELD_API_INDEX: Final[str] = "api_index"
 FIELD_PATTERNS: Final[str] = "patterns"
-FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"
-FIELD_PRIMARY_CLASSES: Final[str] = "primary_classes"
-FIELD_KEY_METHODS: Final[str] = "key_methods"
-FIELD_PURPOSE: Final[str] = "purpose"
-FIELD_FILE: Final[str] = "file"
 SUGGESTED_SYMBOLS: Final[int] = 5
 # Per-row evidence caps: the top contributors carry the story; a
 # 155-file wheel must not print 155 sub-lines.
@@ -175,9 +171,7 @@ class SurfaceLens:
     by_module: dict[str, frozenset[str]]
 
 
-def surface_lens(
-    context: WheelContext, audit: DocstringAudit, manifest_basename: str
-) -> SurfaceLens:
+def surface_lens(context: WheelContext, audit: DocstringAudit) -> SurfaceLens:
     """The wheel's symbol surface, declared or derived.
 
     The manifest declares the surface; without one, the package's own
@@ -188,50 +182,41 @@ def surface_lens(
     Args:
         context: The wheel under analysis.
         audit: The docstring audit carrying the AST-derived fallback.
-        manifest_basename: The sdk-manifest member basename.
 
     Returns:
         The surface with its provenance.
     """
-    document, _error = context.agent_metadata_json(manifest_basename)
-    index = document.get(FIELD_API_INDEX) if isinstance(document, dict) else None
-    names = {
-        str(key).split(".")[0] for key in (index or {}) if not str(key).startswith("_")
-    }
+    manifest = context.manifest
+    entries = [] if manifest is None else manifest.entries()
+    names = {key.split(".")[0] for key, _entry in entries if not key.startswith("_")}
     if not names:
         names = set(audit.public_names)
     with_purpose = sum(
         1
-        for entry in (index or {}).values()
-        if isinstance(entry, dict) and str(entry.get(FIELD_PURPOSE, "")).strip()
+        for _key, entry in entries
+        if entry is not None and (entry.purpose or "").strip()
     )
     reference = (
-        document.get(FIELD_QUICK_REFERENCE) if isinstance(document, dict) else None
-    ) or {}
-    headline = [
-        str(name)
-        for name in (
-            list(reference.get(FIELD_PRIMARY_CLASSES) or [])
-            + list(reference.get(FIELD_KEY_METHODS) or [])
-        )
-    ]
+        None if manifest is None else manifest.quick_reference
+    ) or ShippedQuickReference()
+    headline = reference.primary_classes + reference.key_methods
     grouped: dict[str, set[str]] = {}
-    for key, entry in (index or {}).items():
-        symbol = str(key).split(".")[0]
+    for key, entry in entries:
+        symbol = key.split(".")[0]
         if symbol.startswith("_"):
             continue
-        source = entry.get(FIELD_FILE, "") if isinstance(entry, dict) else ""
-        module = str(source).rsplit("/", 1)[0] if "/" in str(source) else "(root)"
+        source = (None if entry is None else entry.file) or ""
+        module = source.rsplit("/", 1)[0] if "/" in source else "(root)"
         grouped.setdefault(module or "(root)", set()).add(symbol)
     return SurfaceLens(
         names=frozenset(names),
         by_module={name: frozenset(items) for name, items in grouped.items()},
-        label="declared" if index else "public (AST-derived)",
-        declared=bool(index),
-        index_entries=len(index or {}),
+        label="declared" if entries else "public (AST-derived)",
+        declared=bool(entries),
+        index_entries=len(entries),
         with_purpose=with_purpose,
-        purpose_fraction=with_purpose / len(index) if index else 0.0,
-        headline_symbols=tuple(headline),
+        purpose_fraction=with_purpose / len(entries) if entries else 0.0,
+        headline_symbols=headline,
     )
 
 

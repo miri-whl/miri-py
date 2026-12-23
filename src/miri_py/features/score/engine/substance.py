@@ -384,7 +384,7 @@ def measure_substance(
         everywhere, which the report shows rather than hides.
     """
     audit = docstring_coverage(context)
-    surface = surface_lens(context, audit, FILE_SDK_MANIFEST)
+    surface = surface_lens(context, audit)
     examples = examples_lens(context, surface)
     docs = docs_lens(context, surface)
     patterns = patterns_lens(context, surface, FILE_USAGE_PATTERNS)

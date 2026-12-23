@@ -142,15 +142,6 @@ SPECIFIED_METADATA_FILES: Final[tuple[str, ...]] = (
 # Metadata document field names.
 FIELD_SDK_VERSION: Final[str] = "sdk_version"
 
-#: The 0.8.0 surface declaration. `surface_coverage` is absent on every
-#: manifest written before it, which the schema reads as `complete`, so
-#: a reader must default rather than treat absence as unknown.
-FIELD_SURFACE_COVERAGE: Final[str] = "surface_coverage"
-FIELD_SURFACE_SCOPE: Final[str] = "surface_scope"
-FIELD_EXCLUDE: Final[str] = "exclude"
-FIELD_MEMBERS: Final[str] = "members"
-FIELD_KEY_METHODS: Final[str] = "key_methods"
-
 # Lifecycle metadata (category D checks).
 FILE_LIFECYCLE: Final[str] = "lifecycle.json"
 SCHEMA_LIFECYCLE: Final[str] = "lifecycle-v1.json"
@@ -429,11 +420,6 @@ FIELD_DEPRECATED: Final[str] = "deprecated"
 FIELD_REPLACEMENT: Final[str] = "replacement"
 FIELD_REMOVAL_VERSION: Final[str] = "removal_version"
 FIELD_API_INDEX: Final[str] = "api_index"
-#: Methods hang under a class entry in `api_index`, keyed by name. Both
-#: previous-release checks read only the top level, so a release could
-#: delete `Client.from_env` and pass MIRI-PY-030 and 043 — the
-#: standard's own example for 043 is exactly that removal.
-FIELD_METHODS: Final[str] = "methods"
 #: What joins a class to its method in a qualified surface name.
 QUALIFIED_NAME_SEPARATOR: Final[str] = "."
 FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"

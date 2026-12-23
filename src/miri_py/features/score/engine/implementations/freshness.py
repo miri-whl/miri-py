@@ -16,21 +16,15 @@ from typing import Final
 import jsonschema
 from packaging.version import InvalidVersion, Version
 
+from miri_framework.documents import ApiEntry, Nesting
 from miri_framework.engine.findings import CheckOutcome, SkipReason, Violation
 from miri_framework.engine.models import CheckDefinition
 from miri_framework.json_types import JsonObject
 from miri_py.constants.files import ProjectDirectory
 from miri_py.constants.metadata import SurfaceCoverage
 
-from ..constants import (
-    FIELD_METHODS,
-    FIELD_NAME,
-    FIELD_SURFACE_COVERAGE,
-    FILE_SDK_MANIFEST,
-    QUALIFIED_NAME_SEPARATOR,
-)
+from ..constants import QUALIFIED_NAME_SEPARATOR
 from ..context import WheelContext
-from ._shared import qualified_api_names
 from .history import _absent_prior_release
 
 FILE_CHANGELOG: Final[str] = "changelog.json"
@@ -39,7 +33,6 @@ FIELD_RELEASES: Final[str] = "releases"
 FIELD_VERSION: Final[str] = "version"
 FIELD_SYMBOLS: Final[str] = "symbols"
 FIELD_SYMBOL: Final[str] = "symbol"
-FIELD_API_INDEX: Final[str] = "api_index"
 #: What makes two api_index entries the same INTERFACE rather than the
 #: same name. `signature` is the field the standard's clause has in mind
 #: and it is optional — absent from its own sample SDK and from what we
@@ -98,39 +91,38 @@ def _surface(context: WheelContext) -> dict[str, JsonObject] | None:
         context: The wheel to read.
 
     Returns:
-        Each entry by name, or None when the manifest is unreadable. An
-        entry that is not an object becomes an empty one, so a malformed
-        index compares equal to itself rather than raising.
+        Each entry by name as written, or None when the manifest or its
+        index is unreadable.
     """
-    document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    if not isinstance(document, dict):
-        return None
-    index = document.get(FIELD_API_INDEX)
-    if not isinstance(index, dict):
+    manifest = context.manifest
+    if manifest is None or not manifest.has_index():
         return None
     surface: dict[str, JsonObject] = {}
-    for name, entry in index.items():
-        body = entry if isinstance(entry, dict) else {}
-        surface[str(name)] = body
+    for name, entry in manifest.entries():
+        surface[name] = _as_written(entry)
+        if entry is None:
+            continue
         # Methods are flattened in under `Class.method`, so a method
         # that disappears or changes shape is a delta like any other.
         # Reading only the top level meant the standard's own example
         # for this check — removing `Client.legacy_fetch` — produced no
         # delta at all.
-        methods = body.get(FIELD_METHODS)
-        if isinstance(methods, dict):
-            for method, detail in methods.items():
-                qualified = f"{name}{QUALIFIED_NAME_SEPARATOR}{method}"
-                surface[qualified] = detail if isinstance(detail, dict) else {}
-        elif isinstance(methods, list):
-            for item in methods:
-                if not isinstance(item, dict):
-                    continue
-                method = item.get(FIELD_NAME)
-                if isinstance(method, str):
-                    qualified = f"{name}{QUALIFIED_NAME_SEPARATOR}{method}"
-                    surface[qualified] = item
+        for method, detail in entry.children(Nesting.METHODS):
+            surface[f"{name}{QUALIFIED_NAME_SEPARATOR}{method}"] = _as_written(detail)
     return surface
+
+
+def _as_written(entry: ApiEntry | None) -> JsonObject:
+    """One entry's object as the wheel wrote it, for the shape comparison.
+
+    Args:
+        entry: The entry; None when it isn't an object.
+
+    Returns:
+        The object; an empty one for an entry that isn't one, so a
+        malformed index compares equal to itself rather than raising.
+    """
+    return {} if entry is None else entry.as_written()
 
 
 def _shape(entry: JsonObject) -> JsonObject:
@@ -347,13 +339,8 @@ def _settles_the_condition(context: WheelContext) -> bool:
     Returns:
         True only in case 2.
     """
-    manifest, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    coverage = (
-        manifest.get(FIELD_SURFACE_COVERAGE, SurfaceCoverage.COMPLETE)
-        if isinstance(manifest, dict)
-        else SurfaceCoverage.COMPLETE
-    )
-    if coverage == SurfaceCoverage.DECLARED:
+    manifest = context.manifest
+    if manifest is not None and manifest.surface_coverage == SurfaceCoverage.DECLARED:
         return False
     surface = context.public_surface
     return surface.fully_read and not surface.shadowed_count
@@ -493,10 +480,10 @@ def _qualified_surface(context: WheelContext) -> set[str] | None:
         Top-level keys plus every nested method and member, qualified;
         None when the manifest is unreadable.
     """
-    surface = _surface(context)
-    if surface is None:
+    manifest = context.manifest
+    if manifest is None or not manifest.has_index():
         return None
-    return qualified_api_names(dict(surface))
+    return manifest.qualified_names()
 
 
 def check_dangling_claim(

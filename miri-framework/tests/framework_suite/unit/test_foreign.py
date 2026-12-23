@@ -56,6 +56,8 @@ class Document(Foreign):
     schema_uri: StrictStr | None = Field(default=None, alias="$schema")
     entries: tuple[Entry, ...] = ()
     nodes: tuple[Node, ...] = ()
+    named: dict[str, Entry] = Field(default_factory=dict)
+    lone: Entry | None = None
 
 
 @pytest.mark.unit
@@ -136,6 +138,42 @@ class TestNesting:
 
         assert top.misread("flag")
         assert top.children[0].misread("flag")
+
+
+@pytest.mark.unit
+class TestMaps:
+    """A map field drops each entry that doesn't read, under its key."""
+
+    def test_bad_entries_are_dropped_with_their_key(self) -> None:
+        """The entries that read stay; the others are kept by key."""
+        document = Document.model_validate(
+            {"named": {"a": {"name": "a"}, "b": 3, "c": {"on": True}}}
+        )
+
+        assert set(document.named) == {"a"}
+        assert document.dropped_keys("named") == ("b", "c")
+        assert [item.value for item in document.dropped("named")] == [3, {"on": True}]
+        assert not document.misread("named")
+
+    def test_a_map_that_is_no_map_is_misread_whole(self) -> None:
+        """A list where a map belongs is the field's whole value."""
+        document = Document.model_validate({"named": ["a"]})
+
+        assert document.named == {}
+        assert document.misread("named")
+        assert document.dropped_keys("named") == ()
+
+    def test_a_nested_model_is_not_read_as_a_map(self) -> None:
+        """A nested model's missing field also puts a string in the error.
+
+        Only a field declared as a map drops by key; here the nested
+        object fails whole.
+        """
+        document = Document.model_validate({"lone": {"on": True}})
+
+        assert document.lone is None
+        assert document.misread("lone")
+        assert document.dropped_keys("lone") == ()
 
 
 @pytest.mark.unit

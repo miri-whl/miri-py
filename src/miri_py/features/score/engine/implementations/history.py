@@ -9,11 +9,11 @@ period) needs two or more prior releases and remains honestly forfeited.
 
 from __future__ import annotations
 
-from ..constants import FIELD_API_INDEX, FIELD_DEPRECATED, FILE_SDK_MANIFEST
+from ..constants import FIELD_DEPRECATED
 from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
-from ._shared import PublishedVersions, qualified_api_names
+from ._shared import PublishedVersions
 from .deprecation import _migration_deprecations, _names_match
 
 
@@ -24,19 +24,13 @@ def _api_surface(context: WheelContext) -> set[str] | None:
         context: The wheel whose manifest to read.
 
     Returns:
-        Top-level api_index component names, or None when the manifest is
-        absent or unusable.
+        Every api_index name, nested ones qualified, or None when the
+        manifest or its index is absent or unusable.
     """
-    document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    if not isinstance(document, dict):
+    manifest = context.manifest
+    if manifest is None or not manifest.has_index():
         return None
-    api_index = document.get(FIELD_API_INDEX)
-    if not isinstance(api_index, dict):
-        return None
-    # Methods included: this read only the top level, so deleting
-    # `Client.from_env` between releases left the surface unchanged and
-    # the check reported condition_not_applicable.
-    return qualified_api_names(api_index)
+    return manifest.qualified_names()
 
 
 def _absent_prior_release(

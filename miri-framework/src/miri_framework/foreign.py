@@ -13,14 +13,19 @@ raw value stays available for a message (`written`).
 Only a value that isn't an object, or one missing a required field, fails
 the model itself, and then the model one level up keeps it as an `Unread`
 in turn.
+
+A field the model declares as a map (`dict[str, Entry]`) is read entry by
+entry the same way: an entry that doesn't read is left out of the map and
+kept as an `Unread` under its key.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+import types
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final, Literal, Self, TypeVar
+from typing import Final, Literal, Self, TypeVar, Union, get_args, get_origin
 
 from pydantic import (
     BaseModel,
@@ -31,13 +36,14 @@ from pydantic import (
     ValidationError,
     model_validator,
 )
+from pydantic.fields import FieldInfo
 from pydantic_core import ErrorDetails
 
 from .json_types import JsonObject
 
 #: How deep a field's own error location starts: the field's name.
 FIELD_AT: Final[int] = 0
-#: Where a list item's index sits in an error location.
+#: Where a list item's index, or a map entry's key, sits in an error location.
 INDEX_AT: Final[int] = 1
 #: The keys of a pydantic error this module reads.
 ERROR_LOCATION: Final[Literal["loc"]] = "loc"
@@ -55,13 +61,24 @@ class Unread:
         value: The value as written.
         reason: What pydantic found wrong with it.
         index: The item's position when the value is one item of a list;
-            None when it is the field's whole value.
+            None otherwise.
+        key: The entry's key when the value is one entry of a map; None
+            otherwise. With neither, the value is the field's whole value.
     """
 
     field: str
     value: JsonValue
     reason: str
     index: int | None = None
+    key: str | None = None
+
+    def is_whole(self) -> bool:
+        """Whether this is the field's whole value, not one item or entry.
+
+        Returns:
+            True when neither an index nor a key places it.
+        """
+        return self.index is None and self.key is None
 
 
 class Foreign(BaseModel):
@@ -167,18 +184,30 @@ class Foreign(BaseModel):
             True when the value is there but of the wrong type; False when
             it read, or is absent, or only some of its items didn't read.
         """
-        return any(item.index is None for item in self.unread(field))
+        return any(item.is_whole() for item in self.unread(field))
 
     def dropped(self, field: str) -> tuple[Unread, ...]:
-        """The items of a list field that didn't read and were left out.
+        """The items of a list, or entries of a map, left out for not reading.
 
         Args:
             field: The field, by its name in the document.
 
         Returns:
-            Each item left out, with its index, in the list's order.
+            Each one left out, with its index or key, in the document's
+            order.
         """
-        return tuple(item for item in self.unread(field) if item.index is not None)
+        return tuple(item for item in self.unread(field) if not item.is_whole())
+
+    def dropped_keys(self, field: str) -> tuple[str, ...]:
+        """The keys of a map field whose entries didn't read.
+
+        Args:
+            field: The field, by its name in the document.
+
+        Returns:
+            Each key left out, in the document's order.
+        """
+        return tuple(item.key for item in self.dropped(field) if item.key is not None)
 
     def indexed(self, field: str, items: Sequence[Item]) -> list[tuple[int, Item]]:
         """Each item of a list field that read, with its index as written.
@@ -233,9 +262,10 @@ def _without_unread(
 ) -> tuple[JsonObject, list[Unread]]:
     """The object with each value that failed taken out, and those values.
 
-    A list's failing items are taken out of the list one by one; a field
-    whose whole value failed is taken out of the object. A required field
-    taken out fails the next validation, as it should.
+    A list's failing items are taken out of the list one by one, and a map
+    field's failing entries out of the map by key; a field whose whole value
+    failed is taken out of the object. A required field taken out fails the
+    next validation, as it should.
 
     Args:
         model: The model being read.
@@ -246,24 +276,46 @@ def _without_unread(
         The object to validate again, and what was taken out.
     """
     keys = _document_keys(model)
+    maps = _map_fields(model)
     lists = {key: value for key, value in written.items() if isinstance(value, list)}
+    objects = {
+        key: value
+        for key, value in written.items()
+        if key in maps and isinstance(value, dict)
+    }
     whole: dict[str, str] = {}
     items: dict[str, dict[int, str]] = {}
+    entries: dict[str, dict[str, str]] = {}
     for error in errors:
         location = error[ERROR_LOCATION]
         key = keys.get(str(location[FIELD_AT]), str(location[FIELD_AT]))
-        index = location[INDEX_AT] if len(location) > INDEX_AT else None
-        if key in lists and type(index) is int and key not in whole:
-            items.setdefault(key, {}).setdefault(index, error[ERROR_MESSAGE])
+        place = location[INDEX_AT] if len(location) > INDEX_AT else None
+        if key in whole:
+            continue
+        if key in lists and type(place) is int:
+            items.setdefault(key, {}).setdefault(place, error[ERROR_MESSAGE])
+        elif key in objects and type(place) is str:
+            entries.setdefault(key, {}).setdefault(place, error[ERROR_MESSAGE])
         else:
-            whole.setdefault(key, error[ERROR_MESSAGE])
+            whole[key] = error[ERROR_MESSAGE]
             items.pop(key, None)
+            entries.pop(key, None)
     kept = {key: value for key, value in written.items() if key not in whole}
     unread = [Unread(key, written.get(key), reason) for key, reason in whole.items()]
     for key, failed in items.items():
         kept[key] = [item for at, item in enumerate(lists[key]) if at not in failed]
         unread.extend(
-            Unread(key, lists[key][at], failed[at], at) for at in sorted(failed)
+            Unread(key, lists[key][at], failed[at], index=at) for at in sorted(failed)
+        )
+    for key, failed_entries in entries.items():
+        kept[key] = {
+            name: entry
+            for name, entry in objects[key].items()
+            if name not in failed_entries
+        }
+        unread.extend(
+            Unread(key, objects[key][name], reason, key=name)
+            for name, reason in failed_entries.items()
         )
     return kept, unread
 
@@ -278,3 +330,43 @@ def _document_keys(model: type[Foreign]) -> dict[str, str]:
         The alias where a field has one, else its own name.
     """
     return {name: field.alias or name for name, field in model.model_fields.items()}
+
+
+def _map_fields(model: type[Foreign]) -> frozenset[str]:
+    """The fields the model declares as maps, by their names in the document.
+
+    Only these drop a failing entry by key. A nested model's missing field
+    also puts a string at the same place in an error's location, so the
+    declaration, not the error, says which it is.
+
+    Args:
+        model: The model.
+
+    Returns:
+        Each map field's document name.
+    """
+    return frozenset(
+        field.alias or name
+        for name, field in model.model_fields.items()
+        if _is_map(field)
+    )
+
+
+def _is_map(field: FieldInfo) -> bool:
+    """Whether a field is declared as a map, optional or not.
+
+    Args:
+        field: The field.
+
+    Returns:
+        True for `dict[...]`, `Mapping[...]` or either in a union.
+    """
+    annotation = field.annotation
+    origin = get_origin(annotation)
+    # `Optional[X]` has the origin `Union`; `X | None`, `types.UnionType`.
+    union = origin is Union or origin is types.UnionType
+    members = get_args(annotation) if union else (annotation,)
+    return any(
+        get_origin(member) is dict or get_origin(member) is Mapping
+        for member in members
+    )
