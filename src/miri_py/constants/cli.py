@@ -109,15 +109,6 @@ LATEST_RELEASE_URL: Final[str] = (
     "https://api.github.com/repos/miri-whl/miri-py/releases/latest"
 )
 UPDATE_CHECK_TYPE_GITHUB_RELEASES: Final[str] = "github-releases"
-#: The media type GitHub's REST API documents for its JSON responses.
-GITHUB_API_ACCEPT: Final[str] = "application/vnd.github+json"
-#: The API host; the release token is sent to URLs under it and no other.
-GITHUB_API_ROOT: Final[str] = "https://api.github.com/"
-#: What a release asset's API URL needs, to serve the file itself.
-OCTET_STREAM: Final[str] = "application/octet-stream"
-#: Where `check-update` looks for that token, in order: the GitHub CLI's
-#: variable, then the one GitHub Actions provides.
-RELEASE_TOKEN_VARIABLES: Final[tuple[str, ...]] = ("GH_TOKEN", "GITHUB_TOKEN")
 #: miri's own advisories, as an OSV offline archive: release.yml zips the
 #: records under `security/advisories/` and attaches the zip to each
 #: release. The latest release's copy is the one that knows of advisories

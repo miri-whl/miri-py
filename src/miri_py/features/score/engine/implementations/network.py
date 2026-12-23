@@ -4,7 +4,7 @@ These contact live endpoints and therefore run only when the linter has the
 ``network`` capability; otherwise the runner skips them with
 ``network_unavailable`` per the standard's requirements field.
 
-HTTP access goes through `core.http.http_fetch`, imported here so tests
+HTTP access goes through `miri_framework.http.http_fetch`, imported here so tests
 stub the wire by patching this module's `http_fetch`. The fetcher holds
 the SSRF guard: package-declared URLs are attacker-controlled input.
 """
@@ -14,7 +14,8 @@ from __future__ import annotations
 import json
 from typing import Final
 
-from .....core.http import http_fetch
+from miri_framework.http import http_fetch
+
 from .....core.naming import normalize_name
 from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason

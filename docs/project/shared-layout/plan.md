@@ -613,6 +613,19 @@ releases API, so the rules for 025 and 028 judge the JSON that `check-update --j
   changelog (025 to 029), lifecycle blocks (031, 032, 034, 038), history (030, 035 to 037) and interaction (006,
   041).
 
+**Decided by the owner on December 22, for the identity rules (020 to 024):**
+- The judge fetches through `miri_framework.http`. The guarded fetch moved there from `src/miri_py/core/http.py`, and
+  it still allows only https, to public addresses, and checks every redirect again. GitHub's token reader moved
+  with it, so `check-update` and rule 024 send a token the same way.
+- Rule 020 validates a describe-v2 document's `support` against describe-v2's own support definition, and a v1
+  document's against lifecycle-v1's. lifecycle-v1's shape takes only a purl as `replacement`, where rule 021 and
+  describe-v2 also take a subcommand path. `standards-contribution/cli-020-replacement-shape.md` asks the standard
+  to settle it, and is held until the owner says to send it.
+- Rule 024 fails on a clear answer and forfeits on any other. With a token that can read the repository, a missing
+  release or asset fails. A 404 from GitHub without a token forfeits. A 404 or 410 from any other host fails, and
+  401, 403, 5xx or a refused connection forfeits. miri fails 024 until 0.14.0 ships, since the v0.12.0 release has
+  no SBOM.
+
 ### Step J5 · MCP checks (3 to 4 days, D4; the definitions wait on arghos's T1 and the standard)
 
 First the cross-check that needs no new standard: tool annotations against `--describe`. Then an operator that

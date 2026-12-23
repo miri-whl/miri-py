@@ -121,7 +121,7 @@ class TestTheAliases:
 
     def test_a_name_not_in_the_table_is_left_to_the_other_finders(self) -> None:
         """The finder answers for the retired paths and nothing more."""
-        assert AliasFinder().find_spec("miri_py.core.http", None) is None
+        assert AliasFinder().find_spec("miri_py.core.service", None) is None
 
     def test_the_old_entry_module_still_runs(self) -> None:
         """`python -m miri_py.cli.main`, which the producer guide gave, runs `miri`.

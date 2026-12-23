@@ -13,9 +13,9 @@ from http import HTTPStatus
 
 import pytest
 
+from miri_framework import http
 from miri_framework.cli.describe import AdvisorySource
 from miri_framework.cli.distribution import GitHubAsset, GitHubRelease
-from miri_py.core import http
 from miri_py.core.lifecycle import AdvisorySourceKind
 from miri_py.features.meta.service import update
 
@@ -50,34 +50,6 @@ def empty_archive() -> bytes:
     bundle = io.BytesIO()
     zipfile.ZipFile(bundle, "w").close()
     return bundle.getvalue()
-
-
-@pytest.mark.unit
-class TestReleaseToken:
-    """The token comes from GH_TOKEN, then GITHUB_TOKEN."""
-
-    def test_gh_token_comes_first(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The GitHub CLI's variable wins over the Actions one."""
-        monkeypatch.setenv("GH_TOKEN", "from-gh")
-        monkeypatch.setenv("GITHUB_TOKEN", "from-actions")
-
-        assert update.release_token() == "from-gh"
-
-    def test_github_token_when_gh_token_is_empty(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """An empty variable counts as unset."""
-        monkeypatch.setenv("GH_TOKEN", "")
-        monkeypatch.setenv("GITHUB_TOKEN", "from-actions")
-
-        assert update.release_token() == "from-actions"
-
-    def test_none_without_either(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """No variable, no token."""
-        monkeypatch.delenv("GH_TOKEN", raising=False)
-        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-
-        assert update.release_token() is None
 
 
 @pytest.mark.unit

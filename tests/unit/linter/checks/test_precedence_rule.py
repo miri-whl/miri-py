@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 
 from miri_framework.engine.policy import get_policy
-from miri_py.core.http import FetchResult
+from miri_framework.http import FetchResult
 from miri_py.features.score.engine import (
     CheckRegistry,
     OutcomeStatus,

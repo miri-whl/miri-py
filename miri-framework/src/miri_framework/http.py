@@ -1,21 +1,24 @@
 """Fetching a URL that a package declared, without being steered by it.
 
-Two features fetch: the network checks (MIRI-PY-005, 026, 027) and
-`check-update`. Both go through `http_fetch`, so tests stub one seam and
-every request gets the same guard. The URLs come from package metadata,
+Three callers fetch: the wheel family's network checks, miri's
+`check-update`, and the cli family's release-SBOM rule, which fetches a URL
+the subject's own `--describe` names. All go through this module, so tests
+stub one seam and every request gets the same guard. The URLs come from package metadata,
 which is attacker-controlled input, so the fetcher refuses to become an
 SSRF primitive: HTTPS only, hosts must resolve to public (global)
 addresses only, and every redirect target is re-validated under the same
 rules before it is followed. All requests carry a hard timeout.
 
 Moved out of the score feature's `network` checks, where `check-update`
-had to borrow it.
+had to borrow it, then out of miri's `core` into the framework, where the
+cli family's rules could reach it.
 """
 
 from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import socket
 import urllib.error
 import urllib.parse
@@ -106,6 +109,22 @@ class UnsafeFetchUrl(Exception):
     """A URL failed the fetcher's SSRF safety rules."""
 
 
+def github_token() -> str | None:
+    """The GitHub token in the environment, if there is one.
+
+    Callers send it only to `GITHUB_API_ROOT`, as an unredirected header,
+    so neither another host nor a redirect target ever sees it.
+
+    Returns:
+        The first of GH_TOKEN and GITHUB_TOKEN that is set and not empty,
+        or None.
+    """
+    return next(
+        (os.environ[name] for name in GITHUB_TOKEN_VARIABLES if os.environ.get(name)),
+        None,
+    )
+
+
 def _resolve_addresses(host: str) -> list[str]:
     """Resolve a hostname to its addresses (test seam).
 
@@ -123,6 +142,15 @@ def _resolve_addresses(host: str) -> list[str]:
 
 # The one media type this linter sends.
 CONTENT_TYPE_JSON: Final[str] = "application/json"
+#: The media type GitHub's REST API documents for its JSON responses.
+GITHUB_API_ACCEPT: Final[str] = "application/vnd.github+json"
+#: The API host. A GitHub token is sent to URLs under it and no other.
+GITHUB_API_ROOT: Final[str] = "https://api.github.com/"
+#: What a release asset's API URL needs, to serve the file itself.
+OCTET_STREAM: Final[str] = "application/octet-stream"
+#: Where a GitHub token is looked for, in order: the GitHub CLI's
+#: variable, then the one GitHub Actions provides.
+GITHUB_TOKEN_VARIABLES: Final[tuple[str, ...]] = ("GH_TOKEN", "GITHUB_TOKEN")
 #: The Authorization scheme a token-bearing API (GitHub's) expects.
 BEARER_SCHEME: Final[str] = "Bearer"
 

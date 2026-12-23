@@ -124,7 +124,7 @@ class TestCheckUpdate:
 
         Not knowing is a successful answer, never an error envelope.
         """
-        from miri_py.core import http
+        from miri_framework import http
 
         monkeypatch.setattr(
             http,
@@ -140,7 +140,7 @@ class TestCheckUpdate:
 
     def test_newer_release_reports_update(self, runner, monkeypatch):
         """A newer manifest version reports update_available with hint."""
-        from miri_py.core import http
+        from miri_framework import http
 
         body = json.dumps({"tag_name": "v99.0.0", "assets": []})
         monkeypatch.setattr(
@@ -163,7 +163,7 @@ class TestCheckUpdate:
 
     def test_up_to_date_reports_none_urgency(self, runner, monkeypatch):
         """Current == latest → no update, urgency none."""
-        from miri_py.core import http
+        from miri_framework import http
         from miri_py.core.version_manager import VersionManager
 
         body = json.dumps({"tag_name": f"v{VersionManager.get_version()}"})

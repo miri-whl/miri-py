@@ -286,6 +286,15 @@ RELEASES: Final[tuple[Release, ...]] = (
             "calls a language model (uses_model, false on every command), "
             "and which error codes it can raise; the --network flag is "
             "marked open_world",
+            "conformance judges three more identity checks: a deprecated or "
+            "end-of-life CLI names its successor, a private CLI declares an "
+            "advisory source besides public OSV, and a CLI distributed from "
+            "its repository (pkg:generic with repository_url) carries its "
+            "module list or names an SBOM for the release. With --network "
+            "the judge fetches that SBOM and checks that it is CycloneDX or "
+            "SPDX for the release; a token from GH_TOKEN or GITHUB_TOKEN "
+            "goes to api.github.com only. A 404 the judge can't trust, such "
+            "as GitHub's to a request without a token, forfeits the check",
         ],
         changed=[
             "errors use the standard's code where one of its five covers "
@@ -357,6 +366,18 @@ RELEASES: Final[tuple[Release, ...]] = (
             "serve's open-world hint comes from the sets --describe "
             "publishes, so the build and analyze_code tools, whose commands "
             "reach the package index, are marked open-world",
+            "the support check validates the block against the standard's "
+            "support shape, describe-v2's for a v2 document and "
+            "lifecycle-v1's for v1; it checked the status alone",
+            "the advisory-sources check judges each entry's type, url and "
+            "ecosystem; that one source covers the tool itself, or that "
+            "advisory_coverage is none and a security policy is named; and "
+            "that an authoritative source names the ecosystem the purl is "
+            "distributed in. It checked only that the array was not empty",
+            "the guarded fetch moved from miri_py.core.http to "
+            "miri_framework.http, beside github_token, which replaces "
+            "miri_py's release_token, so the cli family's rules fetch through "
+            "the same guard as check-update",
         ],
     ),
 )

@@ -46,10 +46,13 @@ PROGRAM = (sys.executable, str(FIXTURE / "fixcli.py"))
 BROKEN = (*PROGRAM, "--variant", "broken")
 PREVIOUS = (*PROGRAM, "--variant", "previous")
 DECLARATIONS = FIXTURE / "miri-cli.json"
-#: The rules J3 rewrote: each must fail on the broken fixture.
+#: The rules J3 and J4 rewrote: each must fail on the broken fixture.
 REWRITTEN = frozenset(
     f"MIRI-CLI-{n}"
-    for n in "001 003 004 005 009 010 011 013 014 016 017 018 033 039 040 041".split()
+    for n in (
+        "001 003 004 005 009 010 011 013 014 016 017 018 020 021 022 023 "
+        "033 039 040 041"
+    ).split()
 )
 
 

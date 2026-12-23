@@ -330,7 +330,7 @@ class TestUpdateAndChangelog:
     @pytest.mark.conformance("MIRI-CLI-025", "MIRI-CLI-027")
     def test_check_update_shape_and_offline_tristate(self, runner, monkeypatch):
         """The §5.1 shape, and 'not knowable' as a successful answer."""
-        from miri_py.core import http
+        from miri_framework import http
 
         monkeypatch.setattr(
             http,
@@ -348,7 +348,7 @@ class TestUpdateAndChangelog:
     @pytest.mark.conformance("MIRI-CLI-026")
     def test_no_implicit_update_check_on_other_commands(self, runner, monkeypatch):
         """Only check-update reaches the network, and only when invoked."""
-        from miri_py.core import http
+        from miri_framework import http
 
         calls = []
         monkeypatch.setattr(
@@ -459,7 +459,7 @@ class TestSecurityUrgency:
         import io
         import zipfile
 
-        from miri_py.core import http
+        from miri_framework import http
 
         release = {
             "tag_name": f"v{manifest_version}",

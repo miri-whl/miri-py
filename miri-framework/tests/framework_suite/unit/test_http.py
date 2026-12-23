@@ -1,10 +1,12 @@
 """The fetcher refuses to be steered by the URLs a package declares.
 
-Moved from the network checks' tests with `http_fetch`, which now lives in
-`core/http.py` because `check-update` uses it too.
+Moved with `http_fetch` from the network checks' tests, then from miri's
+`core` into the framework, where the cli family's SBOM rule fetches too.
 """
 
 import pytest
+
+from miri_framework.http import github_token
 
 
 @pytest.mark.unit
@@ -13,7 +15,7 @@ class TestFetchSchemeValidation:
 
     def test_file_scheme_rejected(self):
         """A file:// URL is refused without touching the filesystem."""
-        from miri_py.core.http import http_fetch
+        from miri_framework.http import http_fetch
 
         result = http_fetch("file:///etc/passwd")
         assert result.status == 0
@@ -26,14 +28,14 @@ class TestFetchSsrfHardening:
 
     def test_plain_http_is_refused(self):
         """Security-signal URLs must be https; http is refused outright."""
-        from miri_py.core.http import http_fetch
+        from miri_framework.http import http_fetch
 
         result = http_fetch("http://pypi.org/simple/example/")
         assert result.status == 0
 
     def test_private_address_is_refused(self, monkeypatch):
         """Hosts resolving into RFC 1918 space are refused."""
-        from miri_py.core import http as net
+        from miri_framework import http as net
 
         monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["10.0.0.7"])
         reason = net._unsafe_url_reason("https://internal.example/")
@@ -41,28 +43,28 @@ class TestFetchSsrfHardening:
 
     def test_metadata_endpoint_is_refused(self, monkeypatch):
         """The cloud metadata address (link-local) is refused."""
-        from miri_py.core import http as net
+        from miri_framework import http as net
 
         monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["169.254.169.254"])
         assert net._unsafe_url_reason("https://metadata.example/") is not None
 
     def test_loopback_is_refused(self, monkeypatch):
         """localhost cannot be reached through declared URLs."""
-        from miri_py.core import http as net
+        from miri_framework import http as net
 
         monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["127.0.0.1"])
         assert net._unsafe_url_reason("https://localhost/") is not None
 
     def test_public_address_passes(self, monkeypatch):
         """A host resolving only to public space is fetchable."""
-        from miri_py.core import http as net
+        from miri_framework import http as net
 
         monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["151.101.0.223"])
         assert net._unsafe_url_reason("https://pypi.org/") is None
 
     def test_unresolvable_host_is_refused(self, monkeypatch):
         """A host that does not resolve is refused, not attempted."""
-        from miri_py.core import http as net
+        from miri_framework import http as net
 
         def _fail(host):
             raise OSError("resolution failed")
@@ -72,7 +74,7 @@ class TestFetchSsrfHardening:
 
     def test_redirect_to_private_target_raises(self, monkeypatch):
         """A redirect hop into private space is refused mid-flight."""
-        from miri_py.core import http as net
+        from miri_framework import http as net
 
         monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["192.168.1.5"])
         handler = net._ValidatedRedirectHandler()
@@ -126,7 +128,7 @@ class TestBearerToken:
         Returns:
             The list the requests are appended to.
         """
-        from miri_py.core import http as net
+        from miri_framework import http as net
 
         seen: list = []
 
@@ -141,7 +143,7 @@ class TestBearerToken:
 
     def test_the_token_is_an_unredirected_header(self, monkeypatch):
         """Sent with the request, kept off any request a redirect makes."""
-        from miri_py.core.http import http_fetch
+        from miri_framework.http import http_fetch
 
         seen = self._capture(monkeypatch)
         http_fetch(
@@ -154,7 +156,7 @@ class TestBearerToken:
 
     def test_no_token_sends_no_authorization(self, monkeypatch):
         """Without a token the request carries no Authorization at all."""
-        from miri_py.core.http import http_fetch
+        from miri_framework.http import http_fetch
 
         seen = self._capture(monkeypatch)
         http_fetch("https://api.github.com/repos/o/r/releases/latest")
@@ -165,7 +167,7 @@ class TestBearerToken:
         """The request urllib builds for a redirect has no Authorization."""
         import urllib.request
 
-        from miri_py.core import http as net
+        from miri_framework import http as net
 
         monkeypatch.setattr(net, "_resolve_addresses", lambda host: ["185.199.108.133"])
         original = urllib.request.Request(
@@ -182,10 +184,38 @@ class TestBearerToken:
 
     def test_bytes_come_back_as_bytes(self, monkeypatch):
         """A binary body is returned whole, not decoded as text."""
-        from miri_py.core.http import http_fetch_bytes
+        from miri_framework.http import http_fetch_bytes
 
         self._capture(monkeypatch, body=b"PK\x05\x06" + b"\x00" * 18)
         result = http_fetch_bytes("https://api.github.com/repos/o/r/releases/assets/1")
 
         assert result.ok()
         assert result.content.startswith(b"PK")
+
+
+@pytest.mark.unit
+class TestGitHubToken:
+    """The token comes from GH_TOKEN, then GITHUB_TOKEN."""
+
+    def test_gh_token_comes_first(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The GitHub CLI's variable wins over the Actions one."""
+        monkeypatch.setenv("GH_TOKEN", "from-gh")
+        monkeypatch.setenv("GITHUB_TOKEN", "from-actions")
+
+        assert github_token() == "from-gh"
+
+    def test_github_token_when_gh_token_is_empty(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An empty variable counts as unset."""
+        monkeypatch.setenv("GH_TOKEN", "")
+        monkeypatch.setenv("GITHUB_TOKEN", "from-actions")
+
+        assert github_token() == "from-actions"
+
+    def test_none_without_either(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """No variable, no token."""
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+
+        assert github_token() is None

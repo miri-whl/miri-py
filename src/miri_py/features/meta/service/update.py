@@ -14,7 +14,6 @@ GITHUB_TOKEN is sent to that host and to no other.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from typing import Final
 
@@ -29,15 +28,16 @@ from miri_framework.cli.distribution import (
     covering_records,
 )
 from miri_framework.config import current as _framework_config
-
-from ...._version import package_version
-from ....constants.cli import (
+from miri_framework.http import (
     GITHUB_API_ACCEPT,
     GITHUB_API_ROOT,
-    LATEST_RELEASE_URL,
+    GITHUB_TOKEN_VARIABLES,
     OCTET_STREAM,
-    RELEASE_TOKEN_VARIABLES,
+    github_token,
 )
+
+from ...._version import package_version
+from ....constants.cli import LATEST_RELEASE_URL
 from ....core.lifecycle import AdvisorySourceKind
 from .identity import ADVISORY_SOURCES
 
@@ -70,19 +70,6 @@ ERROR_MANIFEST_UNPARSABLE: Final[str] = (
 #: describe schema's `advisory_coverage`: a consumer reading `none` MUST
 #: say this and MUST NOT report "no known vulnerabilities").
 ERROR_NO_ADVISORY_SOURCE: Final[str] = "no advisory source covers this artifact"
-
-
-def release_token() -> str | None:
-    """The token `check-update` sends to GitHub, if the environment has one.
-
-    Returns:
-        The first of GH_TOKEN and GITHUB_TOKEN that is set and not empty,
-        or None.
-    """
-    return next(
-        (os.environ[name] for name in RELEASE_TOKEN_VARIABLES if os.environ.get(name)),
-        None,
-    )
 
 
 def install_hint(latest: str = "") -> str:
@@ -186,7 +173,7 @@ def _query_osv(source: AdvisorySource, version: str) -> list[str] | None:
     Returns:
         The covering ids, or None when it did not answer with a response.
     """
-    from ....core.http import http_fetch
+    from miri_framework.http import http_fetch
 
     result = http_fetch(
         source.url,
@@ -216,13 +203,13 @@ def _query_archive(
     Returns:
         The covering ids, or None when the archive is missing or unreadable.
     """
-    from ....core.http import http_fetch_bytes
+    from miri_framework.http import http_fetch_bytes
 
     name = source.url.rsplit("/", 1)[-1]
     asset = release.asset_named(name) if release is not None else None
     if asset is None:
         return None
-    token = release_token() if asset.url.startswith(GITHUB_API_ROOT) else None
+    token = github_token() if asset.url.startswith(GITHUB_API_ROOT) else None
     result = http_fetch_bytes(asset.url, accept=OCTET_STREAM, bearer_token=token)
     return covering_records(result.content, version) if result.ok() else None
 
@@ -250,7 +237,7 @@ def check_update() -> UpdateComparison:
     Returns:
         The comparison, with a warning for each source that did not answer.
     """
-    from ....core.http import http_fetch
+    from miri_framework.http import http_fetch
 
     current = package_version()
 
@@ -260,7 +247,7 @@ def check_update() -> UpdateComparison:
     result = http_fetch(
         LATEST_RELEASE_URL,
         accept=GITHUB_API_ACCEPT,
-        bearer_token=release_token(),
+        bearer_token=github_token(),
     )
     release = GitHubRelease.parse(result.body) if result.ok() else None
     latest = release.version() if release is not None else ""
@@ -269,7 +256,7 @@ def check_update() -> UpdateComparison:
         unknown_reason = ERROR_MANIFEST_UNREACHABLE.format(
             url=LATEST_RELEASE_URL,
             status=result.status or "error",
-            variables=" or ".join(RELEASE_TOKEN_VARIABLES),
+            variables=" or ".join(GITHUB_TOKEN_VARIABLES),
         )
     elif not latest:
         unknown_reason = ERROR_MANIFEST_UNPARSABLE

@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..config import DEFINITIONS_FROM_STANDARD, StandardPin, current
 from ..constants import PROVENANCE_FILENAME
+from ..json_types import JsonObject
 from .models import CheckDefinition, CheckProvenance
 from .registry import CheckRegistryError
 
@@ -237,6 +238,24 @@ def _installed_standard() -> ModuleType:
     # upstream), so the import is untyped and the declared return type
     # is the honest statement of what comes back.
     return cast(ModuleType, miri_standard_checks)
+
+
+@cache
+def standard_schema(name: str) -> JsonObject:
+    """One of the standard's JSON Schemas, as its installed package ships it.
+
+    A rule that validates part of a subject's output against the standard
+    reads the schema here, from the same package the checks come from, so
+    the two cannot drift apart. Cached and shared: a caller must not change
+    what it gets.
+
+    Args:
+        name: The schema's file name, such as `describe-v2.json`.
+
+    Returns:
+        The schema.
+    """
+    return cast(JsonObject, _installed_standard().schema(name))
 
 
 def _refuse_unpinned(commit: str, digest: str, pin: StandardPin) -> None:

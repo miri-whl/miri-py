@@ -1,8 +1,8 @@
-# Support block present with a status from the lifecycle vocabulary.
+# The support block is present, its status is in the lifecycle vocabulary,
+# and it validates against the standard's support shape (describe-v2's own
+# for a v2 document, lifecycle-v1's for v1). This rule checked the status
+# alone, so a block the shape refuses passed it.
 check: MIRI-CLI-020
 rule:
-  operator: cli.invoke
-  argv: [--describe]
-  expect:
-    stdout_json:
-      support.status: {in: [active, maintenance, deprecated, eol]}
+  operator: native
+  binding: miri_framework.cli_checks:check_support_block

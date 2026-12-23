@@ -1,0 +1,6 @@
+# A private tool declares an osv-internal or osv-local source, and public
+# OSV is not its only authority.
+check: MIRI-CLI-023
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_private_source

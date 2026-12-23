@@ -142,11 +142,28 @@ def command_help(command: Command, broken: bool) -> str:
     return f"Usage: {NAME} {command.name} [OPTIONS]\n\nOptions:\n{rows}\n  --help"
 
 
+#: No OSV ecosystem indexes a generic purl, so fixcli says no source covers
+#: it, names the human channel, and queries PyPI for its dependencies only.
+SUPPORT: Final[dict[str, str]] = {
+    "status": "active",
+    "security_policy": "https://fixcli.example/SECURITY.md",
+}
+DEPENDENCY_SOURCES: Final[list[dict[str, object]]] = [
+    {
+        "type": "osv",
+        "ecosystem": "PyPI",
+        "url": "https://api.osv.dev/v1/query",
+        "authoritative": False,
+    }
+]
+
+
 def describe(variant: str) -> dict[str, object]:
     """The --describe document.
 
     Args:
-        variant: `broken` breaks identity and the command marks;
+        variant: `broken` breaks identity, support, the advisory sources
+            and the command marks;
             `previous` is the release before, with its removed commands.
 
     Returns:
@@ -166,10 +183,11 @@ def describe(variant: str) -> dict[str, object]:
         "identity": {
             "purl": f"{NAME} {version}" if broken else f"pkg:generic/{NAME}@{version}",
             "version": version,
-            "distribution": "open-source",
+            "distribution": "private" if broken else "open-source",
         },
-        "support": {"status": "active"},
-        "advisory_sources": [{"type": "osv", "ecosystem": "PyPI"}],
+        "support": {"status": "eol"} if broken else SUPPORT,
+        "advisory_coverage": "none",
+        "advisory_sources": [] if broken else DEPENDENCY_SOURCES,
         "commands": [
             {
                 "name": c.name,

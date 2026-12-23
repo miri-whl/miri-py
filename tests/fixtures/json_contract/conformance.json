@@ -11,10 +11,10 @@
     "family": "cli",
     "subject": null,
     "checks": 44,
-    "covered": 24,
-    "passed": 24,
+    "covered": 26,
+    "passed": 26,
     "failed": 0,
-    "must_forfeited": 16,
+    "must_forfeited": 14,
     "grade": "undetermined",
     "outcomes": [
       {
@@ -139,9 +139,9 @@
       },
       {
         "check_id": "MIRI-CLI-021",
-        "status": "skipped",
+        "status": "passed",
         "violations": [],
-        "skip_reason": "not_implemented"
+        "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-022",
@@ -151,15 +151,15 @@
       },
       {
         "check_id": "MIRI-CLI-023",
-        "status": "skipped",
+        "status": "passed",
         "violations": [],
-        "skip_reason": "not_implemented"
+        "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-024",
         "status": "skipped",
         "violations": [],
-        "skip_reason": "not_implemented"
+        "skip_reason": "network_unavailable"
       },
       {
         "check_id": "MIRI-CLI-025",
