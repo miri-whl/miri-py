@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from miri_framework.cli_checks import check_composition_legible, sbom
+from miri_framework.cli_checks import check_composition_legible, remote
 from miri_framework.engine.findings import OutcomeStatus, SkipReason
 from miri_framework.http import BinaryFetchResult, FetchResult
 
@@ -138,8 +138,8 @@ class TestCompositionLegible:
             The fake, to load with answers.
         """
         fake = FakeWeb({})
-        monkeypatch.setattr(sbom, "http_fetch", fake.fetch)
-        monkeypatch.setattr(sbom, "http_fetch_bytes", fake.fetch_bytes)
+        monkeypatch.setattr(remote, "http_fetch", fake.fetch)
+        monkeypatch.setattr(remote, "http_fetch_bytes", fake.fetch_bytes)
         monkeypatch.delenv("GH_TOKEN", raising=False)
         monkeypatch.delenv("GITHUB_TOKEN", raising=False)
         return fake

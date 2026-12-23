@@ -295,6 +295,14 @@ RELEASES: Final[tuple[Release, ...]] = (
             "SPDX for the release; a token from GH_TOKEN or GITHUB_TOKEN "
             "goes to api.github.com only. A 404 the judge can't trust, such "
             "as GitHub's to a request without a token, forfeits the check",
+            "conformance judges three more update checks. Behind the network "
+            "trap, check-update --json must exit 0 with update_available "
+            "null; a definite answer the trap saw no request for is a "
+            "forfeit, since the client may have bypassed the proxy. No "
+            "command declared safe may reach the update host or print update "
+            "text when run bare. With --network, the judge asks the "
+            "authoritative advisory sources itself, and a record covering the "
+            "running version must make urgency security and be listed",
         ],
         changed=[
             "errors use the standard's code where one of its five covers "
@@ -378,6 +386,14 @@ RELEASES: Final[tuple[Release, ...]] = (
             "miri_framework.http, beside github_token, which replaces "
             "miri_py's release_token, so the cli family's rules fetch through "
             "the same guard as check-update",
+            "check-update --json says latest: null when the release manifest "
+            "can't be read, as the standard's shape gives it; it said \"\"",
+            "the check-update check runs check-update --json and judges its "
+            "shape: the five keys, an urgency from the four, and current as "
+            "--version says. The changelog check asks changelog --since for "
+            "the --previous release, or for the newest release before the "
+            "current one, and fails a release outside the bounds or one left "
+            "out. Both read --help before",
         ],
     ),
 )

@@ -3,7 +3,7 @@
     "conformance"
   ],
   "mode": "exact",
-  "exit_code": 0,
+  "exit_code": 1,
   "output": {
     "schema_version": "1",
     "ok": true,
@@ -11,10 +11,10 @@
     "family": "cli",
     "subject": null,
     "checks": 44,
-    "covered": 26,
-    "passed": 26,
-    "failed": 0,
-    "must_forfeited": 14,
+    "covered": 28,
+    "passed": 27,
+    "failed": 1,
+    "must_forfeited": 12,
     "grade": "undetermined",
     "outcomes": [
       {
@@ -169,15 +169,15 @@
       },
       {
         "check_id": "MIRI-CLI-026",
-        "status": "skipped",
+        "status": "passed",
         "violations": [],
-        "skip_reason": "not_implemented"
+        "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-027",
-        "status": "skipped",
+        "status": "passed",
         "violations": [],
-        "skip_reason": "not_implemented"
+        "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-028",
@@ -187,8 +187,10 @@
       },
       {
         "check_id": "MIRI-CLI-029",
-        "status": "passed",
-        "violations": [],
+        "status": "failed",
+        "violations": [
+          "lists 0.14.0, newer than the current version 0.12.0"
+        ],
         "skip_reason": null
       },
       {

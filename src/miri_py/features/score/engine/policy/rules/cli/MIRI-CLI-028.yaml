@@ -1,0 +1,7 @@
+# When a record in an authoritative advisory source covers the running
+# version, check-update says urgency security and lists the record. The
+# judge queries the sources itself, so the check needs --network.
+check: MIRI-CLI-028
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_security_urgency

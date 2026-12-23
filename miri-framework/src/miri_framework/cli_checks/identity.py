@@ -28,7 +28,6 @@ from .blocks import (
     SOURCE_TYPES,
     AdvisoryEntry,
     Coverage,
-    Declared,
     Distribution,
     Identity,
     Support,
@@ -93,7 +92,6 @@ BAD_SUCCESSOR: Final[str] = (
     "path in an absorbing CLI"
 )
 NO_SOURCES: Final[str] = "--describe carries no advisory_sources, or the array is empty"
-NOT_AN_ENTRY: Final[str] = "advisory_sources[{index}] is not an object"
 BAD_TYPE: Final[str] = (
     "advisory_sources[{index}].type is {type}, not one of osv, osv-internal, osv-local"
 )
@@ -255,32 +253,6 @@ def names_a_successor(replacement: JsonValue) -> bool:
     )
 
 
-def _entries(declared: Declared) -> tuple[list[tuple[int, AdvisoryEntry]], list[str]]:
-    """The advisory sources, by position, and the entries that aren't objects.
-
-    Args:
-        declared: The document's blocks.
-
-    Returns:
-        Each readable entry with its index, and one problem per entry
-        that isn't an object.
-    """
-    raw = declared.advisory_sources
-    if not isinstance(raw, list):
-        return [], []
-    entries = [
-        (index, AdvisoryEntry.model_validate(item))
-        for index, item in enumerate(raw)
-        if isinstance(item, dict)
-    ]
-    problems = [
-        NOT_AN_ENTRY.format(index=index)
-        for index, item in enumerate(raw)
-        if not isinstance(item, dict)
-    ]
-    return entries, problems
-
-
 def check_advisory_sources(
     context: ArtifactContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -305,7 +277,7 @@ def check_advisory_sources(
     declared = read[1]
     if not isinstance(declared.advisory_sources, list) or not declared.advisory_sources:
         return fail(definition, [NO_SOURCES], LOCATION_SOURCES)
-    entries, problems = _entries(declared)
+    entries, problems = declared.entries()
     for index, entry in entries:
         problems.extend(_entry_problems(index, entry))
     none_declared = declared.advisory_coverage == Coverage.NONE
@@ -394,7 +366,7 @@ def check_private_source(
     declared = read[1]
     if declared.identity.distribution != Distribution.PRIVATE:
         return CheckOutcome.passed(definition)
-    entries = [entry for _, entry in _entries(declared)[0]]
+    entries = [entry for _, entry in declared.entries()[0]]
     problems = []
     if not any(entry.type in OWN_SOURCE_TYPES for entry in entries):
         problems.append(PUBLIC_ONLY)

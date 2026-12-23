@@ -28,6 +28,7 @@ GENERIC: Final[str] = "generic"
 REPOSITORY_URL_QUALIFIER: Final[str] = "repository_url="
 #: The only ways the blocks can fail to read: every other field takes any
 #: JSON value and leaves judging it to the rule.
+NOT_AN_ENTRY: Final[str] = "advisory_sources[{index}] is not an object"
 MALFORMED: Final[str] = (
     "--describe's identity or support is not an object, or "
     "identity.build_info is not one"
@@ -179,6 +180,28 @@ class Declared(BaseModel):
     support: Support | None = None
     advisory_sources: JsonValue = None
     advisory_coverage: JsonValue = Coverage.AUTHORITATIVE.value
+
+    def entries(self) -> tuple[list[tuple[int, AdvisoryEntry]], list[str]]:
+        """The advisory sources, by position, and the entries that aren't objects.
+
+        Returns:
+            Each readable entry with its index, and one problem per entry
+            that isn't an object.
+        """
+        raw = self.advisory_sources
+        if not isinstance(raw, list):
+            return [], []
+        entries = [
+            (index, AdvisoryEntry.model_validate(item))
+            for index, item in enumerate(raw)
+            if isinstance(item, dict)
+        ]
+        problems = [
+            NOT_AN_ENTRY.format(index=index)
+            for index, item in enumerate(raw)
+            if not isinstance(item, dict)
+        ]
+        return entries, problems
 
 
 def read_declared(

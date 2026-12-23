@@ -626,6 +626,20 @@ releases API, so the rules for 025 and 028 judge the JSON that `check-update --j
   401, 403, 5xx or a refused connection forfeits. miri fails 024 until 0.14.0 ships, since the v0.12.0 release has
   no SBOM.
 
+**Decided by the owner on December 22, for the update and changelog rules (025 to 029):**
+- Rule 029 holds the bounds strictly: a release newer than the current version fails. On this branch miri is at
+  0.12.0 and its feed already lists 0.14.0, so miri fails 029 until the version bump. miri's feed doesn't hide the
+  unreleased entries.
+- Rule 027 forfeits (comparison not possible) when `check-update` gives a definite answer and the trap saw no request.
+  The client may have opened its own socket, which the trap can't block, so the judge didn't take its network away.
+- miri's `check-update --json` says `latest: null` when the manifest can't be read, as the standard's shape gives
+  it. Rule 025 accepts a string or null.
+- Rule 026 fails an ordinary command only for reaching the update host: the host of `update_check.url`, or of the
+  `manifest` that `check-update` names. Another host is left to 041. The clause on update-check cache files isn't
+  judged, since the run keeps the judge's home folder.
+- miri forfeits 028 until 0.14.0 ships: its authoritative source is the latest release's `osv-advisories.zip`,
+  and the v0.12.0 release has none.
+
 ### Step J5 · MCP checks (3 to 4 days, D4; the definitions wait on arghos's T1 and the standard)
 
 First the cross-check that needs no new standard: tool annotations against `--describe`. Then an operator that

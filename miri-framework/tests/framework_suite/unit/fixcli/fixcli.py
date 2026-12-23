@@ -7,6 +7,9 @@ itself. Run with `--variant broken` first, it breaks the contract the
 rewritten rules read, one way per rule, so the tests can show each rule
 fails when it should. Run with `--variant previous`, it is the release
 before: its `--describe` still lists the commands this one removed.
+`check-update` asks a manifest under `.invalid`, which never resolves, so
+behind the network trap the trap sees the request; broken, it answers from
+a stale cache all the same.
 
 Standard library only: the tests start it with the interpreter that runs
 them.
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import json
 import sys
+import urllib.request
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -29,6 +33,16 @@ WIRE_VERSION: Final[str] = "1"
 EXIT_USAGE: Final[int] = 2
 BOLD: Final[str] = "\x1b[1m"
 RESET: Final[str] = "\x1b[0m"
+#: Where fixcli looks for its newest release. `.invalid` never resolves, so
+#: an unproxied run fails fast and a run behind the trap reaches the trap.
+MANIFEST: Final[str] = "https://fixcli.invalid/releases/latest.json"
+MANIFEST_TIMEOUT_SECONDS: Final[float] = 3.0
+#: Each release, oldest first, with what it added.
+HISTORY: Final[tuple[tuple[str, str], ...]] = (
+    ("2.0.0", "list and show"),
+    ("2.2.0", "sync --dry-run"),
+    ("2.3.1", "purge --dry-run"),
+)
 
 
 @dataclass(frozen=True)
@@ -103,6 +117,96 @@ def fail(json_mode: bool, code: str, message: str, broken: bool) -> int:
         }
     )
     return EXIT_USAGE
+
+
+def newest_release() -> str | None:
+    """Ask the manifest for the newest release.
+
+    Returns:
+        Its version, or None when the manifest can't be reached.
+    """
+    try:
+        # MANIFEST is a constant https URL, so no scheme comes from input.
+        with urllib.request.urlopen(  # noqa: S310
+            MANIFEST, timeout=MANIFEST_TIMEOUT_SECONDS
+        ) as answer:
+            return str(json.load(answer)["version"])
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def check_update(broken: bool) -> dict[str, object]:
+    """The check-update answer.
+
+    Args:
+        broken: Whether to answer from a stale cache, in the wrong shape.
+
+    Returns:
+        The document.
+    """
+    latest = newest_release()
+    if broken:
+        return {
+            "schema_version": WIRE_VERSION,
+            "current": "2.3.0",
+            "update_available": False,
+            "urgency": "low",
+        }
+    return {
+        "schema_version": WIRE_VERSION,
+        "ok": True,
+        "command": "check-update",
+        "current": VERSION,
+        "latest": latest,
+        "update_available": None if latest is None else latest != VERSION,
+        "urgency": "none",
+        "advisories": [],
+        "manifest": MANIFEST,
+        "install_hint": "pip install --upgrade fixcli",
+    }
+
+
+def release_key(version: str) -> tuple[int, ...]:
+    """A version, as numbers to compare.
+
+    Args:
+        version: Dotted digits.
+
+    Returns:
+        The numbers.
+    """
+    return tuple(int(part) for part in version.split("."))
+
+
+def changelog(words: list[str], version: str, broken: bool) -> dict[str, object] | None:
+    """The changelog answer.
+
+    Args:
+        words: The command and its options.
+        version: The release this is.
+        broken: Whether to ignore --since.
+
+    Returns:
+        The document, or None when --since names no version.
+    """
+    shipped = [
+        (v, added) for v, added in HISTORY if release_key(v) <= release_key(version)
+    ]
+    if "--since" in words:
+        position = words.index("--since") + 1
+        since = words[position] if position < len(words) else ""
+        if not since.replace(".", "").isdigit():
+            return None
+        if not broken:
+            shipped = [
+                (v, a) for v, a in shipped if release_key(v) > release_key(since)
+            ]
+    return {
+        "schema_version": WIRE_VERSION,
+        "ok": True,
+        "command": "changelog",
+        "releases": [{"version": v, "added": [added]} for v, added in shipped],
+    }
 
 
 def root_help(broken: bool) -> str:
@@ -247,6 +351,17 @@ def main(argv: list[str]) -> int:
         return fail(json_mode, "VALIDATION", f"no such option {unknown[0]!r}", broken)
     if operands:
         return fail(json_mode, "VALIDATION", f"unexpected {operands[0]!r}", broken)
+    if chosen.name == "check-update":
+        emit(check_update(broken))
+        return 0
+    if chosen.name == "changelog":
+        answer = changelog(
+            words, PREVIOUS_VERSION if variant == PREVIOUS else VERSION, broken
+        )
+        if answer is None:
+            return fail(json_mode, "VALIDATION", "--since needs a version", broken)
+        emit(answer)
+        return 0
     emit({"schema_version": WIRE_VERSION, "ok": True, "command": chosen.name})
     return 0
 

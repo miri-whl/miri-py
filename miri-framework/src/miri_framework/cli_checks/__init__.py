@@ -11,6 +11,8 @@ context, so it reads `--describe` once per run like every other cli rule.
 
 from __future__ import annotations
 
+from .advisories import check_security_urgency
+from .changelog import check_changelog_since
 from .composition import check_composition_legible
 from .describe import check_model_use_declared
 from .identity import (
@@ -19,9 +21,19 @@ from .identity import (
     check_successor_named,
     check_support_block,
 )
+from .updates import (
+    check_offline_degradation,
+    check_passive_by_default,
+    check_update_shape,
+)
 
 __all__ = [
     "check_advisory_sources",
+    "check_changelog_since",
+    "check_offline_degradation",
+    "check_passive_by_default",
+    "check_security_urgency",
+    "check_update_shape",
     "check_composition_legible",
     "check_model_use_declared",
     "check_private_source",

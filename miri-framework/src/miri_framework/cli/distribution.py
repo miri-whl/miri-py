@@ -428,6 +428,8 @@ class UpdatePayload(BaseModel):
     """Machine payload for `miri check-update` (CLI Spec §5.1 shape).
 
     Attributes:
+        latest: The newest release's version; None when the manifest was
+            not read.
         update_available: Tri-state per MIRI-CLI-027 — True/False when the
             manifest answered, None (wire ``null``) when it is unreachable:
             "not knowable right now" is a successful answer, not an error.
@@ -442,7 +444,9 @@ class UpdatePayload(BaseModel):
 
     command: str = Field(default="check-update")
     current: str = Field(default="")
-    latest: str = Field(default="")
+    # None (wire null) when the manifest was not read, as the standard's
+    # §5.1 shows it; this said "" for an unknown latest release.
+    latest: str | None = Field(default=None)
     update_available: bool | None = Field(default=None)
     urgency: UpdateUrgency = Field(default=UpdateUrgency.NONE)
     advisories: list[str] = Field(default_factory=list)

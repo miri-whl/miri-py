@@ -1,0 +1,7 @@
+# No command the subject declares safe reaches the update host or prints
+# update text, when run bare behind the network trap. Forfeited when no
+# command is declared safe.
+check: MIRI-CLI-026
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_passive_by_default

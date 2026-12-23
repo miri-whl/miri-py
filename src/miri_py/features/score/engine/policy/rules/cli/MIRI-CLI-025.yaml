@@ -1,8 +1,8 @@
-# check-update implemented as a real command with its own help.
+# check-update --json answers with the shape the standard gives it: the
+# five keys, an urgency from the four, and current as --version says. It
+# runs with the judge's environment, since fetching is the subject's job.
+# This rule read check-update --help.
 check: MIRI-CLI-025
 rule:
-  operator: cli.invoke
-  argv: [check-update, --help]
-  expect:
-    exit_code: {eq: 0}
-    stdout_matches: ['Usage: .+ check-update']
+  operator: native
+  binding: miri_framework.cli_checks:check_update_shape

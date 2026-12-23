@@ -342,6 +342,7 @@ class TestUpdateAndChangelog:
         payload = json.loads(result.stdout)
         assert payload["ok"] is True
         assert payload["update_available"] is None
+        assert payload["latest"] is None
         for field in ("current", "latest", "urgency", "manifest", "install_hint"):
             assert field in payload
 

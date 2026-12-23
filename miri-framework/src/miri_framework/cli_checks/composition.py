@@ -2,8 +2,8 @@
 
 A tool shipped as a binary from its repository, rather than through a
 registry, is invisible to a scanner unless it carries its module list or
-names an SBOM. This rule reads `identity` from `--describe`, and finds and
-reads the SBOM through `sbom`.
+names an SBOM. This rule reads `identity` from `--describe`, and finds the SBOM
+through `remote` and reads it through `sbom`.
 """
 
 from __future__ import annotations
@@ -18,7 +18,8 @@ from ..engine.models import CheckDefinition
 from ..operators.cli_subject import CliSubject
 from .blocks import fail, read_declared
 from .describe import subject_of
-from .sbom import Found, is_remote, look_up, sbom_problems
+from .remote import Found, is_remote, look_up
+from .sbom import sbom_problems
 
 LOCATION_IDENTITY: Final[str] = "identity"
 NOT_IN_SCOPE: Final[str] = (
