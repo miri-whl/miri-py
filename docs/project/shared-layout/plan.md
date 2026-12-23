@@ -1,6 +1,6 @@
 # Shared layout: miri, the judge, against the pattern its sister tools use
 
-**Status, December 22, 2026: J0 is merged (#96); J1, J2 and J3's core are built on `feat/shared-layout-j2-error-codes` and not yet merged; no other step has started. The owner decided D1 to D18 on December 20, 2026 (section 3).** Measured
+**Status, December 22, 2026: J0 is merged (#96). J1, J2, J3's core, J7, S1 and the first four of J4's six parts are built on `feat/shared-layout-j2-error-codes`, which goes up for review now; J4's last three rule areas follow on a branch cut from it. No other step has started. The owner decided D1 to D18 on December 20, 2026 (section 3).** Measured
 December 20, 2026, on miri-py `main` at `7c802a8`, the merge that became release `v0.12.0`. Every `file:line`
 points to that commit and was checked with a command. Paths are relative to the miri-py repo root unless they
 are absolute.
@@ -546,6 +546,8 @@ brings changes J4 doesn't cover, and the owner chose to adopt them first, as the
 **Done when:** the full suite passes on the 0.10.0 package, each change above has a test that fails on 0.9.0's
 behaviour, and `miri score` on miri's own wheel reports standard 0.10.0.
 
+**Status, December 22:** built, awaiting merge (`fa400fa`).
+
 ### Step J4 · The 15 missing CLI MUSTs (3 to 5 days)
 
 Rules for 006, 021, 023, 024, 026, 027, 028, 030, 031, 032, 034, 035, 036, 037 and 038. Several are
@@ -639,6 +641,12 @@ releases API, so the rules for 025 and 028 judge the JSON that `check-update --j
   judged, since the run keeps the judge's home folder.
 - miri forfeits 028 until 0.14.0 ships: its authoritative source is the latest release's `osv-advisories.zip`,
   and the v0.12.0 release has none.
+
+**Status, December 22:** J4a (`8b0672a`), J4b (`64f801f`), the identity rules (`9afa24f`) and the update and
+changelog rules (`fd10618`) are built, awaiting merge. The owner chose to put the branch up for review at this
+point, because it had grown to 11 commits, and to write the lifecycle, history and interaction rules on a branch
+cut from it. "Done when" can't be met before 0.14.0 ships: miri fails 024 and 029 and forfeits 028 until its
+release carries an SBOM, an advisory archive and the version its feed lists.
 
 ### Step J5 · MCP checks (3 to 4 days, D4; the definitions wait on arghos's T1 and the standard)
 
