@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict
 
-from .engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition
+from .engine.findings import CheckOutcome, ScoreDisposition
 from .engine.registry import CheckRegistry
 
 
@@ -98,10 +98,10 @@ class _CategoryTally:
             return
 
         self.possible += weight
-        if outcome.status is OutcomeStatus.PASSED:
+        if outcome.is_passed():
             self.earned += weight
             self.passed += 1
-        elif outcome.status is OutcomeStatus.FAILED:
+        elif outcome.is_failed():
             self.failed += 1
 
     def scored(self, category: str) -> SectionScore:

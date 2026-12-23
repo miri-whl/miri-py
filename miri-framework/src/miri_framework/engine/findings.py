@@ -318,6 +318,33 @@ class CheckOutcome(BaseModel):
     #: Shown wherever `detail()` is; the wire report carries the enum.
     exclusion: str = Field(default="")
 
+    def is_passed(self) -> bool:
+        """Whether the check held.
+
+        Named apart from the `passed` constructor. Callers compared
+        `status` with the enum themselves, fifteen times in nine modules.
+
+        Returns:
+            True for a pass.
+        """
+        return self.status is OutcomeStatus.PASSED
+
+    def is_failed(self) -> bool:
+        """Whether the check found violations.
+
+        Returns:
+            True for a failure.
+        """
+        return self.status is OutcomeStatus.FAILED
+
+    def is_skipped(self) -> bool:
+        """Whether the check did not run; `skip_reason` says why.
+
+        Returns:
+            True for a skip.
+        """
+        return self.status is OutcomeStatus.SKIPPED
+
     def disposition(self) -> ScoreDisposition:
         """Whether this outcome is measured, excluded or forfeited.
 
@@ -328,7 +355,7 @@ class CheckOutcome(BaseModel):
             EXCLUDED when the condition did not apply, FORFEITED when a
             capability was missing, SCORED otherwise.
         """
-        if self.status is not OutcomeStatus.SKIPPED or self.skip_reason is None:
+        if not self.is_skipped() or self.skip_reason is None:
             return ScoreDisposition.SCORED
         if self.skip_reason.forfeits_weight:
             return ScoreDisposition.FORFEITED
@@ -359,10 +386,10 @@ class CheckOutcome(BaseModel):
             if self.tiers_unassessable:
                 dropped = ", ".join(tier_.value for tier_ in self.tiers_unassessable)
                 tier += f"; {dropped} not assessable in this run"
-        if self.status is OutcomeStatus.FAILED:
+        if self.is_failed():
             summary = summarise([violation.message for violation in self.violations])
             return f"{tier}; {summary}" if tier else summary
-        if self.status is OutcomeStatus.SKIPPED and self.skip_reason:
+        if self.is_skipped() and self.skip_reason:
             described = self.skip_reason.describe()
             return f"{described}: {self.exclusion}" if self.exclusion else described
         if self.evidence:
@@ -386,7 +413,7 @@ class CheckOutcome(BaseModel):
         Raises:
             ValueError: When a skipped outcome carries no reason.
         """
-        if self.status is OutcomeStatus.SKIPPED and self.skip_reason is None:
+        if self.is_skipped() and self.skip_reason is None:
             raise ValueError(SKIP_NEEDS_REASON)
         unimplemented = self.skip_reason is SkipReason.NOT_IMPLEMENTED
         if unimplemented and not self.blocker:

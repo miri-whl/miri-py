@@ -1,6 +1,6 @@
 # Type sweep: model the data, drop the isinstance checks
 
-**Status**: 🚧 T0 and T1 built on December 23; T2 next
+**Status**: 🚧 T0, T1 and T2 built on December 23; T3 next
 **Priority**: HIGH. It runs before the rest of J4, whose history rules would read more `--describe` JSON.
 **Estimated duration**: seven steps, one commit each
 **Branch**: `feat/shared-layout-j4-rules`, after the J4 lifecycle commit (the owner chose to keep one branch)
@@ -113,7 +113,7 @@ green, and lowers the loose ceiling to what it measures.
       `indexed`, `written`). Only a value that isn't an object fails the model. T3 and T4 read their
       documents through it too.
 - [x] `operators/described.py` (new): one reader for `--describe` (`Described`, `DescribedCommand`,
-      `DescribedFlag`, `Lifecycle`, `Identity`, `Support`, `AdvisorySource`, `UpdateCheck`). The writer's
+      `DescribedFlag`, `Lifecycle`, `Identity`, `Support`, `AdvisorySource`, `DescribedUpdateCheck`). The writer's
       models in `cli/describe.py` aren't reused: their defaults fill an absent mark with false, and the rules
       judge that absence (`declared_safe`, MIRI-CLIX-001).
 - [x] `changelog --json`, `check-update --json`, removal answers and SBOMs read through `Foreign` models in
@@ -132,13 +132,36 @@ green, and lowers the loose ceiling to what it measures.
       generic dotted-path grammar in `operators/expectations.py` (`dig`, `scalar_at`, `field_violations`)
       keeps its tests: it walks any JSON a rule names.
 
-### T2. Outcome and enum leaks
+### T2. Outcome and enum leaks ✅ built December 23
 
-- [ ] `CheckOutcome.passed`, `.failed` and `.skipped`; the 15 outside comparisons use them.
-- [ ] Enum-keyed tables defined outside their enum that describe the enum itself (the two `Severity` tables
-      in `engine/models.py:105` and `scoring/__init__.py:266` first) become enum properties. Tables that
-      choose presentation (colours, labels in a CLI) stay in the front end, because the layer rules keep
-      presentation off domain types.
+- [x] `CheckOutcome.is_passed()`, `.is_failed()` and `.is_skipped()`. The plan named them `passed`, `failed`
+      and `skipped`, but those are already the outcome's constructors (`engine/findings.py`), so the
+      predicates take the `is_` names the repo uses elsewhere (`is_v2`, `is_dead_end()`). The 15 comparisons
+      outside `findings.py` went:
+      - 13 call the predicates (`score.py`, `agent_metadata.py`, `sections.py`, `report.py`,
+        `cli/conformance.py`, `scoring/__init__.py`), and so do the four inside `CheckOutcome`;
+      - `WireStatus.of` in `reporting/lint_report.py` takes a bare status, so it became a `match` with
+        a case per member. Its docstring said a fourth status would fail to type-check; with the old
+        `if`/`if`/return it would have become `skipped` without a word. mypy now reports the missing return
+        (checked in a scratch probe);
+      - `ConformanceCheck.failed()` (`cli/conformance.py:48`) stays: it is that row model asking its own
+        `status` field, the same shape as the new predicates.
+      The packaged troubleshooting guide's example uses `is_skipped()`.
+- [x] Enum tables. A scan of both source trees found 38 dict literals keyed by one enum. Most choose
+      presentation in a CLI or map a model's own fields, and stay. Of the rest:
+      - Already enum properties, each backed by a private table in the enum's own module, which is the shape
+        this step asked for: `Severity.numeric`, `TaskId`'s titles, `CheckTarget.id_prefix`, the pointer and
+        URL dispositions' reasons, `EventKind`'s tasks. The plan's first example, `engine/models.py:105`, is
+        this kind; the numeric table it once duplicated in `scoring/__init__.py` was already removed.
+      - Moved onto their enum: `SECTION_ALIASES` became `DocstringSection.aliases` (it was read from outside
+        as `SECTION_ALIASES[section]`), and `_STAR_PREFIXES` moved from `api_index.py` to
+        `ParameterKind.star_prefix` in `nodes.py`.
+      - Policy, not facts about the enum, so they stay: the annex `DEFAULT_CAPS` in `scoring/__init__.py:266`
+        (the plan's second example; it parameterises the tiered-penalty method), `TIER_SHARES` (scoring-v1's
+        committee numbers), `DOCUMENT_FALLBACKS` and `UNSUPPORTED_KINDS` (what one surface or binding
+        chose).
+- [x] Measured: the `check_id` test ceiling came down from 269 to 268, where it already stood. Loose
+      `isinstance` holds at 277; T3 to T5 lower it.
 
 ### T3. Agent-metadata documents in the score engine (113 calls)
 

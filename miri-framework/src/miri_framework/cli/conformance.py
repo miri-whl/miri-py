@@ -149,8 +149,8 @@ def build_report(
         )
         for outcome in outcomes
     ]
-    executed = [o for o in outcomes if o.status is not OutcomeStatus.SKIPPED]
-    failed = sum(1 for o in executed if o.status is OutcomeStatus.FAILED)
+    executed = [o for o in outcomes if not o.is_skipped()]
+    failed = sum(1 for o in executed if o.is_failed())
     not_applicable = [
         o for o in outcomes if o.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
     ]
@@ -171,7 +171,7 @@ def build_report(
         subject=subject,
         checks=len(outcomes),
         covered=len(covered_ids),
-        passed=sum(1 for o in executed if o.status is OutcomeStatus.PASSED),
+        passed=sum(1 for o in executed if o.is_passed()),
         failed=failed,
         must_forfeited=must_forfeited,
         grade=grade.value,

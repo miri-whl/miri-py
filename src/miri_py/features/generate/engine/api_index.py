@@ -58,12 +58,6 @@ class ApiComponentType(StrEnum):
 ApiParameter = AnalyzedParameter
 
 
-#: Kinds that carry their own prefix rather than a positional slot.
-_STAR_PREFIXES: Final[Mapping[ParameterKind, str]] = {
-    ParameterKind.VAR_POSITIONAL: "*",
-    ParameterKind.VAR_KEYWORD: "**",
-}
-
 #: An empty sequence default is fully described by its length, so it is
 #: the one sequence this can reproduce. Keyed by the model's own closed
 #: `type` vocabulary.
@@ -133,7 +127,7 @@ def _rendered_parameter(parameter: ApiParameter) -> str | None:
         Its source spelling with any star prefix, or None when its
         default cannot be reproduced.
     """
-    rendered = _STAR_PREFIXES.get(parameter.kind, "") + parameter.name
+    rendered = parameter.kind.star_prefix + parameter.name
     if parameter.type_annotation:
         rendered += f": {parameter.type_annotation}"
     if parameter.default is None:

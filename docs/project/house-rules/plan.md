@@ -193,7 +193,7 @@ isinstance-shape-test = [
 outcome-status-compare = ["miri-framework/src/miri_framework/engine/findings.py"]
 
 [hooks]
-stop-also = ["poetry run basedpyright", "poetry run python scripts/isinstance_audit.py --ceiling 336"]
+stop-also = ["poetry run basedpyright", "poetry run python scripts/isinstance_audit.py --ceiling 277"]
 ```
 
 `[exempt]` carries what is hard-coded today: `ALIAS_HOMES` in `scripts/raw_json_dict_audit.py:37` and `BOUNDARY`
@@ -266,8 +266,9 @@ Notes on each:
 - `outcome-status-compare` lives in miri-py's `house-rules-local/`, because `OutcomeStatus` is miri's own type.
   The pattern takes any `X is OutcomeStatus.Y` (and `is not`, `==`, `!=`). It catches the two `status is ...`
   comparisons in `reporting/lint_report.py:76-78`, and they bring the count outside `engine/findings.py` to T2's
-  15. `CheckOutcome` itself is in `miri-framework/src/miri_framework/engine/findings.py:267`. The ceiling becomes 0
-  when T2 lands.
+  15. `CheckOutcome` itself is in `miri-framework/src/miri_framework/engine/findings.py:267`. T2 has landed, and
+  one comparison is left: `ConformanceCheck.failed()` in `cli/conformance.py`, a row model asking its own field.
+  It takes a `# ast-grep-ignore: outcome-status-compare` when the rule lands, and the ceiling is 0.
 - `enum-no-str-alias` keeps the id the p_rolaguard_backend proposal gave the same rule. Its constraint `^[A-Z]\w*[a-z]\w*$` keeps `ALARM_STATUS` from matching as an enum name. With that
   constraint, and with a looser one, it finds the same 7 here. It knows an enum only by its naming style, because
   ast-grep has no types.

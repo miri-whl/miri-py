@@ -27,7 +27,6 @@ from ....core.service import NullProgressSink, ProgressSink, ServiceError
 from ..engine import (
     CheckOutcome,
     CheckRegistry,
-    OutcomeStatus,
     SkipReason,
     get_registry,
 )
@@ -155,7 +154,7 @@ class ScoreRun:
         return failures + sorted(
             outcome.check_id
             for outcome in self.outcomes
-            if outcome.status is OutcomeStatus.FAILED
+            if outcome.is_failed()
             and self.registry.get(outcome.check_id).level is Level.SHOULD
         )
 
@@ -271,7 +270,7 @@ def _document_conditions(
     verdicts: dict[str, DocumentCondition] = {}
     for outcome in outcomes:
         artifact = governed.get(outcome.check_id)
-        if artifact is None or outcome.status is not OutcomeStatus.SKIPPED:
+        if artifact is None or not outcome.is_skipped():
             continue
         verdicts[artifact] = (
             DocumentCondition.NOT_APPLICABLE

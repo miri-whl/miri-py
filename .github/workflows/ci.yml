@@ -394,7 +394,7 @@ jobs:
       # standard 0.10.0 adds MIRI-CLIX-001, and the conformance map can
       # count it as pinned only through a marker naming its id.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 269
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 268
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data

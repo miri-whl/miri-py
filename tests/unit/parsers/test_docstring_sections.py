@@ -18,7 +18,6 @@ import pytest
 
 from miri_py.constants.metadata import LearnerLevel
 from miri_py.features.generate.engine.parsers.docstring_models import (
-    SECTION_ALIASES,
     SECTION_HEADER_SUFFIX,
     SECTION_HEADERS,
     SECTION_HEADINGS,
@@ -66,7 +65,7 @@ class TestParameterSpellings:
 
         This is the invariant the three hand-written copies broke.
         """
-        readable = {alias for aliases in SECTION_ALIASES.values() for alias in aliases}
+        readable = {alias for section in DocstringSection for alias in section.aliases}
         recognised = {
             header.removesuffix(SECTION_HEADER_SUFFIX) for header in SECTION_HEADERS
         }

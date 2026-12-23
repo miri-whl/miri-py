@@ -327,6 +327,23 @@ class ParameterKind(StrEnum):
     KEYWORD_ONLY = "keyword_only"
     VAR_KEYWORD = "var_keyword"
 
+    @property
+    def star_prefix(self) -> str:
+        """What a signature writes before a parameter of this kind.
+
+        Returns:
+            `*` for `*args`, `**` for `**kwargs`, and "" for the kinds
+            that take a positional or keyword slot instead.
+        """
+        return _STAR_PREFIXES.get(self, "")
+
+
+#: Kinds that carry their own prefix rather than a positional slot.
+_STAR_PREFIXES: Final[dict[ParameterKind, str]] = {
+    ParameterKind.VAR_POSITIONAL: "*",
+    ParameterKind.VAR_KEYWORD: "**",
+}
+
 
 class AnalyzedParameter(BaseModel):
     """One parameter of an analyzed callable.

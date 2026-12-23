@@ -224,7 +224,7 @@ def _offline_migration_outcome(
     if FILE_MIGRATION_GUIDE not in context.agent_metadata_files:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     outcome = _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
-    if outcome.status is not OutcomeStatus.PASSED:
+    if not outcome.is_passed():
         return outcome
     return _vacuity_violation(context, definition) or outcome
 
@@ -334,7 +334,7 @@ def check_migration_guide(
         return _missing_guide_outcome(context, definition, priors)
 
     outcome = _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
-    if outcome.status is not OutcomeStatus.PASSED:
+    if not outcome.is_passed():
         return outcome
 
     document, _error = context.agent_metadata_json(FILE_MIGRATION_GUIDE)

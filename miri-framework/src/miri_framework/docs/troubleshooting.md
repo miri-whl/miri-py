@@ -59,13 +59,11 @@ To see which checks withdrew the verdict, read the outcomes rather than
 the number:
 
 ```python
-from miri_framework.engine.findings import OutcomeStatus
-
 def unassessed(outcomes):
     return [
         outcome.check_id
         for outcome in outcomes
-        if outcome.status is OutcomeStatus.SKIPPED and outcome.skip_reason
+        if outcome.is_skipped() and outcome.skip_reason
     ]
 ```
 
