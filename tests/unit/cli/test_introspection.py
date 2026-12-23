@@ -201,6 +201,7 @@ class TestDescribeV2:
         assert document["schema_version"] == "2"
         jsonschema.validate(document, DESCRIBE_SCHEMA)
 
+    @pytest.mark.conformance("MIRI-CLIX-001")
     def test_every_command_answers_all_four(self, document: dict) -> None:
         """An absent mark is a question nobody answered, so none is absent."""
         for command in document["commands"]:
