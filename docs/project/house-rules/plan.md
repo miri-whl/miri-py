@@ -1,6 +1,6 @@
-# House rules: one ast-grep rule set that every team installs
+# House rules: one ast-grep rule set for miri-py, arghos and wayfinder
 
-**Status**: 📝 planned December 23; starts after type sweep T1
+**Status**: 📝 planned December 23, open questions answered the same day; starts after type sweep T1
 **Priority**: MEDIUM. It replaces gates that already work, and they keep running until it lands.
 **Estimated duration**: six steps; H2 is one commit per rule
 **Branch**: `feat/shared-layout-j4-rules` (the owner keeps one branch)
@@ -38,22 +38,47 @@ shape tests. That is why the hook gained the `BOUNDARY` set of modules where for
 (`scripts/claude_hooks.py:49`, landing with type sweep T1). Its stop check also held the end of a turn when a
 type gate failed.
 
-Each of these checks is its own script, written for miri-py's layout. Another team that wants the same rules has
-to copy the scripts and then maintain its own copy. This phase moves the rules that ast-grep can
-express into one package, so a rule is written, tested and fixed in one place.
+Each of these checks is its own script, written for miri-py's layout. arghos and wayfinder want the same rules,
+and today each would have to copy the scripts and then maintain its own copy. This phase moves the rules that
+ast-grep can express into one package, so a rule is written, tested and fixed in one place.
 
 ## Decided by the owner on December 23
 
 1. **Location.** A `house-rules/` folder in miri-py, beside `miri-framework/`, with its own pyproject, version and
    CI job. It shares no code with miri, so it can move to its own repo later unchanged.
-2. **Delivery.** Other teams add a Poetry git dependency on a tag, for example
-   `house-rules = {git = "...", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}`. miri-py's remote is
+2. **Delivery.** arghos and wayfinder add a git dependency on a tag. wayfinder uses Poetry, for example
+   `house-rules = {git = "...", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}`. arghos installs
+   with pip from a setuptools project, so it adds
+   `"house-rules @ git+<remote>@house-rules-v0.1.0#subdirectory=house-rules"` to its `dev` extra. miri-py's remote is
    private, so each team needs read access to it.
 3. **Contents.** The YAML rules plus a small runner: a `house-rules` command that adds per-rule ceilings read from
    the consuming repo's own file, the per-edit comparison with HEAD for the Claude hook, and the end-of-turn gate. A
    repo calls that one command from pre-commit, CI and `.claude/settings.json`. The wheel depends on `ast-grep-cli`
    pinned, so installing it installs ast-grep.
 4. **Order.** Type-sweep T1 finishes first. This package is built after, as its own commits.
+5. **Scope.** The package serves three repos: miri-py, arghos and wayfinder. It does not go into
+   `patitur-common`, and it is not offered to the other Patitur repos the proposal covers. The folder in miri-py,
+   built as its own wheel, is the home. A separate repo was weighed and turned down: in miri-py, a rule and the
+   code it gates change in one PR, where a separate repo would need two.
+
+The owner answered the open questions the same day:
+
+6. **No driver or mypy plugin yet.** The first release ships ast-grep rules and ceilings. A driver (class index,
+   type queries, cross-file joins) or a mypy plugin is added only when a rule for one of the three repos can't be
+   written without it. mypy's plugin interface can change between versions, so it waits for a rule that needs it.
+7. **Switch order.** H2 keeps the order below, starting with `raw-json-dict` at 0.
+8. **Ceilings.** Each repo keeps them in `house-rules.toml` at its root, not in `pyproject.toml`.
+9. **Ignore comments.** A finding under `# ast-grep-ignore: <id>` is left out of the count and listed in the
+   report. The comment marks a site as deliberate, as the hook's `BOUNDARY` set does today. The bare form, with
+   no rule id, is still rejected.
+10. **Ownership.** The owner of miri-py approves every change to a shared rule, as a miri-py PR. arghos or
+    wayfinder propose a rule by asking; a rule only one repo wants goes in that repo's `local-rules`.
+11. **mypy's `--disallow-any-generics`** goes on for miri-py, with per-module overrides for today's debt, in
+    its own commit before H2 switches `bare-container-annotation`. mypy then holds bare containers too, quoted
+    annotations included. The ast-grep rule stays for the fast per-edit check.
+12. **Ruff's ANN401 stays off, and `import_direction_audit.py` stays a script.** `any-in-annotation` covers all
+    10 sites where ANN401 sees 2, and miri-py's other import rules already live in `tests/unit/test_layout.py` and
+    `tests/unit/test_layers.py`. Revisit import-linter if arghos or wayfinder need import contracts.
 
 ## What was checked, and how
 
@@ -211,7 +236,7 @@ counts compare finding sets by file and line.
 
 | Rule | Ships | Replaces or fills | Script count | Draft rule count |
 |---|---|---|---|---|
-| `bare-container-annotation` | wheel | `scripts/bare_generic_audit.py`, ceiling 39 | 38 | 38, the same lines |
+| `bare-container-annotation` | wheel | `scripts/bare_generic_audit.py`, ceiling 38 | 38 | 38, the same lines |
 | `any-in-annotation` | wheel | `scripts/untyped_audit.py`, ceiling 10, and the hook's `Any` count | 10 | 10, the same lines |
 | `raw-json-dict` | wheel | `scripts/raw_json_dict_audit.py`, ceiling 0 | 0 | 0 after the two exempt modules (3 before) |
 | `isinstance-shape-test` | wheel | the hook's shape count (`scripts/claude_hooks.py:89-96`), never gated | 174 | 174, the same count in every file |
@@ -338,8 +363,10 @@ landed.
 ## How another team adopts it
 
 1. Ask for read access to miri-py's remote.
-2. Add the dependency to the dev group:
+2. Add the dependency to the dev group. In a Poetry project (wayfinder):
    `house-rules = {git = "<miri-py's remote>", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}`.
+   In a setuptools project installed with pip (arghos), in the `dev` extra:
+   `"house-rules @ git+<miri-py's remote>@house-rules-v0.1.0#subdirectory=house-rules"`.
    Add it in its own PR at a quiet moment, because `poetry install` downgrades anything newer than the lock.
 3. Run `house-rules baseline` and commit `house-rules.toml`. Every shipped rule starts at today's count.
 4. Call `house-rules check` from a local pre-commit hook and from CI, with `--format github` in CI.
@@ -368,22 +395,10 @@ What it costs:
 
 ## Open
 
-- This plan keeps ceilings in a separate `house-rules.toml`. The other options are `[tool.house-rules]`
-  in `pyproject.toml` (one file fewer, but rewriting it safely needs `tomlkit`) or p_rolaguard_backend's existing
-  `.baseline-config.yaml`.
-- mypy's `--disallow-any-generics` covers bare containers more fully than the rule (58 places against 33
-  lines here). Turning it on with per-module overrides for the debt would let the mypy gate hold them as well.
-- Ruff's ANN401 covers `Any` in signatures and is switched off in `pyproject.toml:344`. Turning it on would
-  overlap `any-in-annotation`.
-- `import_direction_audit.py` could stay a script or move to import-linter, which the proposal's tree
-  suggests for rules about imports alone. `tests/unit/test_layout.py` and `tests/unit/test_layers.py` already hold
-  miri-py's other import rules in pytest.
-- A `# ast-grep-ignore: <id>` could count against the rule's ceiling, or only be listed in the report.
-- Someone has to own the shared rules and approve new ones, a question the proposal also asks.
 - Some of the p_rolaguard_backend trial's 16 rules could join the shared set, starting with the five that matched
   their checkers.
-- ast-grep supports TypeScript, so the frontend could use the same runner with rules of its own.
-- The package could move out of miri-py later, perhaps to the `patitur-common` repo the proposal names. Until then a team's access to the rules comes with access to all of miri-py.
+- The folder could move to its own repo if arghos or wayfinder start changing rules often. `git subtree split`
+  keeps its history. Until then, access to the rules comes with access to all of miri-py.
 - The house-rules wheel could ship MIRI agent-metadata, so agents in consumer repos
   can read the rule set: each rule's id, message, what it replaced and how to fix a finding. This is an idea to
   weigh; nothing is decided.
