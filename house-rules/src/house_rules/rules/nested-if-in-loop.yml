@@ -1,0 +1,35 @@
+# The arrow anti-pattern inside a loop: an `if` in the body of an `if` in
+# the body of an `if`. A flat `elif` chain is left alone, and so is an `if`
+# under an `else`, which reads as one more branch. A function or class
+# defined inside the loop starts afresh. This rule can't tell a guard from
+# real branching, so it is a warning.
+id: nested-if-in-loop
+language: python
+severity: warning
+message: Three ifs deep inside a loop; invert a condition and continue instead of nesting.
+note: |
+  Turn the outer conditions into guard clauses: `if not ready: continue`,
+  then the next check at the same depth. A condition that needs several
+  branches may read better as its own function or a dispatch table.
+metadata:
+  revision: 1
+rule:
+  kind: if_statement
+  inside:
+    kind: block
+    inside:
+      kind: if_statement
+      field: consequence
+      inside:
+        kind: block
+        inside:
+          kind: if_statement
+          field: consequence
+          inside:
+            stopBy:
+              any:
+                - kind: function_definition
+                - kind: class_definition
+            any:
+              - kind: for_statement
+              - kind: while_statement

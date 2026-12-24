@@ -1,0 +1,139 @@
+id: nested-if-in-loop
+snapshots:
+  "for item in items:\n    if item.ready:\n        if item.valid:\n            if item.approved:\n                handle(item)\n":
+    labels:
+    - source: |-
+        if item.approved:
+                        handle(item)
+      style: primary
+      start: 73
+      end: 119
+    - source: |-
+        for item in items:
+            if item.ready:
+                if item.valid:
+                    if item.approved:
+                        handle(item)
+      style: secondary
+      start: 0
+      end: 119
+    - source: |-
+        if item.ready:
+                if item.valid:
+                    if item.approved:
+                        handle(item)
+      style: secondary
+      start: 23
+      end: 119
+    - source: |-
+        if item.valid:
+                    if item.approved:
+                        handle(item)
+      style: secondary
+      start: 46
+      end: 119
+    - source: |-
+        if item.valid:
+                    if item.approved:
+                        handle(item)
+      style: secondary
+      start: 46
+      end: 119
+    - source: |-
+        if item.approved:
+                        handle(item)
+      style: secondary
+      start: 73
+      end: 119
+  "for path in paths:\n    with path.open() as handle:\n        if handle.readable():\n            if path.suffix:\n                if path.stem:\n                    read(handle)\n":
+    labels:
+    - source: |-
+        if path.stem:
+                            read(handle)
+      style: primary
+      start: 125
+      end: 171
+    - source: |-
+        for path in paths:
+            with path.open() as handle:
+                if handle.readable():
+                    if path.suffix:
+                        if path.stem:
+                            read(handle)
+      style: secondary
+      start: 0
+      end: 171
+    - source: |-
+        if handle.readable():
+                    if path.suffix:
+                        if path.stem:
+                            read(handle)
+      style: secondary
+      start: 59
+      end: 171
+    - source: |-
+        if path.suffix:
+                        if path.stem:
+                            read(handle)
+      style: secondary
+      start: 93
+      end: 171
+    - source: |-
+        if path.suffix:
+                        if path.stem:
+                            read(handle)
+      style: secondary
+      start: 93
+      end: 171
+    - source: |-
+        if path.stem:
+                            read(handle)
+      style: secondary
+      start: 125
+      end: 171
+  "while queue:\n    item = queue.pop()\n    if item:\n        if item.valid:\n            if item.approved:\n                handle(item)\n":
+    labels:
+    - source: |-
+        if item.approved:
+                        handle(item)
+      style: primary
+      start: 84
+      end: 130
+    - source: |-
+        while queue:
+            item = queue.pop()
+            if item:
+                if item.valid:
+                    if item.approved:
+                        handle(item)
+      style: secondary
+      start: 0
+      end: 130
+    - source: |-
+        if item:
+                if item.valid:
+                    if item.approved:
+                        handle(item)
+      style: secondary
+      start: 40
+      end: 130
+    - source: |-
+        if item.valid:
+                    if item.approved:
+                        handle(item)
+      style: secondary
+      start: 57
+      end: 130
+    - source: |-
+        if item.valid:
+                    if item.approved:
+                        handle(item)
+      style: secondary
+      start: 57
+      end: 130
+    - source: |-
+        if item.approved:
+                        handle(item)
+      style: secondary
+      start: 84
+      end: 130

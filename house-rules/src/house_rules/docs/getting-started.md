@@ -48,13 +48,21 @@ house-rules baseline
 This writes a ceiling for every rule that has none, at today's count, into the `[ceilings]` table. Commit
 `house-rules.toml` in its own PR, so the reviewer sees each count on its own.
 
-From now on `house-rules check` passes while every count stays at or under its ceiling:
+From now on `house-rules check` passes while every count stays at or under its ceiling. On miri-py's two source
+trees, with the shipped rules alone, it prints:
 
 ```
-house-rules 0.1.0: 1 rule, 1 on
-  no-print: 2 of 2 (within-ceiling)
+house-rules 0.1.0: 6 rules, 6 on
+  any-in-annotation: 10 of 10 (within-ceiling)
+  bare-container-annotation: 34 of 34 (within-ceiling)
+  enum-no-str-alias: 7 of 7 (within-ceiling)
+  isinstance-shape-test: 109 of 109 (within-ceiling)
+  nested-if-in-loop: 3 of 3 (within-ceiling)
+  raw-json-dict: 0 of 0 (within-ceiling)
 house-rules: check passed
 ```
+
+[The shipped rules](rules.md) says what each rule finds and how to fix a finding.
 
 When a count falls, `check` still passes and says to lower the ceiling with `house-rules baseline <rule id>`.
 

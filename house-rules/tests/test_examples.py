@@ -10,11 +10,15 @@ from typing import Final
 import pytest
 
 from house_rules import get_docs_dir, list_examples, package_version
+from house_rules.catalog import read_manifest, shipped_dir
+from house_rules.constants import MANIFEST_FILE
 
+#: The examples turn every shipped rule off and keep one local rule on.
+RULES_IN_AN_EXAMPLE: Final[int] = len(read_manifest(shipped_dir() / MANIFEST_FILE)) + 1
 #: The lines each example must print, in order: the point it exists to show.
 EXPECTED: Final[dict[str, tuple[str, ...]]] = {
     "quickstart": (
-        f"house-rules {package_version()}: 1 rule, 1 on",
+        f"house-rules {package_version()}: {RULES_IN_AN_EXAMPLE} rules, 1 on",
         "no-print: 2 of none (no-ceiling)",
         "no-print: 2 of 2 (within-ceiling)",
         "house-rules: check passed",

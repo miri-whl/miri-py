@@ -41,6 +41,7 @@ from typing import Final
 from house_rules.catalog import load_rule_set
 from house_rules.check import evaluate, render_json
 from house_rules.config import ConfigError, load_settings
+from house_rules.examples import shipped_rules_off
 from house_rules.scan import ScanError, scan_repo
 
 #: The local rule the example counts.
@@ -56,14 +57,11 @@ rule:
 metadata:
   revision: 1
 """
-#: Scan `src`, read the rule from `rules`, and allow one assert.
-SETTINGS_TOML: Final[str] = """\
-paths = ["src"]
-local-rules = ["rules"]
-
-[ceilings]
-no-assert = { count = 1, revision = 1 }
-"""
+#: Scan `src` and read the rule from `rules`. The shipped rules are turned
+#: off after these keys, so this one is the only rule on.
+SETTINGS_TOML: Final[str] = 'paths = ["src"]\nlocal-rules = ["rules"]\n'
+#: Allow one assert.
+CEILINGS_TOML: Final[str] = "\n[ceilings]\nno-assert = { count = 1, revision = 1 }\n"
 #: A settings file with a key the runner doesn't know.
 BROKEN_TOML: Final[str] = 'paths = ["src"]\nceiling = 3\n'
 #: The source file, with one assert.
@@ -110,7 +108,7 @@ def main() -> None:
     """Read one verdict as JSON, then meet the error a broken file raises."""
     with TemporaryDirectory() as folder:
         root = Path(folder)
-        write_repo(root, SETTINGS_TOML)
+        write_repo(root, SETTINGS_TOML + shipped_rules_off() + CEILINGS_TOML)
         try:
             document = json.loads(report_json(root))
         except (ConfigError, ScanError) as error:
@@ -118,6 +116,8 @@ def main() -> None:
             return
         print(f"ok: {document['ok']}")
         for row in document["rules"]:
+            if not row["on"]:
+                continue
             ceiling = row["ceiling"]["count"] if row["ceiling"] else "none"
             rule_id, verdict = row["rule"]["id"], row["verdict"]
             print(f"  {rule_id}: {row['count']} of {ceiling} ({verdict})")

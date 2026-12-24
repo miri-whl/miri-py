@@ -12,6 +12,7 @@ repo can add its own local rules beside them. One command checks both.
 | Page | Read it to |
 |---|---|
 | [Getting started](getting-started.md) | Install house-rules, record the first ceilings, and call it from CI |
+| [The shipped rules](rules.md) | See what each shipped rule finds, and how to fix a finding |
 | [Configuration](configuration.md) | Learn every key of `house-rules.toml` |
 | [Commands](commands.md) | Look up `check`, `baseline`, `rules`, `config` and their exit codes |
 | [Ignore comments](ignore-comments.md) | Mark a site that breaks a rule on purpose |

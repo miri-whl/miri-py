@@ -1,0 +1,47 @@
+# A container named in an annotation without its parameters: `-> dict`,
+# `items: list`, `Callable`. Each means Any inside. Replaces miri-py's
+# scripts/bare_generic_audit.py, and counts as it does: once per bare name.
+id: bare-container-annotation
+language: python
+severity: error
+message: A container annotation without parameters means Any inside; say what it holds.
+note: |
+  Give the container its parameters, such as `dict[str, int]` or
+  `tuple[Path, str | None]`, or annotate a model instead.
+metadata:
+  revision: 1
+utils:
+  # The annotation itself: a parameter's, a return's, or an annotated
+  # assignment's. Nested `type` nodes inside it are not annotations.
+  annotation:
+    kind: type
+    any:
+      - inside: { kind: typed_parameter, field: type }
+      - inside: { kind: typed_default_parameter, field: type }
+      - inside: { kind: assignment, field: type }
+      - inside: { kind: function_definition, field: return_type }
+  # The subscripted head of `dict[str, int]` or `typing.Dict[str, int]`.
+  subscripted:
+    any:
+      - inside: { kind: generic_type }
+      - inside: { kind: subscript, field: value }
+rule:
+  any:
+    - kind: identifier
+      regex: ^(dict|list|tuple|set|frozenset|type|Dict|List|Tuple|Set|FrozenSet|Type|Mapping|MutableMapping|Sequence|MutableSequence|Iterable|Iterator|Collection|Callable)$
+      not:
+        any:
+          - matches: subscripted
+          - inside: { kind: attribute }
+      inside: { matches: annotation, stopBy: end }
+    - kind: attribute
+      has:
+        field: attribute
+        regex: ^(dict|list|tuple|set|frozenset|type|Dict|List|Tuple|Set|FrozenSet|Type|Mapping|MutableMapping|Sequence|MutableSequence|Iterable|Iterator|Collection|Callable)$
+      not: { matches: subscripted }
+      inside: { matches: annotation, stopBy: end }
+    # A quoted annotation, which ast-grep reads as a string: a container
+    # name in it that no `[` follows.
+    - kind: string
+      inside: { matches: annotation }
+      regex: \b(dict|list|tuple|set|frozenset|type|Dict|List|Tuple|Set|FrozenSet|Type|Mapping|MutableMapping|Sequence|MutableSequence|Iterable|Iterator|Collection|Callable)\b\s*([^\s\w\[]|$)

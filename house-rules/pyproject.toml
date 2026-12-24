@@ -30,8 +30,8 @@ house-rules = "house_rules.cli:main"
 where = ["src"]
 
 # The rule tests and their snapshots stay in the repo: consumers never run
-# them. The empty rules/ folder ships through its placeholder, so the
-# shipped sgconfig.yml always names a folder that exists. agent-metadata/
+# them. The rules ship one per file in rules/, which the shipped
+# sgconfig.yml names. agent-metadata/
 # is what `miri build` generates (gitignored, as miri-py's own is), and
 # docs/ is the user guide, shipped so an agent can read it from the wheel.
 [tool.setuptools.package-data]
@@ -40,7 +40,6 @@ house_rules = [
     "sgconfig.yml",
     "manifest.json",
     "rules/*.yml",
-    "rules/.gitkeep",
     "agent-metadata/*.json",
     "agent-metadata/*.md",
     "docs/*.md",

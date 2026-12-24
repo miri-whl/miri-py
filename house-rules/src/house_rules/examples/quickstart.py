@@ -15,7 +15,8 @@ Usage:
     python -m house_rules.examples.quickstart
 
 Steps:
-- Write a repo: a source file, a local rule and `house-rules.toml`.
+- Write a repo: a source file, a local rule and `house-rules.toml`, with
+  the shipped rules turned off so the report shows the local one.
 - Judge it: a rule with no ceiling fails the check.
 - Record today's count as the rule's ceiling, and judge again.
 - Add one more finding, and watch the check fail.
@@ -41,6 +42,7 @@ from typing import Final
 from house_rules.catalog import load_rule_set
 from house_rules.check import Report, evaluate, render_text
 from house_rules.config import Ceiling, ConfigError, load_settings, update_ceilings
+from house_rules.examples import shipped_rules_off
 from house_rules.scan import ScanError, scan_repo
 
 #: The local rule this repo holds itself to.
@@ -56,7 +58,8 @@ rule:
 metadata:
   revision: 1
 """
-#: The repo's settings: scan `src`, read the rule from `rules`.
+#: The repo's settings: scan `src`, read the rule from `rules`. The shipped
+#: rules are turned off, so this one is the only rule on.
 SETTINGS_TOML: Final[str] = 'paths = ["src"]\nlocal-rules = ["rules"]\n'
 #: The source file, which already breaks the rule twice.
 SOURCE: Final[str] = """\
@@ -87,7 +90,8 @@ def write_repo(root: Path) -> None:
     (root / "rules" / f"{RULE_ID}.yml").write_text(RULE_YAML, encoding="utf-8")
     (root / "src").mkdir()
     (root / SOURCE_PATH).write_text(SOURCE, encoding="utf-8")
-    (root / "house-rules.toml").write_text(SETTINGS_TOML, encoding="utf-8")
+    settings = SETTINGS_TOML + shipped_rules_off()
+    (root / "house-rules.toml").write_text(settings, encoding="utf-8")
 
 
 def judge(root: Path) -> Report:

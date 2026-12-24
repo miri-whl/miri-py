@@ -1,0 +1,296 @@
+id: raw-json-dict
+snapshots:
+  "Record = dict[str, Any]":
+    labels:
+    - source: dict[str, Any]
+      style: primary
+      start: 9
+      end: 23
+    - source: Record
+      style: secondary
+      start: 0
+      end: 6
+    - source: Record = dict[str, Any]
+      style: secondary
+      start: 0
+      end: 23
+  "Record: TypeAlias = \"list[JsonValue] | dict[str, JsonValue]\"":
+    labels:
+    - source: "\"list[JsonValue] | dict[str, JsonValue]\""
+      style: primary
+      start: 20
+      end: 60
+    - source: TypeAlias
+      style: secondary
+      start: 8
+      end: 17
+    - source: "Record: TypeAlias = \"list[JsonValue] | dict[str, JsonValue]\""
+      style: secondary
+      start: 0
+      end: 60
+  "Record: TypeAlias = dict[str, Any]":
+    labels:
+    - source: dict[str, Any]
+      style: primary
+      start: 20
+      end: 34
+    - source: TypeAlias
+      style: secondary
+      start: 8
+      end: 17
+    - source: "Record: TypeAlias = dict[str, Any]"
+      style: secondary
+      start: 0
+      end: 34
+  "Record: typing.TypeAlias = dict[str, JsonValue]":
+    labels:
+    - source: dict[str, JsonValue]
+      style: primary
+      start: 27
+      end: 47
+    - source: typing.TypeAlias
+      style: secondary
+      start: 8
+      end: 24
+    - source: "Record: typing.TypeAlias = dict[str, JsonValue]"
+      style: secondary
+      start: 0
+      end: 47
+  "Row = dict[str, Union[str, None]]":
+    labels:
+    - source: dict[str, Union[str, None]]
+      style: primary
+      start: 6
+      end: 33
+    - source: Row
+      style: secondary
+      start: 0
+      end: 3
+    - source: Row = dict[str, Union[str, None]]
+      style: secondary
+      start: 0
+      end: 33
+  "Row = typing.Dict[str, bool | None]":
+    labels:
+    - source: typing.Dict[str, bool | None]
+      style: primary
+      start: 6
+      end: 35
+    - source: Row
+      style: secondary
+      start: 0
+      end: 3
+    - source: Row = typing.Dict[str, bool | None]
+      style: secondary
+      start: 0
+      end: 35
+  "class Node(BaseModel):\n    @model_serializer\n    def serialise(self) -> dict[str, Any]: ...\n":
+    labels:
+    - source: dict[str, Any]
+      style: primary
+      start: 72
+      end: 86
+    - source: "def serialise(self) -> dict[str, Any]: ..."
+      style: secondary
+      start: 49
+      end: 91
+    - source: dict[str, Any]
+      style: secondary
+      start: 72
+      end: 86
+  "def f() -> dict[str, JsonValue]: ...":
+    labels:
+    - source: dict[str, JsonValue]
+      style: primary
+      start: 11
+      end: 31
+    - source: "def f() -> dict[str, JsonValue]: ..."
+      style: secondary
+      start: 0
+      end: 36
+    - source: dict[str, JsonValue]
+      style: secondary
+      start: 11
+      end: 31
+  "def f(x: \"dict[str, Any]\") -> None: ...":
+    labels:
+    - source: "\"dict[str, Any]\""
+      style: primary
+      start: 9
+      end: 25
+    - source: "x: \"dict[str, Any]\""
+      style: secondary
+      start: 6
+      end: 25
+    - source: "\"dict[str, Any]\""
+      style: secondary
+      start: 9
+      end: 25
+  "def f(x: Mapping[str, dict[str, int | float]]) -> None: ...":
+    labels:
+    - source: dict[str, int | float]
+      style: primary
+      start: 22
+      end: 44
+    - source: "x: Mapping[str, dict[str, int | float]]"
+      style: secondary
+      start: 6
+      end: 45
+    - source: Mapping[str, dict[str, int | float]]
+      style: secondary
+      start: 9
+      end: 45
+  "def f(x: dict[str, Any] | None = None) -> None: ...":
+    labels:
+    - source: dict[str, Any]
+      style: primary
+      start: 9
+      end: 23
+    - source: "x: dict[str, Any] | None = None"
+      style: secondary
+      start: 6
+      end: 37
+    - source: dict[str, Any] | None
+      style: secondary
+      start: 9
+      end: 30
+  "def f(x: dict[str, Any]) -> None: ...":
+    labels:
+    - source: dict[str, Any]
+      style: primary
+      start: 9
+      end: 23
+    - source: "x: dict[str, Any]"
+      style: secondary
+      start: 6
+      end: 23
+    - source: dict[str, Any]
+      style: secondary
+      start: 9
+      end: 23
+  "def f(x: dict[str, Union[str, int]]) -> None: ...":
+    labels:
+    - source: dict[str, Union[str, int]]
+      style: primary
+      start: 9
+      end: 35
+    - source: "x: dict[str, Union[str, int]]"
+      style: secondary
+      start: 6
+      end: 35
+    - source: dict[str, Union[str, int]]
+      style: secondary
+      start: 9
+      end: 35
+  "def f(x: dict[str, str | Union[int, None]]) -> None: ...":
+    labels:
+    - source: dict[str, str | Union[int, None]]
+      style: primary
+      start: 9
+      end: 42
+    - source: "x: dict[str, str | Union[int, None]]"
+      style: secondary
+      start: 6
+      end: 42
+    - source: dict[str, str | Union[int, None]]
+      style: secondary
+      start: 9
+      end: 42
+  "def f(x: dict[str, str | int | float | None]) -> None: ...":
+    labels:
+    - source: dict[str, str | int | float | None]
+      style: primary
+      start: 9
+      end: 44
+    - source: "x: dict[str, str | int | float | None]"
+      style: secondary
+      start: 6
+      end: 44
+    - source: dict[str, str | int | float | None]
+      style: secondary
+      start: 9
+      end: 44
+  "def f(x: dict[str, str | int]) -> None: ...":
+    labels:
+    - source: dict[str, str | int]
+      style: primary
+      start: 9
+      end: 29
+    - source: "x: dict[str, str | int]"
+      style: secondary
+      start: 6
+      end: 29
+    - source: dict[str, str | int]
+      style: secondary
+      start: 9
+      end: 29
+  "def f(x: list[dict[str, Any]]) -> None: ...":
+    labels:
+    - source: dict[str, Any]
+      style: primary
+      start: 14
+      end: 28
+    - source: "x: list[dict[str, Any]]"
+      style: secondary
+      start: 6
+      end: 29
+    - source: list[dict[str, Any]]
+      style: secondary
+      start: 9
+      end: 29
+  "def f(x: typing.Dict[str, JsonValue]) -> None: ...":
+    labels:
+    - source: typing.Dict[str, JsonValue]
+      style: primary
+      start: 9
+      end: 36
+    - source: "x: typing.Dict[str, JsonValue]"
+      style: secondary
+      start: 6
+      end: 36
+    - source: typing.Dict[str, JsonValue]
+      style: secondary
+      start: 9
+      end: 36
+  "result = cast(dict[str, Any], data)":
+    labels:
+    - source: dict[str, Any]
+      style: primary
+      start: 14
+      end: 28
+    - source: result
+      style: secondary
+      start: 0
+      end: 6
+    - source: result = cast(dict[str, Any], data)
+      style: secondary
+      start: 0
+      end: 35
+  "x: Dict[str, Any] = {}":
+    labels:
+    - source: Dict[str, Any]
+      style: primary
+      start: 3
+      end: 17
+    - source: "x: Dict[str, Any] = {}"
+      style: secondary
+      start: 0
+      end: 22
+    - source: Dict[str, Any]
+      style: secondary
+      start: 3
+      end: 17
+  "x: Dict[str, JsonValue] = {}":
+    labels:
+    - source: Dict[str, JsonValue]
+      style: primary
+      start: 3
+      end: 23
+    - source: "x: Dict[str, JsonValue] = {}"
+      style: secondary
+      start: 0
+      end: 28
+    - source: Dict[str, JsonValue]
+      style: secondary
+      start: 3
+      end: 23

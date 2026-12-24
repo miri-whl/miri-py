@@ -1,3 +1,40 @@
 {
-  "rules": []
+  "rules": [
+    {
+      "id": "any-in-annotation",
+      "revision": 1,
+      "severity": "error",
+      "replaces": "miri-py scripts/untyped_audit.py, and the Any count in scripts/claude_hooks.py"
+    },
+    {
+      "id": "bare-container-annotation",
+      "revision": 1,
+      "severity": "error",
+      "replaces": "miri-py scripts/bare_generic_audit.py"
+    },
+    {
+      "id": "enum-no-str-alias",
+      "revision": 1,
+      "severity": "error",
+      "replaces": "nothing; new in house-rules 0.1.0"
+    },
+    {
+      "id": "isinstance-shape-test",
+      "revision": 1,
+      "severity": "error",
+      "replaces": "the dict/list shape count in miri-py scripts/claude_hooks.py"
+    },
+    {
+      "id": "nested-if-in-loop",
+      "revision": 1,
+      "severity": "warning",
+      "replaces": "nothing; holds the arrow anti-pattern rule from miri-py's engineering standards"
+    },
+    {
+      "id": "raw-json-dict",
+      "revision": 1,
+      "severity": "error",
+      "replaces": "miri-py scripts/raw_json_dict_audit.py"
+    }
+  ]
 }

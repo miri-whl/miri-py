@@ -1,0 +1,48 @@
+# An annotation that names `Any` or `object`, which mypy accepts and which
+# says nothing about the value. Replaces miri-py's scripts/untyped_audit.py
+# and the Claude hook's `Any` count, and counts as they do: once per
+# annotation, however many times it names either.
+id: any-in-annotation
+language: python
+severity: error
+message: An annotation with Any or object in it says nothing about the value; give it a real type.
+note: |
+  Name the type the value has: a model, a protocol, or a union of the types
+  it can be. For a JSON document, use the project's JSON alias, which says
+  why the value is untyped. `__eq__(self, other: object)` and
+  `__ne__(self, other: object)` are left alone, because typeshed requires
+  that signature.
+metadata:
+  revision: 1
+utils:
+  # The annotation itself: a parameter's, a return's, or an annotated
+  # assignment's. Nested `type` nodes inside it are not annotations.
+  annotation:
+    kind: type
+    any:
+      - inside: { kind: typed_parameter, field: type }
+      - inside: { kind: typed_default_parameter, field: type }
+      - inside: { kind: assignment, field: type }
+      - inside: { kind: function_definition, field: return_type }
+  # `Any` or `object`, by name or as `typing.Any`.
+  untyped-name:
+    any:
+      - kind: identifier
+        regex: ^(Any|object)$
+        not: { inside: { kind: attribute } }
+      - kind: attribute
+        has: { field: attribute, regex: '^(Any|object)$' }
+  # The `other: object` that typeshed requires of `__eq__` and `__ne__`.
+  comparison-other:
+    regex: ^object$
+    inside:
+      kind: typed_parameter
+      inside:
+        kind: parameters
+        inside:
+          kind: function_definition
+          has: { field: name, regex: '^__(eq|ne)__$' }
+rule:
+  matches: annotation
+  has: { matches: untyped-name, stopBy: end }
+  not: { matches: comparison-other }

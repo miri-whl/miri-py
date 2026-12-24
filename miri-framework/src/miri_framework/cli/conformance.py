@@ -45,6 +45,8 @@ class ConformanceOutcome(BaseModel):
         Returns:
             True for a failed check.
         """
+        # A row model asking its own field, not a CheckOutcome.
+        # ast-grep-ignore: outcome-status-compare
         return self.status is OutcomeStatus.FAILED
 
     def first_violation(self) -> str:

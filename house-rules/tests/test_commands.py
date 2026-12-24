@@ -18,6 +18,7 @@ from conftest import (
 )
 from house_rules import catalog
 from house_rules.cli import main
+from house_rules.constants import MANIFEST_FILE
 from house_rules.scan import ast_grep_binary
 
 
@@ -127,20 +128,44 @@ def test_baseline_refuses_an_unknown_id(
     assert repo.read("house-rules.toml") == SETTINGS
 
 
-def test_rules_lists_no_rules_in_a_bare_repo(
+def test_rules_lists_the_shipped_rules_in_a_bare_repo(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """With the shipped rules empty and no settings, `rules` lists none.
+    """With no settings, `rules` lists every shipped rule, on, with no ceiling.
 
-    This is the state miri-py is in after step H0. It reads the real
-    package's rules folder and manifest.
+    It reads the real package's rules folder and manifest, so it also shows
+    that each shipped rule loads and scans.
 
     Args:
         tmp_path: pytest's temporary folder.
         capsys: pytest's output capture.
         monkeypatch: pytest's patcher.
     """
+    shipped = catalog.read_manifest(catalog.shipped_dir() / MANIFEST_FILE)
     monkeypatch.chdir(tmp_path)
+
+    code, out, _ = run(capsys, "rules")
+
+    assert code == 0
+    rows = {line.split()[0]: line.split() for line in out.splitlines()[1:]}
+    assert sorted(rows) == sorted(rule.id for rule in shipped)
+    assert all(row[1:5] == ["shipped", "on", "none", "0"] for row in rows.values())
+
+
+def test_rules_says_so_when_there_are_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no shipped and no local rule, `rules` says there are none.
+
+    Args:
+        tmp_path: pytest's temporary folder.
+        capsys: pytest's output capture.
+        monkeypatch: pytest's patcher.
+    """
+    shipped = shipped_package(tmp_path / "shipped", {})
+    monkeypatch.setattr(catalog, "shipped_dir", lambda: shipped)
+    (tmp_path / "repo").mkdir()
+    monkeypatch.chdir(tmp_path / "repo")
 
     code, out, _ = run(capsys, "rules")
 

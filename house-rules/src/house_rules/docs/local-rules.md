@@ -40,6 +40,49 @@ Raise `metadata.revision` when a change to the rule makes it find more: a wider 
 then fails until someone runs `house-rules baseline <id>`, so the new count arrives in a reviewed PR. A change that
 makes the rule find less keeps its revision; the count falls, and `check` says to lower the ceiling.
 
+## Testing a local rule
+
+ast-grep reads every YAML file under a rule folder as a rule, test files included. Keep the rules in a folder of
+their own, and put the tests and an `sgconfig.yml` beside it:
+
+```
+house-rules-local/
+  sgconfig.yml          ruleDirs: [rules], and testConfigs for rule-tests
+  rules/no-print.yml
+  rule-tests/no-print-test.yml
+  rule-tests/__snapshots__/
+```
+
+`local-rules` then names the inner folder:
+
+```toml
+local-rules = ["house-rules-local/rules"]
+```
+
+The `sgconfig.yml` lists the rules folder and the tests folder:
+
+```yaml
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: rule-tests
+    snapshotDir: __snapshots__
+```
+
+A test file holds code the rule must leave alone under `valid` and code it must find under `invalid`:
+
+```yaml
+# house-rules-local/rule-tests/no-print-test.yml
+id: no-print
+valid:
+  - "logger.info('done')"
+invalid:
+  - "print('done')"
+```
+
+Run `ast-grep test --config house-rules-local/sgconfig.yml`, and add `-U` once to write the snapshots. `ast-grep
+test` ignores `# ast-grep-ignore` comments, so a case can't show one at work.
+
 ## Trying a rule out
 
 Write the rule, then run `house-rules rules` to see its count before recording a ceiling. `house-rules config` writes

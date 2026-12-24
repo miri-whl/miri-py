@@ -37,6 +37,7 @@ from typing import Final
 from house_rules.catalog import load_rule_set
 from house_rules.check import Report, bare_problem, evaluate
 from house_rules.config import Ceiling, ConfigError, load_settings, update_ceilings
+from house_rules.examples import shipped_rules_off
 from house_rules.scan import ScanError, scan_repo
 
 #: The local rule the example breaks on purpose.
@@ -52,7 +53,8 @@ rule:
 metadata:
   revision: 1
 """
-#: The repo's settings: scan `src`, read the rule from `rules`.
+#: The repo's settings: scan `src`, read the rule from `rules`. The shipped
+#: rules are turned off, so this one is the only rule on.
 SETTINGS_TOML: Final[str] = 'paths = ["src"]\nlocal-rules = ["rules"]\n'
 #: A command-line entry point, where printing is the job.
 SOURCE_TEMPLATE: Final[str] = """\
@@ -80,7 +82,8 @@ def write_repo(root: Path, comment: str) -> None:
     (root / "src").mkdir(exist_ok=True)
     source = SOURCE_TEMPLATE.format(comment=comment)
     (root / SOURCE_PATH).write_text(source, encoding="utf-8")
-    (root / "house-rules.toml").write_text(SETTINGS_TOML, encoding="utf-8")
+    settings = SETTINGS_TOML + shipped_rules_off()
+    (root / "house-rules.toml").write_text(settings, encoding="utf-8")
     # A ceiling of 0: the repo allows no unmarked print at all.
     update_ceilings(root / "house-rules.toml", {RULE_ID: Ceiling(count=0, revision=1)})
 

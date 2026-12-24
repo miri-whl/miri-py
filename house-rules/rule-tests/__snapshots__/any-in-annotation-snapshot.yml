@@ -1,0 +1,146 @@
+id: any-in-annotation
+snapshots:
+  "class Box:\n    def __contains__(self, item: object) -> bool: ...\n    def __eq__(self, other: object | None) -> bool: ...\n":
+    labels:
+    - source: object
+      style: primary
+      start: 44
+      end: 50
+    - source: "item: object"
+      style: secondary
+      start: 38
+      end: 50
+    - source: object
+      style: secondary
+      start: 44
+      end: 50
+  "def f() -> object: ...":
+    labels:
+    - source: object
+      style: primary
+      start: 11
+      end: 17
+    - source: "def f() -> object: ..."
+      style: secondary
+      start: 0
+      end: 22
+    - source: object
+      style: secondary
+      start: 11
+      end: 17
+  "def f(*args: Any, **kwargs: Any) -> None: ...":
+    labels:
+    - source: Any
+      style: primary
+      start: 13
+      end: 16
+    - source: "*args: Any"
+      style: secondary
+      start: 6
+      end: 16
+    - source: Any
+      style: secondary
+      start: 13
+      end: 16
+  "def f(x: Any) -> None: ...":
+    labels:
+    - source: Any
+      style: primary
+      start: 9
+      end: 12
+    - source: "x: Any"
+      style: secondary
+      start: 6
+      end: 12
+    - source: Any
+      style: secondary
+      start: 9
+      end: 12
+  "def f(x: Callable[..., object]) -> None: ...":
+    labels:
+    - source: Callable[..., object]
+      style: primary
+      start: 9
+      end: 30
+    - source: "x: Callable[..., object]"
+      style: secondary
+      start: 6
+      end: 30
+    - source: object
+      style: secondary
+      start: 23
+      end: 29
+  "def f(x: Sequence[Model] | Sequence[Mapping[str, Any]]) -> None: ...":
+    labels:
+    - source: Sequence[Model] | Sequence[Mapping[str, Any]]
+      style: primary
+      start: 9
+      end: 54
+    - source: "x: Sequence[Model] | Sequence[Mapping[str, Any]]"
+      style: secondary
+      start: 6
+      end: 54
+    - source: Any
+      style: secondary
+      start: 49
+      end: 52
+  "def f(x: dict[Any, Any]) -> None: ...":
+    labels:
+    - source: dict[Any, Any]
+      style: primary
+      start: 9
+      end: 23
+    - source: "x: dict[Any, Any]"
+      style: secondary
+      start: 6
+      end: 23
+    - source: Any
+      style: secondary
+      start: 14
+      end: 17
+  "def f(x: object | None = None) -> None: ...":
+    labels:
+    - source: object | None
+      style: primary
+      start: 9
+      end: 22
+    - source: "x: object | None = None"
+      style: secondary
+      start: 6
+      end: 29
+    - source: object
+      style: secondary
+      start: 9
+      end: 15
+  "def f(x: typing.Any) -> None: ...":
+    labels:
+    - source: typing.Any
+      style: primary
+      start: 9
+      end: 19
+    - source: "x: typing.Any"
+      style: secondary
+      start: 6
+      end: 19
+    - source: Any
+      style: secondary
+      start: 16
+      end: 19
+    - source: typing.Any
+      style: secondary
+      start: 9
+      end: 19
+  "settings: dict[str, Any] = {}":
+    labels:
+    - source: dict[str, Any]
+      style: primary
+      start: 10
+      end: 24
+    - source: "settings: dict[str, Any] = {}"
+      style: secondary
+      start: 0
+      end: 29
+    - source: Any
+      style: secondary
+      start: 20
+      end: 23

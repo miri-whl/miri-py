@@ -1,0 +1,21 @@
+# The cases the edit hook's shape count reads: `dict` or `list` anywhere in
+# the second argument, and only a call to `isinstance` by that name.
+id: isinstance-shape-test
+valid:
+  - "ok = isinstance(value, str)"
+  - "ok = isinstance(value, Mapping)"
+  - "ok = isinstance(value, (str, int))"
+  - "ok = isinstance(value, MyDict)"
+  - "ok = isinstance(value, typing.Dict)"
+  - "ok = builtins.isinstance(value, dict)"
+  - "ok = type(value) is dict"
+invalid:
+  - "ok = isinstance(value, dict)"
+  - "ok = isinstance(value, list)"
+  - "ok = isinstance(value, (dict, list))"
+  - "ok = isinstance(value, (str, list))"
+  - "ok = isinstance(value, dict | None)"
+  - |
+    for item in items:
+        if not isinstance(item, dict):
+            continue

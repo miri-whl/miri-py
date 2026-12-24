@@ -1,9 +1,9 @@
 """The shipped rules' layout, checked file by file.
 
 One rule per file, the file named for the rule's id, `manifest.json` in step
-with the files, and a test file per rule. The rule set is empty until step
-H1, so `test_package.py` also feeds these checks bad fixtures, to show they
-fail when they should.
+with the files, and a test file per rule. `test_package.py` runs them on the
+shipped rules, and feeds them bad fixtures too, to show they fail when they
+should.
 """
 
 from __future__ import annotations

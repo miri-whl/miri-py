@@ -1,0 +1,19 @@
+id: outcome-status-compare
+valid:
+  - "ok = outcome.passed"
+  - "ok = outcome.failed and not outcome.skipped"
+  # Another enum.
+  - "ok = level is GateLevel.MUST"
+  # Membership is not one of the four comparisons.
+  - "ok = status in (OutcomeStatus.PASSED, OutcomeStatus.SKIPPED)"
+  - "status = OutcomeStatus.PASSED"
+invalid:
+  - "ok = outcome.status is OutcomeStatus.PASSED"
+  - "ok = outcome.status is not OutcomeStatus.SKIPPED"
+  - "ok = outcome.status == OutcomeStatus.FAILED"
+  - "ok = outcome.status != OutcomeStatus.FAILED"
+  - "ok = OutcomeStatus.FAILED is outcome.status"
+  - "ok = OutcomeStatus.FAILED == status"
+  - |
+    if self.status is OutcomeStatus.SKIPPED and self.skip_reason is not None:
+        pass

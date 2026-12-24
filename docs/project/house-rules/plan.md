@@ -1,7 +1,7 @@
 # House rules: one ast-grep rule set for miri-py, arghos and wayfinder
 
-**Status**: 🚧 H0 built on December 23 (package, runner and CI job), and H0b (an agent-ready wheel and its user
-guide) after it; H1 is next
+**Status**: 🚧 H0 built on December 23 (package, runner and CI job), H0b (an agent-ready wheel and its user
+guide) after it, and H1 (the rules, drafted beside their scripts and matched to them) after that; H2 is next
 **Priority**: MEDIUM. It replaces gates that already work, and they keep running until it lands.
 **Estimated duration**: seven steps; H2 is one commit per rule
 **Branch**: `feat/shared-layout-j4-rules` (the owner keeps one branch)
@@ -177,7 +177,7 @@ A repo keeps its settings in `house-rules.toml` at its root. Ceilings change by 
 ```toml
 paths = ["src/miri_py", "miri-framework/src/miri_framework"]
 exclude = ["**/_miri.py"]            # generated discovery modules, as bare_generic_audit.py:62
-local-rules = ["house-rules-local"]  # this repo's own rule directory
+local-rules = ["house-rules-local/rules"]  # this repo's own rule directory (H1)
 off = []
 
 [ceilings]                           # written by `house-rules baseline`
@@ -194,6 +194,7 @@ raw-json-dict = [
 isinstance-shape-test = [
   "miri-framework/src/miri_framework/foreign.py",
   "miri-framework/src/miri_framework/operators/expectations.py",
+  "miri-framework/src/miri_framework/documents/**",
 ]
 outcome-status-compare = ["miri-framework/src/miri_framework/engine/findings.py"]
 
@@ -201,8 +202,8 @@ outcome-status-compare = ["miri-framework/src/miri_framework/engine/findings.py"
 stop-also = ["poetry run basedpyright", "poetry run python scripts/isinstance_audit.py --ceiling 277"]
 ```
 
-`[exempt]` carries what is hard-coded today: `ALIAS_HOMES` in `scripts/raw_json_dict_audit.py:37` and `BOUNDARY`
-in `scripts/claude_hooks.py:49`. `stop-also` keeps the gates that stay in Python inside the one Stop hook.
+`[exempt]` carries what is hard-coded today: `ALIAS_HOMES` in `scripts/raw_json_dict_audit.py:37`, and `BOUNDARY`
+and `BOUNDARY_FOLDERS` in `scripts/claude_hooks.py:49-57`. `stop-also` keeps the gates that stay in Python inside the one Stop hook.
 
 ## Versioning
 
@@ -422,15 +423,96 @@ repeating it.
 
 ### H1. Draft the rules beside their scripts
 
-- [ ] The six shared rules in `house-rules/src/house_rules/rules/`, and `outcome-status-compare` in miri-py's
+- [x] The six shared rules in `house-rules/src/house_rules/rules/`, and `outcome-status-compare` in miri-py's
       `house-rules-local/`, each with valid and invalid cases. Each script's own edge cases become cases: quoted
       annotations, `TypeAlias` values, serializer returns, nested unions.
-- [ ] `house-rules.toml` in miri-py with `paths`, `exclude` and `[exempt]`, and no ceilings yet.
-- [ ] A temporary `scripts/house_rules_parity.py` that runs each old script and `house-rules check --format json`,
+- [x] `house-rules.toml` in miri-py with `paths`, `exclude` and `[exempt]`, and no ceilings yet.
+- [x] A temporary `scripts/house_rules_parity.py` that runs each old script and `house-rules check --format json`,
       and prints the findings each one has that the other lacks, by file and line. It is deleted in H3.
-- [ ] Done when: the parity script reports no difference for `bare-container-annotation`, `any-in-annotation` and
+- [x] Done when: the parity script reports no difference for `bare-container-annotation`, `any-in-annotation` and
       `raw-json-dict`, and the hook's shape and `Any` counts agree with their rules. Any difference that remains is
       written down here with its reason before the next step.
+
+#### What H1 built
+
+The six shared rules are in `house-rules/src/house_rules/rules/`, one per file. `manifest.json` lists each at
+revision 1: `nested-if-in-loop` at severity `warning`, the other five at `error`. Each rule has its cases in
+`house-rules/rule-tests/<id>-test.yml` and a snapshot in `rule-tests/__snapshots__/`. The local rule is
+`house-rules-local/rules/outcome-status-compare.yml`, with its cases in `house-rules-local/rule-tests/` and a
+`house-rules-local/sgconfig.yml` that runs them. `house-rules.toml` at the root holds `paths`, `exclude`,
+`local-rules`, `off` and `[exempt]` (lines 8-38). It records no ceiling, so `house-rules check` fails on every rule
+until H2 records them.
+
+`poetry run house-rules rules` gives these counts on miri-py, and `poetry run python scripts/house_rules_parity.py`
+sets the first four beside their scripts:
+
+| Rule | Count | Compared with | Result |
+|---|---|---|---|
+| `bare-container-annotation` | 34 | `bare_generic_audit.py`, 34 | the same 34 lines |
+| `any-in-annotation` | 10 | `untyped_audit.py`, 10 | the same 10 annotations, one of them named by another line (below) |
+| `raw-json-dict` | 0 | `raw_json_dict_audit.py`, 0 | equal, and equal inside the two exempt modules (below) |
+| `isinstance-shape-test` | 109 | the edit hook's shape count, outside its `BOUNDARY` modules | the same count in every file |
+| `any-in-annotation`, annotations naming `Any` | 3 | the edit hook's `Any` count | the same count in every file |
+| `enum-no-str-alias` | 7 | no script | `src/miri_py/constants/files.py:249-251`, `src/miri_py/features/build/engine.py:40`, `src/miri_py/linter/constants/validation.py:105-107` |
+| `nested-if-in-loop` | 3 | a Python AST scan | the same 3, in `src/miri_py/features/score/engine/implementations/`: `_imports.py:244` and `:246`, `_ladder.py:214` |
+| `outcome-status-compare` | 0 | T2's table | 5 in the exempt `engine/findings.py`, and 1 listed under its ignore comment |
+
+The shape count was 174 when the table under "The first rules" was drawn. It is 117 in the two trees now, and the
+hook's `BOUNDARY` modules (`scripts/claude_hooks.py:49-57`) hold 8 of them, which `[exempt]` leaves out.
+
+The cases of the four rules that replace a script were also run through the script's own functions (`_bare_names`, `_annotations`, `_sites`,
+`_findings`), and the count per case agreed, except where listed below.
+
+What still differs, and why:
+
+- One line differs by convention. `untyped_audit.py` names a return annotation by its `def` line
+  (`scripts/untyped_audit.py:105`), and the rule names the annotation's own line. The one multi-line signature,
+  `_resolve` in `src/miri_py/features/score/engine/probes/discovery_apis.py`, is line 173 to the script and line 175
+  to the rule. The rule's line is the one to change, so this is deliberate. The parity script pairs such findings
+  under "same annotation, other line" (`scripts/house_rules_parity.py:276`) and doesn't count them as a difference.
+- The exempt modules differ the same way. With `ALIAS_HOMES` emptied, the script finds
+  `miri-framework/src/miri_framework/json_types.py:37` and `:43`, and
+  `src/miri_py/features/score/engine/probes/discovery_apis.py:27` and `:32`. The rule finds the same four, with the quoted `JsonValue` alias at line 28. The
+  script names the statement's first line (`scripts/raw_json_dict_audit.py:207`), and the rule the string's line.
+- Some cases differ on purpose, and none of them has a site in miri-py. `any-in-annotation` reads `typing.Any`, where the script
+  reads bare names only (`scripts/untyped_audit.py:125`), and it leaves `other: object` alone in `__eq__` and
+  `__ne__`, as this plan's notes asked. `raw-json-dict` counts `Dict[str, Any]`, which `RAW` lacks
+  (`scripts/raw_json_dict_audit.py:43`), and `typing.TypeAlias` and `typing.Dict[...]` records, which the script
+  compares as text against `TypeAlias` and `{"dict", "Dict"}` (`scripts/raw_json_dict_audit.py:110`). It doesn't
+  count `OrderedDict[str, JsonValue]` or `defaultdict[str, Any]`, which the script's substring match does
+  (`scripts/raw_json_dict_audit.py:203`). Each of these is a case in the rule's test file.
+- Quoted annotations meet an ast-grep limit. ast-grep doesn't parse inside a string, so `bare-container-annotation`
+  reads a quoted annotation with a regex (`bare-container-annotation.yml:45-47`). That closes the miss this plan
+  expected, but it counts once per string: `"tuple[dict, list]"` is 1 to the rule and 2 to the script. In the
+  other direction, `raw-json-dict` counts each dict and the script each annotation, so `tuple[dict[str, Any],
+  dict[str, Any]]` is 2 against 1. Neither shape exists in miri-py. `any-in-annotation` reads no quoted annotation,
+  as the script reads none.
+- `nested-if-in-loop` stops at a function or class defined inside the loop (`nested-if-in-loop.yml:29-32`),
+  which the draft didn't. The count stays 3.
+
+Building it settled these points:
+
+- ast-grep reads every YAML file under a rule folder as a rule, tests included: a test file there stops the scan
+  with "Cannot parse rule". The local rule therefore sits in `house-rules-local/rules/`, `local-rules` names that
+  folder, and the tests sit beside it. `tests/unit/test_house_rules_local.py` runs the local cases in miri-py's own
+  suite, and checks that every local rule has a test file.
+- `ast-grep test` doesn't honour `# ast-grep-ignore`, so no rule case can show a comment at work. The runner's own
+  tests cover the comment.
+- The one comparison T2 left, `ConformanceCheck.failed()`, carries `# ast-grep-ignore: outcome-status-compare`
+  (`miri-framework/src/miri_framework/cli/conformance.py:49`). `check --format json` lists it under `suppressed`.
+- `[exempt]` for `isinstance-shape-test` also lists `miri-framework/src/miri_framework/documents/**`, the hook's
+  `BOUNDARY_FOLDERS`, which the sample file above lacked.
+- A regex in a YAML flow mapping has to be quoted. Unquoted, `^(typing\.)?TypeAlias$` broke the rule file, and
+  PyYAML refused it. A `has: {field: type}` with no `kind` is no matcher, and ast-grep rejects the rule ("Rule must
+  have one positive matcher").
+- The examples turn the shipped rules off (`house_rules/examples/__init__.py:9`), so each still shows its one local
+  rule. The quickstart's report now lists 7 rules, 1 on. The H0 test that `rules` lists none in a bare repo became
+  two: the real package lists the six shipped rules, and an empty one says "no rules".
+- The rule folders hold files now, so their `.gitkeep` files are gone, and `rules/.gitkeep` left the wheel's
+  package data.
+- The user guide gained `docs/rules.md`, which lists each shipped rule, what it finds and how to fix a finding, and
+  the index links it. `getting-started.md` now shows `check` on miri-py's two trees with the shipped rules, and
+  `local-rules.md` gained "Testing a local rule".
 
 ### H2. Switch the gates, one rule per commit
 

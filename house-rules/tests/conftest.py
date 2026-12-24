@@ -1,8 +1,9 @@
 """Small fixture repos for the runner's tests.
 
 Each test gets a git repo in pytest's temporary folder with one source file
-and one local rule, `no-print`, because the shipped rules folder is empty
-until step H1. The fixture builds HEAD with `git fast-import`, so no test
+and one local rule, `no-print`. The shipped rules are pointed at an empty
+folder, so a test's counts don't move when a shipped rule changes. The
+fixture builds HEAD with `git fast-import`, so no test
 stages or commits anything with the porcelain commands, and nothing outside
 the temporary folder is touched.
 """

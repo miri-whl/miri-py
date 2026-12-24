@@ -1,0 +1,10 @@
+# For `ast-grep test --config house-rules-local/sgconfig.yml` only: it runs
+# the cases in rule-tests/ against the rules in rules/. house-rules reads
+# the rules folder itself, through `local-rules` in house-rules.toml. The
+# tests sit beside rules/ and not inside it, because ast-grep reads every
+# YAML file under a rule folder as a rule.
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: rule-tests
+    snapshotDir: __snapshots__
