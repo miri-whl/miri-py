@@ -1,0 +1,3 @@
+<!-- This page ships in the house-rules wheel. Edit house-rules/src/house_rules/docs/api_reference.md, not this file. -->
+
+--8<-- "house-rules/src/house_rules/docs/api_reference.md"

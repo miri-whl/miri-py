@@ -23,6 +23,19 @@ nav:
     - Read the report: guides/read-the-report.md
     - Example reports: guides/example-reports.md
     - Where miri-py fits: guides/where-miri-fits.md
+  - House rules:
+    - Overview: house-rules/index.md
+    - Getting started: house-rules/getting-started.md
+    - The rules, and why: house-rules/rules.md
+    - "How it works: tools and life cycle": project/house-rules/explained.md
+    - Configuration: house-rules/configuration.md
+    - Commands: house-rules/commands.md
+    - Ignore comments: house-rules/ignore-comments.md
+    - Local rules: house-rules/local-rules.md
+    - Claude Code hooks: house-rules/claude-code-hooks.md
+    - Upgrading: house-rules/upgrading.md
+    - Troubleshooting: house-rules/troubleshooting.md
+    - API reference: house-rules/api_reference.md
   - Working on miri-py:
     - Getting started: development/getting-started.md
     - Adding a check: development/adding-a-check.md
@@ -96,7 +109,11 @@ markdown_extensions:
       line_spans: __span
       pygments_lang_class: true
   - pymdownx.inlinehilite
-  - pymdownx.snippets
+  # docs/house-rules/ includes each guide page from the house-rules wheel, so
+  # the wheel's copy is the only one. check_paths fails the build when an
+  # included file is missing, where the default renders an empty page.
+  - pymdownx.snippets:
+      check_paths: true
   - attr_list
   - def_list
   - tables
