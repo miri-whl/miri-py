@@ -7,6 +7,14 @@ message instead of failing the document. The generator writes these
 documents from models of its own.
 """
 
+from .changelog import (
+    CURRENT_SIDE,
+    PREVIOUS_SIDE,
+    ChangelogSection,
+    ShippedChangelog,
+    ShippedChangelogEntry,
+    ShippedChangelogRelease,
+)
 from .lifecycle import (
     ShippedAdvisorySource,
     ShippedIdentity,
@@ -25,10 +33,16 @@ from .manifest import (
 from .migration import ShippedDeprecation, ShippedMigrationGuide
 
 __all__ = [
+    "CURRENT_SIDE",
+    "PREVIOUS_SIDE",
+    "ChangelogSection",
     "ApiEntry",
     "CodeIndexPointer",
     "Nesting",
     "ShippedAdvisorySource",
+    "ShippedChangelog",
+    "ShippedChangelogEntry",
+    "ShippedChangelogRelease",
     "ShippedDeprecation",
     "ShippedIdentity",
     "ShippedLifecycle",

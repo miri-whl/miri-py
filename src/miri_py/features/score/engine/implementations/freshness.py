@@ -16,23 +16,24 @@ from typing import Final
 import jsonschema
 from packaging.version import InvalidVersion, Version
 
-from miri_framework.documents import ApiEntry, Nesting
+from miri_framework.documents import (
+    CURRENT_SIDE,
+    PREVIOUS_SIDE,
+    ApiEntry,
+    ChangelogSection,
+    Nesting,
+)
 from miri_framework.engine.findings import CheckOutcome, SkipReason, Violation
 from miri_framework.engine.models import CheckDefinition
 from miri_framework.json_types import JsonObject
 from miri_py.constants.files import ProjectDirectory
 from miri_py.constants.metadata import SurfaceCoverage
 
-from ..constants import QUALIFIED_NAME_SEPARATOR
+from ..constants import FILE_CHANGELOG, QUALIFIED_NAME_SEPARATOR
 from ..context import WheelContext
 from .history import _absent_prior_release
 
-FILE_CHANGELOG: Final[str] = "changelog.json"
 SCHEMA_CHANGELOG: Final[str] = "changelog-v1.json"
-FIELD_RELEASES: Final[str] = "releases"
-FIELD_VERSION: Final[str] = "version"
-FIELD_SYMBOLS: Final[str] = "symbols"
-FIELD_SYMBOL: Final[str] = "symbol"
 #: What makes two api_index entries the same INTERFACE rather than the
 #: same name. `signature` is the field the standard's clause has in mind
 #: and it is optional — absent from its own sample SDK and from what we
@@ -57,23 +58,6 @@ SHAPE_FIELDS: Final[tuple[str, ...]] = (
 #: reworded prose is not an API change.
 NESTED_SHAPE_FIELDS: Final[tuple[str, ...]] = ("key_methods", "members")
 METHOD_SHAPE_FIELDS: Final[tuple[str, ...]] = ("params", "parameters", "returns")
-#: Entry lists whose `symbols` must resolve in the CURRENT release.
-CURRENT_SIDE: Final[tuple[str, ...]] = ("added", "changed", "fixed")
-#: Entry lists whose `symbols` must resolve in the PREVIOUS release.
-PREVIOUS_SIDE: Final[tuple[str, ...]] = ("removed", "deprecated")
-
-
-def _changelog(context: WheelContext) -> dict | None:
-    """The parsed changelog document, when present and parseable.
-
-    Args:
-        context: The wheel under analysis.
-
-    Returns:
-        The document, or None.
-    """
-    document, _error = context.agent_metadata_json(FILE_CHANGELOG)
-    return document if isinstance(document, dict) else None
 
 
 def _surface(context: WheelContext) -> dict[str, JsonObject] | None:
@@ -235,17 +219,20 @@ def check_changelog_valid(
                 )
             ],
         )
+    # The schema holds: every release is an object with a string version.
+    changelog = context.shipped.changelog
+    assert changelog is not None
     versions = []
-    for release in document.get(FIELD_RELEASES, []):
+    for release in changelog.releases:
         try:
-            versions.append(Version(str(release.get(FIELD_VERSION, ""))))
+            versions.append(Version(release.version or ""))
         except InvalidVersion:
             return CheckOutcome.failed(
                 definition,
                 [
                     Violation.for_check(
                         definition,
-                        f"release version {release.get(FIELD_VERSION)!r} "
+                        f"release version {release.version!r} "
                         "does not parse as PEP 440",
                         location=FILE_CHANGELOG,
                     )
@@ -278,11 +265,35 @@ def check_version_silence(
         The check outcome; absent changelog is not this check's
         subject (041 owns presence), so it is excluded then.
     """
-    document = _changelog(context)
-    if document is None:
+    changelog = context.shipped.changelog
+    if changelog is None:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    releases = document.get(FIELD_RELEASES) or []
-    newest = str(releases[0].get(FIELD_VERSION, "")) if releases else ""
+    newest_release = changelog.newest()
+    if newest_release is None:
+        return CheckOutcome.failed(
+            definition,
+            [
+                Violation.for_check(
+                    definition,
+                    "releases[0] is missing or not an object, so no release "
+                    "describes this one",
+                    location=FILE_CHANGELOG,
+                )
+            ],
+        )
+    written = newest_release.misread_version()
+    if written is not None:
+        return CheckOutcome.failed(
+            definition,
+            [
+                Violation.for_check(
+                    definition,
+                    f"releases[0].version {written!r} is not a string",
+                    location=FILE_CHANGELOG,
+                )
+            ],
+        )
+    newest = newest_release.version or ""
     wheel_version = context.declared_version or ""
     try:
         matches = Version(newest) == Version(wheel_version)
@@ -402,8 +413,10 @@ def check_uncovered_delta(
     delta = _measured_delta(current_surface, previous_surface)
     if not delta:
         return _empty_delta_outcome(context, previous, definition)
-    document = _changelog(context) or {}
-    recorded = _recorded_symbols(document)
+    changelog = context.shipped.changelog
+    newest = changelog.newest() if changelog else None
+    # Every symbol the newest release's entries name, in any section.
+    recorded = newest.all_names() if newest else set()
     uncovered = [(name, how) for name, how in delta if name not in recorded]
     if uncovered:
         return CheckOutcome.failed(
@@ -449,27 +462,6 @@ def _measured_delta(
     return sorted(gained + lost + changed)
 
 
-def _recorded_symbols(document: dict) -> set[str]:
-    """Every symbol path the newest release's entries name.
-
-    Args:
-        document: The parsed changelog.
-
-    Returns:
-        The union of `symbols` and `symbol` values across entry lists.
-    """
-    recorded: set[str] = set()
-    releases = document.get(FIELD_RELEASES) or []
-    for release in releases[:1]:
-        for section in CURRENT_SIDE + PREVIOUS_SIDE:
-            for entry in release.get(section) or []:
-                if isinstance(entry, dict):
-                    recorded.update(entry.get(FIELD_SYMBOLS) or [])
-                    if entry.get(FIELD_SYMBOL):
-                        recorded.add(str(entry[FIELD_SYMBOL]))
-    return recorded
-
-
 def _qualified_surface(context: WheelContext) -> set[str] | None:
     """Every name a changelog may legitimately refer to.
 
@@ -500,8 +492,8 @@ def check_dangling_claim(
         a previous release is supplied — without one, the current-side
         clauses still hold the document to account.
     """
-    document = _changelog(context)
-    if document is None:
+    changelog = context.shipped.changelog
+    if changelog is None:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     # Resolved against the QUALIFIED names, which is the vocabulary
     # MIRI-PY-030 reports a removal in: it names `Client.from_env`, and
@@ -512,50 +504,43 @@ def check_dangling_claim(
     current_surface = _qualified_surface(context) or set()
     previous = context.previous_wheel
     previous_surface = _qualified_surface(previous) if previous is not None else None
-    violations: list[Violation] = []
-    releases = document.get(FIELD_RELEASES) or []
-    for release in releases[:1]:
-        for section in CURRENT_SIDE:
-            for name in _section_symbols(release, section):
-                if name not in current_surface:
-                    violations.append(
-                        Violation.for_check(
-                            definition,
-                            f"{section} names {name!r}, absent from this "
-                            "release's api_index",
-                            location=FILE_CHANGELOG,
-                        )
-                    )
-        for section in PREVIOUS_SIDE:
-            for name in _section_symbols(release, section):
-                if previous_surface is not None and name not in previous_surface:
-                    violations.append(
-                        Violation.for_check(
-                            definition,
-                            f"{section} names {name!r}, absent from the "
-                            "previous release's api_index",
-                            location=FILE_CHANGELOG,
-                        )
-                    )
+    release = changelog.newest()
+    if release is None:
+        return CheckOutcome.passed(definition)
+    violations = [
+        Violation.for_check(
+            definition,
+            f"{section} names {name!r}, absent from this release's api_index",
+            location=FILE_CHANGELOG,
+        )
+        for section in CURRENT_SIDE
+        for name in release.names(section)
+        if name not in current_surface
+    ]
+    if previous_surface is not None:
+        violations.extend(
+            Violation.for_check(
+                definition,
+                f"{section} names {name!r}, absent from the previous release's "
+                "api_index",
+                location=FILE_CHANGELOG,
+            )
+            for section in PREVIOUS_SIDE
+            for name in release.names(section)
+            if name not in previous_surface
+        )
+    # A number or an object where a name belongs resolves nowhere: it is
+    # a dangling claim on either side, whether or not a previous release
+    # was supplied.
+    violations.extend(
+        Violation.for_check(
+            definition,
+            f"{section} gives {value!r} where a symbol name belongs",
+            location=FILE_CHANGELOG,
+        )
+        for section in ChangelogSection
+        for value in release.not_names(section)
+    )
     if violations:
         return CheckOutcome.failed(definition, violations)
     return CheckOutcome.passed(definition)
-
-
-def _section_symbols(release: dict, section: str) -> list[str]:
-    """The symbol paths one entry list names.
-
-    Args:
-        release: One release object.
-        section: The entry list name.
-
-    Returns:
-        The named paths.
-    """
-    names: list[str] = []
-    for entry in release.get(section) or []:
-        if isinstance(entry, dict):
-            names.extend(str(name) for name in entry.get(FIELD_SYMBOLS) or [])
-            if entry.get(FIELD_SYMBOL):
-                names.append(str(entry[FIELD_SYMBOL]))
-    return names

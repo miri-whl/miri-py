@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 
 from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, SkipReason
+from miri_py.features.score.engine.context import WheelContext
+from miri_py.features.score.engine.substance import measure_substance
 from tests.unit.linter.checks.test_implementations import (
     DIST_INFO,
     build_wheel,
@@ -51,6 +53,7 @@ VALID_LIFECYCLE = {
 }
 
 LIFECYCLE_MEMBER = "example_pkg/agent-metadata/lifecycle.json"
+LIFECYCLE_FILE = "lifecycle.json"
 
 
 def lifecycle_wheel(tmp_path: Path, mutate=None) -> Path:
@@ -174,6 +177,22 @@ class TestOneBadFieldCostsOnlyItself:
         message = outcome.violations[0].message
         assert "entry 0: not an object" in message
         assert "entry 1: unknown type 'rss'" in message
+
+    def test_a_support_block_that_is_not_an_object_is_still_measured(
+        self, tmp_path: Path
+    ):
+        """The substance row reads no status, where it used to raise.
+
+        It walked the raw document, and `"support": "x"` made it call
+        `.get` on a string, which ended the whole score.
+        """
+        wheel = lifecycle_wheel(tmp_path, lambda d: d.update(support="x"))
+
+        metrics = measure_substance(WheelContext(wheel))
+
+        row = next(row for row in metrics.documents if row.name == LIFECYCLE_FILE)
+        assert row.present
+        assert row.measured.endswith("support.status=?")
 
 
 @pytest.mark.unit

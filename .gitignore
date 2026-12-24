@@ -254,3 +254,5 @@ standards-contribution/
 .playwright-mcp/
 site/
 .DS_Store
+# Git worktrees Claude Code makes for subagents; each is its own checkout.
+.claude/worktrees/

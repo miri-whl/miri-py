@@ -13,12 +13,18 @@ from functools import cached_property
 
 from miri_framework.artifact import ArtifactContext
 from miri_framework.documents import (
+    ShippedChangelog,
     ShippedLifecycle,
     ShippedManifest,
     ShippedMigrationGuide,
 )
 
-from .constants import FILE_LIFECYCLE, FILE_MIGRATION_GUIDE, FILE_SDK_MANIFEST
+from .constants import (
+    FILE_CHANGELOG,
+    FILE_LIFECYCLE,
+    FILE_MIGRATION_GUIDE,
+    FILE_SDK_MANIFEST,
+)
 
 
 class ShippedDocuments:
@@ -53,3 +59,9 @@ class ShippedDocuments:
         """`lifecycle.json`."""
         document, _error = self._artifact.document(FILE_LIFECYCLE)
         return ShippedLifecycle.read(document)
+
+    @cached_property
+    def changelog(self) -> ShippedChangelog | None:
+        """`changelog.json`."""
+        document, _error = self._artifact.document(FILE_CHANGELOG)
+        return ShippedChangelog.read(document)

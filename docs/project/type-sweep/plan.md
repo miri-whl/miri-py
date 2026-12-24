@@ -1,6 +1,6 @@
 # Type sweep: model the data, drop the isinstance checks
 
-**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (SDK manifest, migration guide and lifecycle built)
+**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (SDK manifest, migration guide, lifecycle and changelog built)
 **Priority**: HIGH. It runs before the rest of J4, whose history rules would read more `--describe` JSON.
 **Estimated duration**: seven steps, one commit each
 **Branch**: `feat/shared-layout-j4-rules`, after the J4 lifecycle commit (the owner chose to keep one branch)
@@ -243,7 +243,30 @@ The owner decided two things on December 23:
         empty advisory lists, a mismatched purl, no identity block) gave the same outcomes, with 005, 026
         and 027 run on a stubbed wire. Two broken copies (`"purl": 3`, a string among the advisory sources)
         differ as described above.
-- [ ] Changelog, API index and usage patterns, one commit each.
+- [x] **Changelog.**
+      - `documents/changelog.py` holds `ShippedChangelog`, its releases and their entries, read through
+        `context.shipped.changelog`, with the section names as `ChangelogSection` and the two sides
+        MIRI-PY-044 resolves against (`CURRENT_SIDE`, `PREVIOUS_SIDE`). They replace the reader and the
+        symbol walk in `freshness.py`. The newest release is the one written first; when that one isn't an
+        object, there is no newest release, and the second is not promoted in its place.
+      - On HEAD two shapes the schema rejects raised out of the whole run, so no check in the wheel was
+        reported: a first release written as a string (`AttributeError`) and `releases` written as an
+        object (`KeyError`). Now MIRI-PY-041 fails them on the schema, and 042 says that no release
+        describes this one. 042 quotes a version that isn't a string as written, where HEAD read `12` as
+        version 12. 044 reports a symbol that isn't a string as `added gives 7 where a symbol name belongs`,
+        where HEAD read it as the name `'7'`.
+      - The lifecycle commit missed one reader. The lifecycle row of the substance table walked the raw
+        document, so `"support": "x"` made it call `.get` on a string and ended the whole score. It reads
+        `context.shipped.lifecycle` now, and `substance.py` takes the five document names from
+        `constants.py` instead of defining them again.
+      - Measured: loose `isinstance` came down from 232 to 228. The bare-container ceiling comes down from
+        37 to 34, where the lifecycle commit had already brought the count. miri 0.12.0 ships no
+        changelog, so the probe added one to 15 copies (valid, the singular `symbol`, wrong order, a
+        version that doesn't match or doesn't parse, an empty newest release, names absent from either
+        release, unparsable JSON and five broken shapes) and ran every check with 0.11.2 as the previous
+        release and without one. Of the 1,118 outcomes HEAD produced, 1,114 are the same and four are the messages above.
+        HEAD crashed on the other four runs.
+- [ ] API index and usage patterns, one commit each.
 - [ ] Probes (`probes/discovery_apis.py`) read the installed package's manifest in a subprocess; they move
       onto the same reader when its commit comes.
 
