@@ -63,6 +63,23 @@ UNREADABLE: Final[dict[str, str]] = {
 
 MANIFEST_MEMBER: Final[str] = "example_pkg/agent-metadata/sdk-manifest.json"
 
+#: `DISTINCT`'s two definitions, as entries a covering index carries.
+DISTINCT_ENTRIES: Final[dict[str, dict[str, str]]] = {
+    "aone": {"type": "function", "purpose": "Return its argument."},
+    "btwo": {"type": "function", "purpose": "Return its argument."},
+}
+
+
+def _covering_manifest() -> str:
+    """The base manifest, with entries reaching `DISTINCT`'s definitions.
+
+    Returns:
+        A serialized sdk-manifest whose `api_index` reaches every public
+        definition of a wheel carrying `DISTINCT`.
+    """
+    api_index = {**VALID_MANIFEST["api_index"], **DISTINCT_ENTRIES}
+    return json.dumps({**VALID_MANIFEST, "api_index": api_index})
+
 
 def _scoped_manifest() -> str:
     """The base manifest, declaring a narrower surface.
@@ -207,7 +224,27 @@ class TestASettledDeltaStillExcludes:
         self, tmp_path: Path, registry: CheckRegistry
     ) -> None:
         """Nothing changed, and nothing was hidden."""
-        outcome = _outcome(tmp_path / "complete", registry, DISTINCT)
+        members = {**DISTINCT, MANIFEST_MEMBER: _covering_manifest()}
+        outcome = _outcome(tmp_path / "complete", registry, members)
 
         assert outcome.status is OutcomeStatus.SKIPPED
         assert outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+
+
+@pytest.mark.unit
+class TestADefinitionNoEntryReachesForfeits:
+    """Standard 0.11.0's reach limb, the unit-level twin of golden P13.
+
+    The index claims to cover the package and no name collides, yet two
+    public definitions have no entry. Either could be added or removed
+    without any key moving, so an empty delta is evidence of nothing.
+    """
+
+    def test_an_unreached_definition_forfeits(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """The same wheel as the control, minus the two entries."""
+        outcome = _outcome(tmp_path / "unreached", registry, DISTINCT)
+
+        assert outcome.status is OutcomeStatus.SKIPPED
+        assert outcome.skip_reason is SkipReason.COMPARISON_NOT_POSSIBLE

@@ -11,7 +11,6 @@ names a covering record.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Final
 
@@ -20,26 +19,19 @@ from ..cli.distribution import OsvResponse, UpdateUrgency, covering_records
 from ..engine.findings import CheckOutcome, SkipReason
 from ..engine.models import CheckDefinition
 from ..http import http_fetch
-from .blocks import AdvisoryEntry, Identity, SourceType, fail, judged, read_declared
+from ..operators.described import AdvisorySource, Identity
+from .blocks import fail, judged
 from .composition import program_folder
-from .describe import subject_of
+from .describe import LOCATION_DESCRIBE, subject_of
 from .remote import Found, look_up
 from .updates import (
     CHECK_UPDATE_ARGV,
+    FIELD_URGENCY,
     LOCATION_CHECK_UPDATE,
     NOT_JSON,
     NOT_RUN,
     UpdateAnswer,
     read_answer,
-    run_plain,
-)
-
-#: A purl without its version, qualifiers or subpath: what an OSV query
-#: names the package by.
-PURL_BASE: Final[re.Pattern[str]] = re.compile(r"^(pkg:[^@?#]+)")
-QUERY_SOURCES: Final[tuple[str, ...]] = (
-    SourceType.OSV.value,
-    SourceType.OSV_INTERNAL.value,
 )
 
 NO_AUTHORITY: Final[str] = (
@@ -57,47 +49,41 @@ NO_CURRENT: Final[str] = (
 )
 
 
-def _query(entry: AdvisoryEntry, purl: str, version: str) -> list[str] | None:
+def _query(url: str, purl: str, version: str) -> list[str] | None:
     """Ask an OSV query endpoint which records cover a version.
 
     Args:
-        entry: The source.
+        url: The source's endpoint.
         purl: The tool's purl, without its version.
         version: The running version.
 
     Returns:
         The covering ids, or None when the endpoint gave no readable answer.
     """
-    if not isinstance(entry.url, str):
-        return None
-    result = http_fetch(
-        entry.url, json_body={"package": {"purl": purl}, "version": version}
-    )
+    result = http_fetch(url, json_body={"package": {"purl": purl}, "version": version})
     response = OsvResponse.of(result.body) if result.ok() else None
     return response.identifiers() if response is not None else None
 
 
-def _archive(entry: AdvisoryEntry, version: str, base: Path | None) -> list[str] | None:
+def _archive(url: str, version: str, base: Path | None) -> list[str] | None:
     """Read an OSV offline archive for the records that cover a version.
 
     Args:
-        entry: The source.
+        url: The archive's path or URL.
         version: The running version.
         base: Where a relative path starts: the subject's program folder.
 
     Returns:
         The covering ids, or None when the archive couldn't be read.
     """
-    if not isinstance(entry.url, str):
-        return None
-    lookup = look_up(entry.url, base)
+    lookup = look_up(url, base)
     if lookup.found is not Found.PRESENT:
         return None
     return covering_records(lookup.content, version)
 
 
 def covering(
-    entries: list[AdvisoryEntry],
+    entries: list[AdvisorySource],
     identity: Identity,
     version: str,
     base: Path | None,
@@ -114,17 +100,18 @@ def covering(
         The covering ids, sorted and once each, and whether every source
         gave a readable answer.
     """
-    found = PURL_BASE.match(identity.purl) if isinstance(identity.purl, str) else None
-    purl = found[1] if found else ""
+    purl = identity.purl_base()
     ids: set[str] = set()
     complete = True
     for entry in entries:
-        if entry.type in QUERY_SOURCES:
-            answer = _query(entry, purl, version) if purl else None
-        elif entry.type == SourceType.OSV_LOCAL:
-            answer = _archive(entry, version, base)
-        else:
+        if entry.type is None:
             continue
+        if entry.url is None:
+            answer = None
+        elif entry.type.is_queried():
+            answer = _query(entry.url, purl, version) if purl else None
+        else:
+            answer = _archive(entry.url, version, base)
         if answer is None:
             complete = False
         else:
@@ -142,10 +129,7 @@ def _version(answer: UpdateAnswer, identity: Identity) -> str | None:
     Returns:
         The version, or None when neither names one.
     """
-    for value in (answer.current, identity.version):
-        if isinstance(value, str) and value:
-            return value
-    return None
+    return answer.current or identity.version or None
 
 
 def check_security_urgency(
@@ -168,18 +152,19 @@ def check_security_urgency(
         otherwise.
     """
     subject = subject_of(context)
-    read = read_declared(subject, definition)
-    if isinstance(read, CheckOutcome):
-        return read
-    declared = read[1]
-    entries, _ = declared.entries()
-    authorities = [entry for _, entry in entries if entry.covers_the_tool()]
+    reading = subject.describe()
+    declared = reading.blocks()
+    if declared is None:
+        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+    entries = declared.advisory_sources or ()
+    authorities = [entry for entry in entries if entry.covers_the_tool()]
     if not authorities:
         return CheckOutcome.passed(definition, evidence=NO_AUTHORITY)
-    ran = run_plain(subject, CHECK_UPDATE_ARGV)
-    if isinstance(ran, str):
-        return fail(definition, [NOT_RUN.format(problem=ran)], LOCATION_CHECK_UPDATE)
-    answer = read_answer(ran)
+    attempt = subject.attempt(CHECK_UPDATE_ARGV)
+    if attempt.ran is None:
+        problem = NOT_RUN.format(problem=attempt.problem)
+        return fail(definition, [problem], LOCATION_CHECK_UPDATE)
+    answer = read_answer(attempt.ran)
     if answer is None:
         return fail(definition, [NOT_JSON], LOCATION_CHECK_UPDATE)
     version = _version(answer, declared.identity)
@@ -196,10 +181,11 @@ def check_security_urgency(
     shown = ", ".join(ids)
     if answer.urgency != UpdateUrgency.SECURITY:
         problems.append(
-            NOT_SECURITY.format(ids=shown, version=version, urgency=answer.urgency)
+            NOT_SECURITY.format(
+                ids=shown, version=version, urgency=answer.written(FIELD_URGENCY)
+            )
         )
-    listed = answer.advisories if isinstance(answer.advisories, list) else []
-    omitted = [record for record in ids if record not in listed]
+    omitted = [record for record in ids if record not in answer.advisories]
     if answer.update_available is True and omitted:
         problems.append(OMITTED.format(ids=", ".join(omitted), version=version))
     return judged(definition, problems, LOCATION_CHECK_UPDATE)

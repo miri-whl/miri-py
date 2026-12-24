@@ -65,7 +65,8 @@ class WireStatus(StrEnum):
 
         `report._STATUS_WIRE` held this as a dict keyed by the internal
         string, so a fourth `OutcomeStatus` would have raised `KeyError`
-        at report time rather than failing to type-check here.
+        at report time. A case per member makes it fail to type-check
+        here instead: mypy reports the missing return.
 
         Args:
             status: The outcome's status.
@@ -73,11 +74,13 @@ class WireStatus(StrEnum):
         Returns:
             What lint-report-v1 calls it.
         """
-        if status is OutcomeStatus.PASSED:
-            return cls.PASS
-        if status is OutcomeStatus.FAILED:
-            return cls.FAIL
-        return cls.SKIPPED
+        match status:
+            case OutcomeStatus.PASSED:
+                return cls.PASS
+            case OutcomeStatus.FAILED:
+                return cls.FAIL
+            case OutcomeStatus.SKIPPED:
+                return cls.SKIPPED
 
 
 class ReportArtifact(ReportModel):

@@ -65,7 +65,7 @@ jobs:
       - name: Install consumption fixture wheels
         run: poetry run python scripts/build_fixture_wheels.py --install
       - name: Test with coverage
-        run: poetry run pytest tests miri-framework/tests --cov=src/miri_py --cov-fail-under=65 --cov-report=term --tb=short -q
+        run: poetry run pytest tests miri-framework/tests -n auto --cov=src/miri_py --cov-fail-under=65 --cov-report=term --tb=short -q
 
       # Dogfood gate (round-3 A3): the DOCUMENTED pipeline — miri build,
       # miri score — must reproduce the cited numbers from a cold rebuild.
@@ -294,6 +294,24 @@ jobs:
       - name: Raw str-keyed mappings — none outside the alias modules
         run: poetry run python scripts/raw_json_dict_audit.py --ceiling 0
 
+      # The three gates below came from the type sweep
+      # (docs/project/type-sweep/plan.md). The two above count
+      # annotations, so `dict[str, Any]` rewritten as `JsonObject` passed
+      # both while the data stayed unmodelled, and 338 isinstance calls
+      # re-tested the shape of values typed Any or JsonValue.
+      #
+      # basedpyright runs with only its three "unnecessary test" rules on
+      # (pyproject.toml, [tool.basedpyright]): an isinstance, comparison
+      # or `in` that the declared types already answer. Pinned at zero.
+      - name: Tests the types already answer — none
+        run: poetry run basedpyright
+      # Ceilings that only fall. Each sweep step lowers them; 336 and 39
+      # at T0 on 2026-12-23.
+      - name: isinstance on Any or JsonValue — at or below the ceiling
+        run: poetry run python scripts/isinstance_audit.py --ceiling 216
+      - name: Bare container annotations — at or below the ceiling
+        run: poetry run python scripts/bare_generic_audit.py --ceiling 34
+
       # CLAUDE.md states the ~700-line cap and says to split by
       # responsibility before crossing it. Nothing enforced it, so two
       # files drifted past — 722 and 713 — and the rule was fiction
@@ -376,7 +394,7 @@ jobs:
       # standard 0.10.0 adds MIRI-CLIX-001, and the conformance map can
       # count it as pinned only through a marker naming its id.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 269
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 268
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data

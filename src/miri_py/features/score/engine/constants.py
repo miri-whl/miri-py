@@ -109,13 +109,18 @@ CORE_METADATA_MAJOR_PREFIX: Final[str] = "2."
 FILE_METADATA: Final[str] = DistInfoFile.METADATA.value
 FILE_WHEEL: Final[str] = DistInfoFile.WHEEL.value
 FILE_RECORD: Final[str] = DistInfoFile.RECORD.value
-REQUIRED_DIST_INFO_FILES: Final[tuple] = (FILE_METADATA, FILE_WHEEL, FILE_RECORD)
+REQUIRED_DIST_INFO_FILES: Final[tuple[str, ...]] = (
+    FILE_METADATA,
+    FILE_WHEEL,
+    FILE_RECORD,
+)
 
 # agent-metadata document basenames and their vendored schema files.
 FILE_SDK_MANIFEST: Final[str] = "sdk-manifest.json"
 FILE_USAGE_PATTERNS: Final[str] = "usage-patterns.json"
 FILE_MIGRATION_GUIDE: Final[str] = "migration-guide.json"
 FILE_API_GRAPH: Final[str] = "api-graph.json"
+FILE_CHANGELOG: Final[str] = "changelog.json"
 FILE_EXT_JSON: Final[str] = ".json"
 SCHEMA_SDK_MANIFEST: Final[str] = "sdk-manifest-v1.json"
 SCHEMA_USAGE_PATTERNS: Final[str] = "usage-patterns-v1.json"
@@ -137,15 +142,6 @@ SPECIFIED_METADATA_FILES: Final[tuple[str, ...]] = (
 
 # Metadata document field names.
 FIELD_SDK_VERSION: Final[str] = "sdk_version"
-
-#: The 0.8.0 surface declaration. `surface_coverage` is absent on every
-#: manifest written before it, which the schema reads as `complete`, so
-#: a reader must default rather than treat absence as unknown.
-FIELD_SURFACE_COVERAGE: Final[str] = "surface_coverage"
-FIELD_SURFACE_SCOPE: Final[str] = "surface_scope"
-FIELD_EXCLUDE: Final[str] = "exclude"
-FIELD_MEMBERS: Final[str] = "members"
-FIELD_KEY_METHODS: Final[str] = "key_methods"
 
 # Lifecycle metadata (category D checks).
 FILE_LIFECYCLE: Final[str] = "lifecycle.json"
@@ -312,8 +308,10 @@ INTERNAL_HOST_MARKERS: Final[tuple[str, ...]] = (
 SBOMS_DIR_NAME: Final[str] = "sboms"
 #: The CycloneDX array a document lists its bundled libraries in.
 FIELD_COMPONENTS: Final[str] = "components"
-BINARY_COMPONENT_SUFFIXES: Final[tuple] = (".so", ".pyd", ".dylib", ".dll")
+BINARY_COMPONENT_SUFFIXES: Final[tuple[str, ...]] = (".so", ".pyd", ".dylib", ".dll")
 FIELD_PURL: Final[str] = "purl"
+#: The lifecycle's advisory entries, by their name in the document.
+FIELD_ADVISORY_SOURCES: Final[str] = "advisory_sources"
 
 # Examples, docs, and templates (categories C and F).
 EXAMPLES_DIR_NAME: Final[str] = "examples"
@@ -416,20 +414,9 @@ FIELD_GENERATED_AT: Final[str] = "generated_at"
 BUILD_WINDOW_TOLERANCE_SECONDS: Final[int] = 24 * 3600
 
 # Deprecation coherence (category E static checks).
-FIELD_DEPRECATIONS: Final[str] = "deprecations"
-#: The other two blocks a migration guide reports through, used
-#: by MIRI-PY-009's anti-vacuity clause.
-FIELD_BREAKING_CHANGES: Final[str] = "breaking_changes"
-FIELD_SUMMARY: Final[str] = "summary"
 FIELD_DEPRECATED: Final[str] = "deprecated"
-FIELD_REPLACEMENT: Final[str] = "replacement"
 FIELD_REMOVAL_VERSION: Final[str] = "removal_version"
 FIELD_API_INDEX: Final[str] = "api_index"
-#: Methods hang under a class entry in `api_index`, keyed by name. Both
-#: previous-release checks read only the top level, so a release could
-#: delete `Client.from_env` and pass MIRI-PY-030 and 043 — the
-#: standard's own example for 043 is exactly that removal.
-FIELD_METHODS: Final[str] = "methods"
 #: What joins a class to its method in a qualified surface name.
 QUALIFIED_NAME_SEPARATOR: Final[str] = "."
 FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"

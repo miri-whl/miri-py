@@ -1,0 +1,38 @@
+# house-rules settings for miri-py (docs/project/house-rules/plan.md).
+# The runner is house-rules/, installed in the dev group by path, so these
+# rules are always the branch's own. Nothing gates on this file yet: step H2
+# adds the ceilings with `house-rules baseline` and moves `make audits` and CI
+# onto `house-rules check`, one rule per commit.
+
+# The two source trees the audit scripts walk.
+paths = ["src/miri_py", "miri-framework/src/miri_framework"]
+
+# The discovery modules `miri build` generates from
+# src/miri_py/templates/discovery_module.py.tmpl, which no audit counts
+# (scripts/bare_generic_audit.py, GENERATED).
+exclude = ["**/_miri.py"]
+
+# miri-py's own rules. The folder's sgconfig.yml and rule-tests/ sit beside
+# rules/, because ast-grep reads every YAML file under a rule folder as a rule.
+local-rules = ["house-rules-local/rules"]
+
+off = []
+
+[exempt]
+# Where the JSON aliases are declared: ALIAS_HOMES in
+# scripts/raw_json_dict_audit.py. The probe runs inside the wheel under
+# analysis and can't import miri_framework, so it declares its own.
+raw-json-dict = [
+  "miri-framework/src/miri_framework/json_types.py",
+  "src/miri_py/features/score/engine/probes/discovery_apis.py",
+]
+# Where foreign JSON enters and is read into models, so testing a raw value's
+# shape is the module's job: BOUNDARY and BOUNDARY_FOLDERS in
+# scripts/claude_hooks.py.
+isinstance-shape-test = [
+  "miri-framework/src/miri_framework/foreign.py",
+  "miri-framework/src/miri_framework/operators/expectations.py",
+  "miri-framework/src/miri_framework/documents/**",
+]
+# CheckOutcome itself, which answers passed, failed and skipped.
+outcome-status-compare = ["miri-framework/src/miri_framework/engine/findings.py"]

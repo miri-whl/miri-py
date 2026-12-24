@@ -1,0 +1,63 @@
+# Commands
+
+Every command runs from anywhere inside the repo. It finds the root through `house-rules.toml`, or else `.git`.
+
+## `house-rules check [--format text|github|json]`
+
+Scans the configured paths with the shipped and local rules, counts the findings of each rule, and judges each count
+against its ceiling.
+
+It fails when:
+
+- a rule's count is above its ceiling;
+- a rule that is on has no ceiling;
+- a rule's revision is newer or older than the revision its ceiling was recorded at;
+- a bare `# ast-grep-ignore` comment names no rule.
+
+It passes when every count is at or under its ceiling. A count under its ceiling also prints how to lower it. A
+finding under an ignore comment that names its rule is listed and not counted.
+
+| Format | For |
+|---|---|
+| `text` (default) | People: one line per rule, then the findings of the rules that failed |
+| `github` | CI: one GitHub Actions annotation per finding, which marks the line in the PR |
+| `json` | Scripts: the whole verdict, with every rule's row, every finding, and the problems that failed it |
+
+With no rule on, `check` runs no scan and passes.
+
+## `house-rules baseline [RULE_ID ...]`
+
+Writes the current count and revision of each named rule into `[ceilings]`. With no ids, it writes every rule that
+has no ceiling yet. Commit the change in its own PR.
+
+## `house-rules rules`
+
+Lists every rule the repo sees:
+
+```
+RULE                ORIGIN  STATE  CEILING  COUNT  REVISION
+no-isinstance-dict  local   on     83       83     1
+```
+
+`ORIGIN` is `shipped` for a rule in the wheel and `local` for one of the repo's own.
+
+## `house-rules config`
+
+Writes `.house-rules/sgconfig.yml`, the merged config that lists the shipped rule folder and each local one. Point an
+editor's ast-grep extension at it, or run one-off searches and rewrites with `ast-grep run -c .house-rules/sgconfig.yml`.
+The folder carries its own `.gitignore`, so it needs no line in the repo's. Run the command again after an upgrade
+instead of editing the file.
+
+## `house-rules hook edit` and `house-rules hook stop`
+
+The two Claude Code hooks. See [Claude Code hooks](claude-code-hooks.md).
+
+## Exit codes
+
+| Command | 0 | 1 | 2 |
+|---|---|---|---|
+| `check` | passed | failed | couldn't run: a settings file or rule that doesn't read, or ast-grep missing |
+| `hook edit`, `hook stop` | nothing to report, or nothing they can judge | | blocks, with the reason on stderr |
+
+A hook exits 0 on anything it can't judge, because a hook that fails on its own errors would block work for no
+reason.

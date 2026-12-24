@@ -1,0 +1,75 @@
+# A str-keyed dict written out where a model or a named alias belongs:
+# `dict[str, Any]`, `dict[str, JsonValue]`, or a dict whose values are a
+# union of plain scalars, which is a record with its field names written as
+# strings. Replaces miri-py's scripts/raw_json_dict_audit.py. It reads
+# annotations, the value of a `TypeAlias`, and the value of a plain
+# `Name = ...` assignment, where an alias hides.
+id: raw-json-dict
+language: python
+severity: error
+message: A raw str-keyed dict hides what the data is; use a model, or a named JSON alias imported from where it is declared.
+note: |
+  Read the data into a model where it enters. Where a mapping is the honest
+  answer (serialised output, a foreign document, a protocol payload), import
+  the repo's named alias for it, so the choice shows in the diff. The module
+  that declares the alias is exempted in house-rules.toml. A
+  `@model_serializer` or `@field_serializer` may return a dict of scalars,
+  because that is what serialised output is.
+metadata:
+  revision: 1
+utils:
+  # A dict of str to Any or JsonValue, in a type or an expression.
+  json-mapping:
+    any:
+      - kind: generic_type
+      - kind: subscript
+    regex: ^(\w+\.)*(dict|Dict)\[\s*str\s*,\s*(\w+\.)*(Any|JsonValue)\s*,?\s*\]$
+  # The same in a quoted annotation or alias value.
+  quoted-json-mapping:
+    kind: string
+    regex: \b(dict|Dict)\[\s*str\s*,\s*(\w+\.)*(Any|JsonValue)\s*\]
+  # A dict of str to a union of two or more plain scalars, written with `|`,
+  # with `Union[...]`, or with both, one `Union` deep.
+  scalar-record:
+    any:
+      - kind: generic_type
+      - kind: subscript
+    regex: ^(\w+\.)*(dict|Dict)\[\s*str\s*,\s*(((str|int|float|bool|bytes|None|complex)|(\w+\.)?Union\[\s*(str|int|float|bool|bytes|None|complex)(\s*,\s*(str|int|float|bool|bytes|None|complex))*\s*,?\s*\])(\s*\|\s*((str|int|float|bool|bytes|None|complex)|(\w+\.)?Union\[\s*(str|int|float|bool|bytes|None|complex)(\s*,\s*(str|int|float|bool|bytes|None|complex))*\s*,?\s*\]))+|(\w+\.)?Union\[\s*(str|int|float|bool|bytes|None|complex)(\s*,\s*(str|int|float|bool|bytes|None|complex))+\s*,?\s*\])\s*,?\s*\]$
+rule:
+  all:
+    - any:
+        - kind: generic_type
+        - kind: subscript
+        - kind: string
+    - any:
+        - matches: json-mapping
+        - matches: quoted-json-mapping
+        - all:
+            - matches: scalar-record
+            # Pydantic serialisers return what the model serialises to.
+            - not:
+                inside:
+                  stopBy: end
+                  kind: decorated_definition
+                  has:
+                    kind: decorator
+                    regex: ^@\s*(\w+\.)*(model_serializer|field_serializer)\b
+    # Where a type is written: inside an annotation, the value of
+    # `X: TypeAlias = ...`, or the value of a plain `X = ...`.
+    - any:
+        - inside:
+            stopBy: end
+            kind: type
+            any:
+              - inside: { kind: typed_parameter, field: type }
+              - inside: { kind: typed_default_parameter, field: type }
+              - inside: { kind: assignment, field: type }
+              - inside: { kind: function_definition, field: return_type }
+        - inside:
+            stopBy: end
+            kind: assignment
+            any:
+              - has: { field: type, regex: '^(typing\.)?TypeAlias$' }
+              - kind: assignment
+                has: { field: left, kind: identifier }
+                not: { has: { field: type, kind: type } }

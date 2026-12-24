@@ -1,0 +1,23 @@
+# A `str` constant set to an enum member: `DIR_DOCS: Final[str] =
+# ProjectDirectory.DOCS`. The constant drops the enum's type, so a reader
+# of the constant can no longer tell it from any other string. ast-grep
+# has no types, so it knows an enum only by its name: CamelCase, with at
+# least one lowercase letter, which keeps `ALARM_STATUS.OPEN` out.
+id: enum-no-str-alias
+language: python
+severity: error
+message: A str constant set to an enum member drops the enum's type; use the member itself.
+note: |
+  Import the enum and use `ProjectDirectory.DOCS` where the constant was
+  used. If a plain string is needed at a boundary, convert it there.
+metadata:
+  revision: 1
+rule:
+  pattern: '$NAME: $TYPE = $ENUM.$MEMBER'
+constraints:
+  TYPE:
+    regex: ^((typing\.)?Final\[str\]|str)$
+  ENUM:
+    regex: ^[A-Z]\w*[a-z]\w*$
+  MEMBER:
+    regex: ^[A-Z][A-Z0-9_]*$

@@ -111,6 +111,29 @@ class TestFindingModel:
         )
         assert outcome.detail() == "not applicable"
 
+    def test_an_outcome_answers_which_status_it_has(self, registry: CheckRegistry):
+        """Exactly one of the three predicates holds, the one its status names.
+
+        Callers compared `status` with the enum themselves, in nine
+        modules; the outcome answers instead, under names apart from the
+        `passed`, `failed` and `skipped` constructors. Any check will do.
+        """
+        definition = next(iter(registry.active()))
+        outcomes = {
+            OutcomeStatus.PASSED: CheckOutcome.passed(definition),
+            OutcomeStatus.FAILED: CheckOutcome.failed(definition, []),
+            OutcomeStatus.SKIPPED: CheckOutcome.skipped(
+                definition, SkipReason.CONDITION_NOT_APPLICABLE
+            ),
+        }
+        for status, outcome in outcomes.items():
+            answers = {
+                OutcomeStatus.PASSED: outcome.is_passed(),
+                OutcomeStatus.FAILED: outcome.is_failed(),
+                OutcomeStatus.SKIPPED: outcome.is_skipped(),
+            }
+            assert answers == {each: each is status for each in OutcomeStatus}
+
 
 @pytest.mark.unit
 class TestConformanceScore:

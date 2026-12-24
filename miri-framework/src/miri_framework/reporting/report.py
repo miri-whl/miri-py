@@ -24,7 +24,7 @@ from ..constants import (
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
 )
-from ..engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition
+from ..engine.findings import CheckOutcome, ScoreDisposition
 from ..engine.models import CheckDefinition
 from ..engine.policy import get_policy
 from ..engine.registry import CheckRegistry
@@ -174,7 +174,7 @@ def _report_outcome(
     # what lets a reader add the column up and get `scores.earned`.
     scored = (
         outcome.disposition() is ScoreDisposition.SCORED
-        and outcome.status is OutcomeStatus.PASSED
+        and outcome.is_passed()
         and not definition.gates
     )
     earned = round(definition.weight * outcome.earned_share, EARNED_PRECISION)

@@ -53,6 +53,23 @@ def dig(document: JsonValue, dotted: str) -> JsonValue | Absent:
     return node
 
 
+def scalar_at(document: JsonValue, dotted: str) -> str | None:
+    """The value at a dotted path as text, when it is a single value.
+
+    Args:
+        document: The parsed document.
+        dotted: A path like ``identity.version``.
+
+    Returns:
+        The value as text; None when the path resolves to nothing, or to
+        an object or a list.
+    """
+    value = dig(document, dotted)
+    if value is ABSENT or isinstance(value, dict | list):
+        return None
+    return str(value)
+
+
 def field_violations(
     definition: CheckDefinition,
     document: JsonValue,

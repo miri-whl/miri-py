@@ -1,0 +1,5 @@
+# The shipped rule set on its own. The runner doesn't read this file: it
+# writes a merged config that adds the repo's local rules. It is here for a
+# one-off `ast-grep scan -c <this file>` against the shipped rules alone.
+ruleDirs:
+  - rules

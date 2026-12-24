@@ -1,0 +1,15 @@
+id: enum-no-str-alias
+valid:
+  # An all-caps name is a constant, not an enum.
+  - "OPEN: Final[str] = ALARM_STATUS.OPEN"
+  # The member, typed as the enum.
+  - "DEFAULT: Final[Color] = Color.RED"
+  - "DEFAULT = Color.RED"
+  # Not a member: a lowercase attribute.
+  - "HOME: Final[str] = Settings.home"
+  # The value pulled out is a different shape, and not this rule's.
+  - "NAME: Final[str] = Color.RED.value"
+invalid:
+  - "DIR_DOCS: Final[str] = ProjectDirectory.DOCS"
+  - "NAME: str = Color.RED"
+  - "METHOD: typing.Final[str] = HttpMethod.GET"

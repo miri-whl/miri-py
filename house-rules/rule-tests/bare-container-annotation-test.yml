@@ -1,0 +1,43 @@
+# The cases bare_generic_audit.py special-cases: every annotation position,
+# names nested inside a parameterised one, `typing.` and `collections.abc.`
+# names, quoted annotations, and a TypeAlias value, which it does not read.
+id: bare-container-annotation
+valid:
+  - "def f(x: dict[str, int]) -> list[str]: ..."
+  - "def f(x: typing.Dict[str, int]) -> collections.abc.Mapping[str, int]: ..."
+  - "def f(x: type[Model]) -> Callable[[int], str]: ..."
+  - "def f(x: tuple[()]) -> None: ..."
+  # A quoted annotation whose containers all have parameters.
+  - 'def f(x: "dict[str, list[int]]") -> None: ...'
+  # A string inside Literal is a value, not a type.
+  - 'def f(mode: Literal["dict", "list"]) -> None: ...'
+  # Names that only contain a container's name.
+  - "def f(x: MyDict, y: dictionary, z: ListOfThings) -> None: ..."
+  # A TypeAlias value is an expression, not an annotation.
+  - "Raw: TypeAlias = dict"
+  - "values = list()"
+  - "ok = isinstance(value, dict)"
+  - "y = cast(dict, x)"
+invalid:
+  - "def f(x: dict) -> None: ..."
+  - "def f() -> list: ..."
+  - "def f(*args: tuple, **kwargs: Mapping) -> None: ..."
+  - "def f(x: set = frozenset()) -> None: ..."
+  - "x: frozenset = frozenset()"
+  - |
+    class Holder:
+        items: list
+        def __init__(self) -> None:
+            self.seen: set = set()
+  # A bare name nested inside a parameterised one.
+  - "def f(x: dict[str, list]) -> None: ..."
+  - "def f(x: Optional[Callable]) -> None: ..."
+  - "def f(x: dict | None) -> Iterator: ..."
+  - "def f(x: type) -> None: ..."
+  # typing's and collections.abc's names, written with their module.
+  - "def f(x: typing.Dict) -> collections.abc.Iterable: ..."
+  - "def f(x: typing.Dict[str, list]) -> None: ..."
+  # Quoted annotations.
+  - 'def f(x: "dict") -> None: ...'
+  - 'def f(x: "Mapping[str, list]") -> None: ...'
+  - "def f() -> 'Sequence': ..."

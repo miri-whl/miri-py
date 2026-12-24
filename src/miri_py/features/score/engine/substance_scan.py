@@ -16,15 +16,12 @@ import re
 from dataclasses import dataclass
 from typing import Final
 
-from miri_framework.json_types import JsonValue
-
 from .constants import (
     FILE_AGENT_EXAMPLES,
 )
 from .context import WheelContext
 
 #: The key AGENT_EXAMPLES.json lists its entries under.
-FIELD_EXAMPLES: Final[str] = "examples"
 #: Markdown sources that convert into an agent-metadata document.
 FILE_CHANGELOG_MD: Final[str] = "CHANGELOG.md"
 FIX_MOVE_CHANGELOG: Final[str] = "move_changelog"
@@ -69,9 +66,6 @@ _MAPPING_ROOT_CAP: Final[int] = 6
 _HAVE_ROOT_CAP: Final[int] = 4
 # Stray pointers named in the audit line before the count speaks alone.
 _STRAY_POINTER_CAP: Final[int] = 5
-# The AGENT_EXAMPLES index admits three spellings of the file locator;
-# `path` is the resolvable one, so it is tried first.
-_POINTER_KEYS: Final[tuple[str, ...]] = ("path", "file", "filename")
 
 
 #: Shown where radon measured nothing, instead of a complexity of 0.
@@ -217,20 +211,15 @@ def pointer_lines(context: WheelContext, package: str) -> list[str]:
             f"dist-info carries no {FILE_AGENT_EXAMPLES} - miri build "
             "generates it once examples live in-package"
         ]
-    try:
-        document = json.loads(raw)
-    except json.JSONDecodeError:
+    index = context.shipped.example_index
+    if index is None and not _parses(raw):
         return [f"{FILE_AGENT_EXAMPLES} present but is not valid JSON"]
-    entries = document.get(FIELD_EXAMPLES) if isinstance(document, dict) else None
-    if not isinstance(entries, list):
+    if index is None or not index.lists_examples():
         return [f"{FILE_AGENT_EXAMPLES} present but declares no examples list"]
     members = set(context.names)
     resolved = 0
     strays: list[str] = []
-    for entry in entries:
-        pointer = _entry_pointer(entry)
-        if not pointer:
-            continue
+    for pointer in index.pointers():
         clean = posixpath.normpath(pointer)
         in_package = any(
             clean.startswith(f"{root}/") for root in context.import_name_candidates
@@ -242,30 +231,27 @@ def pointer_lines(context: WheelContext, package: str) -> list[str]:
         else:
             resolved += 1
     lines = [
-        f"{FILE_AGENT_EXAMPLES}: {resolved}/{len(entries)} pointer(s) "
+        f"{FILE_AGENT_EXAMPLES}: {resolved}/{index.written_count()} pointer(s) "
         "resolve inside the import package"
     ]
     lines.extend(f"  {stray}" for stray in strays[:_STRAY_POINTER_CAP])
     return lines
 
 
-def _entry_pointer(entry: JsonValue) -> str:
-    """The file locator an index entry carries, raw.
+def _parses(text: str) -> bool:
+    """Whether a document is JSON at all, to tell a reader why it didn't read.
 
     Args:
-        entry: One `examples` entry, of whatever JSON shape.
+        text: The document as shipped.
 
     Returns:
-        The locator string, or "" when the entry names no file.
+        True when it parses, whatever its shape.
     """
-    if isinstance(entry, str):
-        return entry
-    if isinstance(entry, dict):
-        for key in _POINTER_KEYS:
-            value = entry.get(key)
-            if isinstance(value, str) and value:
-                return value
-    return ""
+    try:
+        json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    return True
 
 
 def layout_narrative(

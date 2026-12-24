@@ -1,0 +1,50 @@
+id: isinstance-shape-test
+snapshots:
+  "for item in items:\n    if not isinstance(item, dict):\n        continue\n":
+    labels:
+    - source: isinstance(item, dict)
+      style: primary
+      start: 30
+      end: 52
+  "ok = isinstance(value, (dict, list))":
+    labels:
+    - source: isinstance(value, (dict, list))
+      style: primary
+      start: 5
+      end: 36
+    - source: dict
+      style: secondary
+      start: 24
+      end: 28
+  "ok = isinstance(value, (str, list))":
+    labels:
+    - source: isinstance(value, (str, list))
+      style: primary
+      start: 5
+      end: 35
+    - source: list
+      style: secondary
+      start: 29
+      end: 33
+  "ok = isinstance(value, dict | None)":
+    labels:
+    - source: isinstance(value, dict | None)
+      style: primary
+      start: 5
+      end: 35
+    - source: dict
+      style: secondary
+      start: 23
+      end: 27
+  "ok = isinstance(value, dict)":
+    labels:
+    - source: isinstance(value, dict)
+      style: primary
+      start: 5
+      end: 28
+  "ok = isinstance(value, list)":
+    labels:
+    - source: isinstance(value, list)
+      style: primary
+      start: 5
+      end: 28

@@ -38,7 +38,7 @@ from ..constants import (
     NO_CONFORMANCE,
     SILVER_THRESHOLD,
 )
-from ..engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition
+from ..engine.findings import CheckOutcome, ScoreDisposition
 from ..engine.models import CheckDefinition, Severity
 from ..engine.registry import CheckRegistry
 
@@ -455,7 +455,7 @@ class _ConformanceTally:
             definition: The check, supplying weight, level and scoring.
             outcome: What it reported.
         """
-        if outcome.status is OutcomeStatus.FAILED and definition.is_must:
+        if outcome.is_failed() and definition.is_must:
             self.must_failures.append(outcome.check_id)
 
         # A gate is a precondition, not a measurement. It is in neither
@@ -479,7 +479,7 @@ class _ConformanceTally:
         # fraction of the weight ceiling was assessable and earned;
         # non-tiered outcomes carry 1.0 for both and nothing changes.
         self.applicable += definition.weight * outcome.assessable_share
-        if outcome.status is OutcomeStatus.PASSED:
+        if outcome.is_passed():
             self.earned += definition.weight * outcome.earned_share
 
 

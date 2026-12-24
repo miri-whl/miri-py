@@ -99,7 +99,7 @@ HEALTH_METHOD_TIERED_PENALTY: Final[str] = "tiered_penalty"
 
 HEALTH_METHOD_RISK_WEIGHTED: Final[str] = "risk_weighted"
 
-HEALTH_METHODS: Final[tuple] = (
+HEALTH_METHODS: Final[tuple[str, ...]] = (
     HEALTH_METHOD_WEIGHTED_LINEAR,
     HEALTH_METHOD_EXPONENTIAL_DECAY,
     HEALTH_METHOD_TIERED_PENALTY,

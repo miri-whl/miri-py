@@ -2,7 +2,7 @@
 
 # miri's shared layout: the judge comes first
 
-**Status, December 22, 2026: J0 is merged (#96). J1, J2 and J3's core are built on `feat/shared-layout-j2-error-codes` and not yet merged. No other step has started. The owner decided D1 to D18 on December 20, 2026.** Measured on December 20, 2026, on `main` at
+**Status, December 23, 2026: J0 is merged (#96). J1, J2, J3's core, J7, S1 and four of J4's parts are merged (#97), and C1 came with them. J4's lifecycle rules are built on `feat/shared-layout-j4-rules`. No other step has started. The owner decided D1 to D18 on December 20, 2026.** Measured on December 20, 2026, on `main` at
 `7c802a8`, the commit tagged `v0.12.0`. Every claim about miri was checked against that commit with a
 command. A [PDF](shared-layout.pdf) of this page has the same content and figures.
 
@@ -43,8 +43,8 @@ agents", version 7.
    miri's tools let an agent place files in miri's rules folder, and its own file tools can rewrite
    anything.
 5. miri's own wheel scores 98 read-only and 99 with `--execute`, with no MUST failure.
-6. The plan is about 26.5 to 36.5 working days in 16 steps. The eight judge steps come first. They take 14
-   to 20 days, and arghos and wayfinder wait on them.
+6. The plan is about 27.5 to 37.5 working days in 17 steps. The nine judge steps (J0 to J7, and S1) come
+   first. They take 15 to 21 days, and arghos and wayfinder wait on them.
 
 ## 2. miri is deterministic
 
@@ -259,24 +259,25 @@ miri-py goes public. The plan has the full text of each decision.
 
 ## 9. The steps, in order
 
-The judge steps go first, because the other two tools wait on them. Figure 4 shows the order and each step's
-size.
+The judge steps go first, because the other two tools wait on them. Figure 4 shows the order, each step's
+size, and which steps are done.
 
-![Three lanes: judge first, eight steps J0 to J7 totalling 14 to 20 days; the contract, seven steps totalling 6 to 7.5 days; and the layout, one step L1 of 6.5 to 9 days after 0.14.0. Dashed steps wait on someone else](shared-layout/4-order.svg)
+![Three lanes: judge first, nine steps J0 to J7 and S1 totalling 15 to 21 days; the contract, seven steps totalling 6 to 7.5 days; and the layout, one step L1 of 6.5 to 9 days after 0.14.0. J0, J1, J2, S1 and C1 are green with a tick; J3, J4 and J7 are amber, built with work open; dashed steps wait on someone else](shared-layout/4-order.svg)
 
-*Figure 4. The steps, with their size in working days.*
+*Figure 4. The steps, with their size in working days and which are done.*
 
-| Step | What it does | Status, December 22 |
+| Step | What it does | Status, December 23 |
 |---|---|---|
 | J0 | Corrects what is out of date | Merged (#96) |
-| J1 | Guards the judge, and gates `analyze_code` | Built, awaiting merge |
-| J2 | Brings the error codes in line, and keeps stdout clean under `--json` | Built, awaiting merge |
-| J3 | Makes the CLI rules work on any product | Core built, awaiting merge |
-| J4 | Writes the 15 missing CLI MUST rules | Not started |
+| J1 | Guards the judge, and gates `analyze_code` | Merged (#97) |
+| J2 | Brings the error codes in line, and keeps stdout clean under `--json` | Merged (#97) |
+| J3 | Makes the CLI rules work on any product | Core merged (#97); `--profile` left for later |
+| S1 | Adopts standard 0.10.0 | Merged (#97) |
+| J4 | Writes the 15 missing CLI MUST rules | Five of seven parts built: four merged (#97), the lifecycle rules on this branch; history and interaction to do |
 | J5 | Adds the MCP checks | Not started |
 | J6 | Sends the proposals to the standard | Not started |
-| J7 | Lets other repos' CI install miri | Not started |
-| C1 | Adds `uses_model` and `open_world` to `--describe` | Not started |
+| J7 | Lets other repos' CI install miri | Merged (#97); the install proof in another owner's repository is open |
+| C1 | Adds `uses_model` and `open_world` to `--describe` | Done in J4b (#97) |
 | C2 | Publishes output schemas on the producer's tools | Not started |
 | C3 | Brings the discovery server into the command table | Not started |
 | C4 | Finishes the single command table | Not started |

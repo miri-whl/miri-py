@@ -1,0 +1,28 @@
+# An isinstance test against `dict` or `list`: the sign of walking raw JSON
+# by hand instead of reading it into a model. Fills in for the shape count
+# in miri-py's Claude edit hook (scripts/claude_hooks.py), which counted the
+# same calls but never gated them.
+id: isinstance-shape-test
+language: python
+severity: error
+message: An isinstance test on dict or list walks raw data by hand; read it into a model where it enters.
+note: |
+  Validate the data into a model where it enters the program, for example
+  with Pydantic's `model_validate`, and read the model's fields after that.
+  The modules where foreign data enters can be exempted in
+  house-rules.toml, because testing a raw value's shape is their job.
+metadata:
+  revision: 1
+rule:
+  pattern: isinstance($VALUE, $CLASSES)
+constraints:
+  # `dict`, `list`, or a tuple or union that names either.
+  CLASSES:
+    any:
+      - kind: identifier
+        regex: ^(dict|list)$
+      - has:
+          stopBy: end
+          kind: identifier
+          regex: ^(dict|list)$
+          not: { inside: { kind: attribute, field: attribute } }

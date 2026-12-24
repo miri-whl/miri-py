@@ -6,10 +6,11 @@ format's marker and list a component or package at the release's version.
 
 from __future__ import annotations
 
-import json
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import Field, StrictStr
+
+from ..foreign import Foreign
 
 #: CycloneDX's JSON marker, and its XML namespace.
 CYCLONEDX: Final[str] = "CycloneDX"
@@ -25,7 +26,7 @@ NOT_THIS_RELEASE: Final[str] = (
 )
 
 
-class Component(BaseModel):
+class Component(Foreign):
     """A CycloneDX component, as far as a version and nested parts.
 
     Attributes:
@@ -33,48 +34,42 @@ class Component(BaseModel):
         components: The components inside it.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
+    version: StrictStr | None = None
+    components: tuple[Component, ...] = ()
 
-    version: JsonValue = None
-    components: list[Component] = Field(default_factory=list)
-
-    def versions(self) -> list[JsonValue]:
+    def versions(self) -> list[str | None]:
         """This component's version and those of every part inside it.
 
         Returns:
             The versions, outermost first.
         """
-        found: list[JsonValue] = [self.version]
+        found: list[str | None] = [self.version]
         for part in self.components:
             found.extend(part.versions())
         return found
 
 
-class CycloneDxMetadata(BaseModel):
+class CycloneDxMetadata(Foreign):
     """CycloneDX's `metadata`, as far as the component it describes.
 
     Attributes:
         component: The thing the document is about, when it says.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
     component: Component | None = None
 
 
-class SpdxPackage(BaseModel):
+class SpdxPackage(Foreign):
     """An SPDX package, as far as its version.
 
     Attributes:
         version_info: Its version, when it states one.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
-
-    version_info: JsonValue = Field(default=None, alias="versionInfo")
+    version_info: StrictStr | None = Field(default=None, alias="versionInfo")
 
 
-class SbomDocument(BaseModel):
+class SbomDocument(Foreign):
     """The slice of a CycloneDX or SPDX JSON document the check reads.
 
     Attributes:
@@ -85,13 +80,11 @@ class SbomDocument(BaseModel):
         packages: SPDX's package list.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
-
-    bom_format: JsonValue = Field(default=None, alias="bomFormat")
-    spdx_version: JsonValue = Field(default=None, alias="spdxVersion")
+    bom_format: StrictStr | None = Field(default=None, alias="bomFormat")
+    spdx_version: StrictStr | None = Field(default=None, alias="spdxVersion")
     metadata: CycloneDxMetadata = Field(default_factory=CycloneDxMetadata)
-    components: list[Component] = Field(default_factory=list)
-    packages: list[SpdxPackage] = Field(default_factory=list)
+    components: tuple[Component, ...] = ()
+    packages: tuple[SpdxPackage, ...] = ()
 
     def is_sbom(self) -> bool:
         """Whether the document says it is CycloneDX or SPDX.
@@ -99,18 +92,16 @@ class SbomDocument(BaseModel):
         Returns:
             True for either format's marker.
         """
-        spdx = isinstance(self.spdx_version, str) and self.spdx_version.startswith(
-            SPDX_PREFIX
-        )
+        spdx = (self.spdx_version or "").startswith(SPDX_PREFIX)
         return self.bom_format == CYCLONEDX or spdx
 
-    def versions(self) -> list[JsonValue]:
+    def versions(self) -> list[str | None]:
         """Every version the document gives a component or package.
 
         Returns:
             The versions.
         """
-        found: list[JsonValue] = []
+        found: list[str | None] = []
         if self.metadata.component is not None:
             found.extend(self.metadata.component.versions())
         for component in self.components:
@@ -136,15 +127,8 @@ def sbom_problems(content: bytes, version: str, where: str) -> list[str]:
         The problems; empty when the document is the release's SBOM.
     """
     text = content.decode("utf-8", "replace")
-    try:
-        parsed = json.loads(text)
-    except ValueError:
-        parsed = None
-    if isinstance(parsed, dict):
-        try:
-            document = SbomDocument.model_validate(parsed)
-        except ValidationError:
-            return [NOT_AN_SBOM.format(where=where)]
+    document = SbomDocument.parse(text)
+    if document is not None:
         if not document.is_sbom():
             return [NOT_AN_SBOM.format(where=where)]
         if version not in document.versions():

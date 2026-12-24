@@ -48,7 +48,7 @@ dependencies = [
     # holding only the runtime dependencies, which is what every user
     # gets.
     "build>=1.2,<2",
-    "miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.10.0/miri_standard_checks-0.10.0-py3-none-any.whl#sha256=318e592e2d577960aefd5a8d2a4f4f8e6fe00be146929e6ff9beeb46b1587b5c",
+    "miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.12.0/miri_standard_checks-0.12.0-py3-none-any.whl#sha256=3a1625b0e12cdbe97d797141f77c9fe90fdbd2808b9d47adde8e298fe2e4ed89",
 ]
 
 [project.optional-dependencies]
@@ -96,6 +96,10 @@ pytest = "^7.0.0"
 pytest-cov = "^4.0.0"
 pytest-mock = "^3.0.0"
 pytest-xdist = "^3.0.0"
+# Runs the tests in a new order each run, so a test that passes only after
+# another one has run fails. tests/conftest.py prints the seed at the end of
+# the run; `pytest --randomly-seed=N` replays that order.
+pytest-randomly = "^3.15"
 pytest-watch = "^4.2.0"
 ruff = "^0.6.9"
 mypy = "^1.0.0"
@@ -118,6 +122,15 @@ interrogate = "^1.7.0"
 # tests/integration/test_mcp_http.py posts raw requests to the HTTP transport.
 # It used to arrive through openai; it is named here now that openai is gone.
 httpx = "^0.28.1"
+# Runs only scripts/isinstance_audit.py: it asks which isinstance calls a
+# declared type already answers, and what type each tested value has.
+# mypy stays the type checker.
+basedpyright = "^1.40.3"
+# The shared ast-grep rules and their runner (docs/project/house-rules/plan.md).
+# Installed from the working copy, so this repo's gates run the rules as they
+# are on the branch. It is its own wheel and not one of the packages miri-py
+# ships ([tool.poetry] packages above).
+house-rules = {path = "house-rules", develop = true}
 
 [tool.poetry.group.docs.dependencies]
 mkdocs = "^1.6.0"
@@ -170,6 +183,19 @@ extend-exclude = '''
   | examples
 )/
 '''
+
+[tool.basedpyright]
+# Not a second type checker: mypy is that. Every rule is off except the
+# three that find a test the declared types already answer, which mypy
+# can't report. scripts/isinstance_audit.py runs it; see
+# docs/project/type-sweep/plan.md.
+include = ["src/miri_py", "miri-framework/src/miri_framework"]
+extraPaths = ["src", "miri-framework/src"]
+pythonVersion = "3.11"
+typeCheckingMode = "off"
+reportUnnecessaryIsInstance = "error"
+reportUnnecessaryComparison = "error"
+reportUnnecessaryContains = "error"
 
 [tool.mypy]
 # Pydantic ships a mypy plugin, and without it mypy cannot read
@@ -396,7 +422,7 @@ exclude = [
 # against the built wheel, never self-declared.
 [tool.miri]
 enabled = true
-version = "0.10.0"
+version = "0.12.0"
 # The command modules: a shell runs them and nothing imports them, so they
 # stay out of api_index (Agent Metadata §5.4). `cli/` is excluded by
 # convention; each feature's own commands live in features/<name>/cli.

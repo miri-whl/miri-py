@@ -29,9 +29,9 @@ from pydantic import BaseModel, ConfigDict
 
 from ..artifact import NoArtifact
 from ..config import current
-from ..json_types import JsonObject, JsonValue
-from .cli_declarations import STANDARD_CODES, Declarations, load_declarations
+from .cli_declarations import Declarations, load_declarations
 from .cli_trap import NetworkTrap
+from .described import Described, DescribedCommand, Surface
 
 #: One CLI invocation must finish well inside this.
 INVOKE_TIMEOUT_SECONDS: Final[float] = 60.0
@@ -42,12 +42,6 @@ OBSERVE_TIMEOUT_SECONDS: Final[float] = 30.0
 OBSERVE_FOLDER_PREFIX: Final[str] = "miri-observe-"
 #: The introspection flag every subject is asked first.
 DESCRIBE_FLAG: Final[str] = "--describe"
-#: How a describe-v2 document says what it is: its `$schema` names the
-#: schema file, or, without one, its `schema_version` is "2".
-SCHEMA_KEY: Final[str] = "$schema"
-SCHEMA_VERSION_KEY: Final[str] = "schema_version"
-DESCRIBE_V2_MARK: Final[str] = "describe-v2"
-DESCRIBE_V2_VERSION: Final[str] = "2"
 PROBLEM_NO_ANSWER: Final[str] = "the subject did not answer {flag}: {reason}"
 PROBLEM_EXIT: Final[str] = "{flag} exited {code}"
 PROBLEM_NOT_JSON: Final[str] = "{flag} printed no JSON document (starts: {start!r})"
@@ -58,88 +52,12 @@ PROBLEM_TIMED_OUT: Final[str] = (
     "input or hung"
 )
 PROBLEM_NOT_STARTED: Final[str] = "could not be started: {reason}"
-#: The keys of a describe-v2 command's error code entry.
-KEY_ERROR_CODES: Final[str] = "error_codes"
-KEY_CODE: Final[str] = "code"
-#: The keys a surface walk reads from a command entry.
-KEY_COMMANDS: Final[str] = "commands"
-KEY_SUBCOMMANDS: Final[str] = "subcommands"
-KEY_FLAGS: Final[str] = "flags"
-KEY_NAME: Final[str] = "name"
-
-#: A surface: a command path, or a command path and one of its flags.
-Surface = tuple[str, ...]
-
-
-def surfaces_of(entries: JsonValue, parents: Surface = ()) -> set[Surface]:
-    """Every command path and flag a `--describe` command list declares.
-
-    Args:
-        entries: A `commands` or `subcommands` array.
-        parents: The command path above these entries.
-
-    Returns:
-        Each command as its path, and each flag as its command's path
-        followed by the flag.
-    """
-    found: set[Surface] = set()
-    for entry in entries if isinstance(entries, list) else []:
-        name = entry.get(KEY_NAME) if isinstance(entry, dict) else None
-        if not isinstance(entry, dict) or not isinstance(name, str):
-            continue
-        path = (*parents, name)
-        found.add(path)
-        flags = entry.get(KEY_FLAGS)
-        for flag in flags if isinstance(flags, list) else []:
-            flag_name = flag.get(KEY_NAME) if isinstance(flag, dict) else None
-            if isinstance(flag_name, str):
-                found.add((*path, flag_name))
-        found |= surfaces_of(entry.get(KEY_SUBCOMMANDS), path)
-    return found
-
-
-class DescribedCommand(BaseModel):
-    """The part of a `--describe` command entry a rule reads.
-
-    Attributes:
-        name: The command.
-        mutating: Whether it changes state.
-        destructive: Whether it runs untrusted code or destroys data.
-        open_world: Whether it reaches off the machine (describe-v2);
-            None when the entry does not say.
-        uses_model: Whether it calls a language model (describe-v2);
-            None when the entry does not say, which MIRI-CLIX-001 tells
-            apart from false.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    name: str
-    mutating: bool = False
-    destructive: bool = False
-    open_world: bool | None = None
-    uses_model: bool | None = None
-
-    def declared_safe(self) -> bool:
-        """Whether the entry declares the command safe to run with no arguments.
-
-        The owner's run policy for J4: a command runs bare only when its
-        entry says false, in so many words, to all four of mutating,
-        destructive, open_world and uses_model. The schema reads an absent
-        field as false, but an absent field is a question nobody answered,
-        so it is not enough to start a program on. A describe-v1 entry has
-        no open_world or uses_model, so nothing in it qualifies.
-
-        Returns:
-            True when all four are present and false.
-        """
-        declared = (
-            self.mutating if "mutating" in self.model_fields_set else None,
-            self.destructive if "destructive" in self.model_fields_set else None,
-            self.open_world,
-            self.uses_model,
-        )
-        return all(value is False for value in declared)
+MARK_MUTATING: Final[str] = "mutating"
+MARK_DESTRUCTIVE: Final[str] = "destructive"
+PROBLEM_MALFORMED: Final[str] = (
+    "--describe's identity or support is not an object, or "
+    "identity.build_info is not one"
+)
 
 
 class CommandSelector(BaseModel):
@@ -168,8 +86,11 @@ class CommandSelector(BaseModel):
             True when every set condition holds.
         """
         return (
-            (self.mutating is None or command.mutating is self.mutating)
-            and (self.destructive is None or command.destructive is self.destructive)
+            (self.mutating is None or command.marked(MARK_MUTATING) is self.mutating)
+            and (
+                self.destructive is None
+                or command.marked(MARK_DESTRUCTIVE) is self.destructive
+            )
             and (self.safe is None or command.declared_safe() is self.safe)
         )
 
@@ -203,6 +124,27 @@ class Ran:
 
 
 @dataclass(frozen=True)
+class Attempt:
+    """One invocation run as the subject would run anywhere, or why it didn't finish.
+
+    Attributes:
+        ran: What it did; None when it could not be started or timed out.
+        problem: Why it didn't finish; empty when it did.
+    """
+
+    ran: Ran | None
+    problem: str = ""
+
+    def succeeded(self) -> Ran | None:
+        """The run, when it finished and exited 0.
+
+        Returns:
+            The run, or None.
+        """
+        return self.ran if self.ran is not None and self.ran.returncode == 0 else None
+
+
+@dataclass(frozen=True)
 class Observed:
     """One invocation watched: stdin closed, an empty folder, the network trapped.
 
@@ -226,31 +168,52 @@ class DescribeReading:
     """The subject's `--describe`, read once, or why it could not be.
 
     Attributes:
-        document: The parsed document, or None.
-        commands: Its command entries, in its order.
-        problem: Why there is no usable document; empty when there is.
+        document: The document, or None when the subject printed no JSON
+            object.
+        problem: Why the document can't be used to choose commands; empty
+            when it can. A document with no commands has one.
     """
 
-    document: JsonObject | None = None
-    commands: tuple[DescribedCommand, ...] = ()
+    document: Described | None = None
     problem: str = ""
 
     @property
     def is_v2(self) -> bool:
         """Whether the document is describe-v2.
 
-        Decided as MIRI-CLIX-001 says a linter decides it: by `$schema`,
-        or by `schema_version` where the document declares no `$schema`.
-
         Returns:
             True for a describe-v2 document.
         """
-        if self.document is None:
-            return False
-        schema = self.document.get(SCHEMA_KEY)
-        if isinstance(schema, str):
-            return DESCRIBE_V2_MARK in schema
-        return self.document.get(SCHEMA_VERSION_KEY) == DESCRIBE_V2_VERSION
+        return self.document is not None and self.document.is_v2
+
+    @property
+    def commands(self) -> tuple[DescribedCommand, ...]:
+        """The document's commands, in its order.
+
+        Returns:
+            The commands; empty when there is no document.
+        """
+        return self.document.commands if self.document is not None else ()
+
+    def blocks(self) -> Described | None:
+        """The document, when its identity and support blocks can be read.
+
+        Returns:
+            The document; None when there is none, or a block the
+            identity rules read isn't an object (`blocks_problem` says
+            which).
+        """
+        if self.document is None or self.document.malformed():
+            return None
+        return self.document
+
+    def blocks_problem(self) -> str:
+        """Why `blocks` gave nothing.
+
+        Returns:
+            The problem.
+        """
+        return PROBLEM_MALFORMED if self.document is not None else self.problem
 
     def surfaces(self) -> set[Surface]:
         """Every command path and flag the document declares.
@@ -258,9 +221,7 @@ class DescribeReading:
         Returns:
             The surfaces; empty when there is no document.
         """
-        if self.document is None:
-            return set()
-        return surfaces_of(self.document.get(KEY_COMMANDS))
+        return self.document.surfaces() if self.document is not None else set()
 
     def error_codes(self) -> list[str]:
         """The codes the document's commands declare, beyond the standard's five.
@@ -271,17 +232,7 @@ class DescribeReading:
         Returns:
             Each code once, in first-seen order; empty for describe-v1.
         """
-        if self.document is None or not self.is_v2:
-            return []
-        found: list[str] = []
-        entries = self.document.get(KEY_COMMANDS)
-        for entry in entries if isinstance(entries, list) else []:
-            codes = entry.get(KEY_ERROR_CODES) if isinstance(entry, dict) else None
-            for item in codes if isinstance(codes, list) else []:
-                code = item.get(KEY_CODE) if isinstance(item, dict) else item
-                if isinstance(code, str) and code not in STANDARD_CODES:
-                    found.append(code)
-        return list(dict.fromkeys(found))
+        return self.document.error_codes() if self.document is not None else []
 
 
 def read_describe(text: str, flag: str = DESCRIBE_FLAG) -> DescribeReading:
@@ -295,23 +246,17 @@ def read_describe(text: str, flag: str = DESCRIBE_FLAG) -> DescribeReading:
         The document and its commands, or the problem.
     """
     try:
-        document = json.loads(text)
+        value = json.loads(text)
     except ValueError:
         return DescribeReading(
             problem=PROBLEM_NOT_JSON.format(flag=flag, start=text[:60])
         )
-    entries = document.get("commands") if isinstance(document, dict) else None
-    if not isinstance(entries, list) or not entries:
+    document = Described.read(value)
+    if document is None or not document.commands:
         return DescribeReading(
-            document=document if isinstance(document, dict) else None,
-            problem=PROBLEM_NO_COMMANDS.format(flag=flag),
+            document=document, problem=PROBLEM_NO_COMMANDS.format(flag=flag)
         )
-    commands = tuple(
-        DescribedCommand.model_validate(entry)
-        for entry in entries
-        if isinstance(entry, dict) and isinstance(entry.get("name"), str)
-    )
-    return DescribeReading(document=document, commands=commands)
+    return DescribeReading(document=document)
 
 
 def load_previous(path: Path) -> DescribeReading:
@@ -414,6 +359,20 @@ class CliSubject(NoArtifact):
             env=env,
         )
         return Ran(completed.returncode, completed.stdout, completed.stderr)
+
+    def attempt(self, argv: Sequence[str]) -> Attempt:
+        """Invoke the subject once as it would run anywhere, network and all.
+
+        Args:
+            argv: Arguments after the subject's own.
+
+        Returns:
+            What it did, or why it didn't finish.
+        """
+        try:
+            return Attempt(self.run(argv))
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return Attempt(None, str(error))
 
     def _program(self, cwd: Path | None) -> tuple[str, ...]:
         """The subject's argv, made to work from another folder.

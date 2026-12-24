@@ -1,0 +1,26 @@
+# miri-py's own rule, run by house-rules beside the shipped ones. A check's
+# outcome answers its own questions (`outcome.passed`, `outcome.failed`,
+# `outcome.skipped`); code outside `engine/findings.py` that compares a
+# status with `OutcomeStatus` re-derives what the outcome already says.
+# Type sweep T2 moved every such comparison onto the outcome.
+id: outcome-status-compare
+language: python
+severity: error
+message: Ask the outcome (passed, failed, skipped) instead of comparing its status with OutcomeStatus.
+note: |
+  `CheckOutcome` in miri-framework/src/miri_framework/engine/findings.py
+  answers `passed`, `failed` and `skipped`. Call those. A row model that
+  holds a status of its own and asks it may keep the comparison under
+  `# ast-grep-ignore: outcome-status-compare`.
+metadata:
+  revision: 1
+rule:
+  any:
+    - pattern: $STATUS is OutcomeStatus.$MEMBER
+    - pattern: $STATUS is not OutcomeStatus.$MEMBER
+    - pattern: $STATUS == OutcomeStatus.$MEMBER
+    - pattern: $STATUS != OutcomeStatus.$MEMBER
+    - pattern: OutcomeStatus.$MEMBER is $STATUS
+    - pattern: OutcomeStatus.$MEMBER is not $STATUS
+    - pattern: OutcomeStatus.$MEMBER == $STATUS
+    - pattern: OutcomeStatus.$MEMBER != $STATUS

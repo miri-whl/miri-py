@@ -51,6 +51,7 @@ from .constants import (
     SCHEMA_USAGE_PATTERNS,
 )
 from .lint_report import ReportArtifact
+from .shipped import ShippedDocuments
 from .surface import PublicSurface
 from .surface import of_archive as read_public_surface
 
@@ -265,7 +266,7 @@ class WheelContext:
         return headers.get(HEADER_VERSION) if headers else None
 
     @cached_property
-    def record_paths(self) -> set | None:
+    def record_paths(self) -> set[str] | None:
         """Paths listed in RECORD, or None when RECORD is missing/unreadable."""
         if self.dist_info is None:
             return None
@@ -364,6 +365,11 @@ class WheelContext:
             return json.loads(text, parse_constant=_reject_constant), None
         except ValueError as exc:
             return None, str(exc)
+
+    @cached_property
+    def shipped(self) -> ShippedDocuments:
+        """The agent-metadata documents, each read once into its model."""
+        return ShippedDocuments(self)
 
     @cached_property
     def has_binary_components(self) -> bool:
@@ -651,10 +657,7 @@ class WheelContext:
         Returns:
             The subset of `example_files` under a shipped import package.
         """
-        roots = tuple(f"{name}/" for name in self.import_name_candidates)
-        if not roots:
-            return []
-        return [name for name in self.example_files if name.startswith(roots)]
+        return [name for name in self.example_files if self.within_import_package(name)]
 
     def dist_info_text(self, basename: str) -> str | None:
         """Read a custom .dist-info member as text.

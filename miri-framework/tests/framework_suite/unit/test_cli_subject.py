@@ -51,7 +51,7 @@ REWRITTEN = frozenset(
     f"MIRI-CLI-{n}"
     for n in (
         "001 003 004 005 009 010 011 013 014 016 017 018 020 021 022 023 "
-        "025 027 029 033 039 040 041"
+        "025 027 029 031 032 033 034 038 039 040 041"
     ).split()
 )
 
@@ -202,7 +202,7 @@ class TestThePreviousRelease:
         """A flag the previous release had on a command that remains."""
         current = CliSubject(PROGRAM).describe()
         assert current.document is not None
-        older = json.loads(json.dumps(current.document))
+        older = json.loads(json.dumps(current.document.as_written()))
         older["commands"][0]["flags"] = [{"name": "--all"}]
         subject = CliSubject(PROGRAM, previous=read_describe(json.dumps(older)))
 

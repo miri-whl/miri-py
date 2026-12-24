@@ -96,6 +96,19 @@ def test_each_parameter_is_labelled_with_its_own_kind() -> None:
 
 
 @pytest.mark.unit
+def test_only_the_variadic_kinds_carry_a_star_prefix() -> None:
+    """A signature writes `*args` and `**kwargs`; every other kind is bare."""
+    prefixes = {kind: kind.star_prefix for kind in ParameterKind}
+    assert prefixes == {
+        ParameterKind.POSITIONAL_ONLY: "",
+        ParameterKind.POSITIONAL: "",
+        ParameterKind.VAR_POSITIONAL: "*",
+        ParameterKind.KEYWORD_ONLY: "",
+        ParameterKind.VAR_KEYWORD: "**",
+    }
+
+
+@pytest.mark.unit
 def test_positions_run_in_signature_order() -> None:
     """Position is the index in the whole signature, not within a kind."""
     positions = [p.position for p in _analyzed("def f(a, /, b, *c, d, **e): ...")]

@@ -1,0 +1,7 @@
+# Every surface the changelog deprecates, and that --describe still
+# declares, carries a lifecycle block saying deprecated. Excluded when
+# nothing is deprecated. stderr warnings and documentation are not read.
+check: MIRI-CLI-031
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_lifecycle_blocks

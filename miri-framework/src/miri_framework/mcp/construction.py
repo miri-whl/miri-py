@@ -587,7 +587,7 @@ def _attribute_signature(name: str, member: ast.stmt) -> str:
     Returns:
         The declaration, e.g. `coverage_class: str | None`.
     """
-    if isinstance(member, ast.AnnAssign) and member.annotation is not None:
+    if isinstance(member, ast.AnnAssign):
         return f"{name}: {ast.unparse(member.annotation)}"
     # A bare `X = Y` alias is worth spelling out: `ApiParameter` alone
     # says nothing, `ApiParameter = AnalyzedParameter` says what it is.

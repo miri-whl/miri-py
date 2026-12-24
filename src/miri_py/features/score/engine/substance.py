@@ -22,7 +22,12 @@ from miri_framework.reporting.lint_report import (
 )
 
 from .constants import (
+    FILE_API_GRAPH,
+    FILE_CHANGELOG,
+    FILE_LIFECYCLE,
+    FILE_MIGRATION_GUIDE,
     FILE_SDK_MANIFEST,
+    FILE_USAGE_PATTERNS,
     DocumentCondition,
 )
 from .context import WheelContext
@@ -40,17 +45,9 @@ from .substance_lenses import (
 )
 from .substance_rows import docs_row, examples_row
 
-FILE_USAGE_PATTERNS: Final[str] = "usage-patterns.json"
-FILE_MIGRATION_GUIDE: Final[str] = "migration-guide.json"
-FILE_CHANGELOG: Final[str] = "changelog.json"
-FILE_API_GRAPH: Final[str] = "api-graph.json"
-FILE_LIFECYCLE: Final[str] = "lifecycle.json"
 FILE_TEMPLATES: Final[str] = "TEMPLATES.json"
 FILE_PROMPT_TEMPLATES: Final[str] = "prompt-templates.md"
 FILE_TEST_PATTERNS: Final[str] = "test-patterns.json"
-#: lifecycle.json's support block, and the field the row reports.
-FIELD_SUPPORT: Final[str] = "support"
-FIELD_STATUS: Final[str] = "status"
 FIX_PATTERNS_THIN: Final[str] = "patterns_thin"
 FIX_MIGRATION_ABSENT: Final[str] = "migration_absent"
 FIX_CHANGELOG_ABSENT: Final[str] = "changelog_absent"
@@ -189,11 +186,8 @@ def _layout_row(
 def _lifecycle_row(context: WheelContext, fixes: dict[str, str]) -> SubstanceDocument:
     """The lifecycle row: presence plus its support.status claim."""
     document, _ = context.agent_metadata_json(FILE_LIFECYCLE)
-    support = (
-        str((document or {}).get(FIELD_SUPPORT, {}).get(FIELD_STATUS, ""))
-        if isinstance(document, dict)
-        else ""
-    )
+    lifecycle = context.shipped.lifecycle
+    support = lifecycle.support.status if lifecycle is not None else ""
     return SubstanceDocument(
         name=FILE_LIFECYCLE,
         present=document is not None,
@@ -384,7 +378,7 @@ def measure_substance(
         everywhere, which the report shows rather than hides.
     """
     audit = docstring_coverage(context)
-    surface = surface_lens(context, audit, FILE_SDK_MANIFEST)
+    surface = surface_lens(context, audit)
     examples = examples_lens(context, surface)
     docs = docs_lens(context, surface)
     patterns = patterns_lens(context, surface, FILE_USAGE_PATTERNS)

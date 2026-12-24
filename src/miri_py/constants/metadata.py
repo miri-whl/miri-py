@@ -131,15 +131,13 @@ class CodeComplexityLevel(StrEnum):
     UNKNOWN = "unknown"
 
 
-#: `agent-examples-v1` field names. Schema-governed from 0.8.0, which
-#: is also when `dependencies` arrived — four active checks read this
-#: document and it had none, so two producers diverged without anything
-#: catching it. The generator writes these keys and MIRI-PY-015's third
-#: clause reads them, so they are named once.
+#: `agent-examples-v1` field names the build feature writes. Schema-governed
+#: from 0.8.0, which is also when `dependencies` arrived — four active
+#: checks read this document and it had none, so two producers diverged
+#: without anything catching it. The checks read the document through
+#: `miri_framework.documents.ShippedExampleIndex`, which names its own keys.
 #: `examples` is already declared above, for `usage-patterns-v1`,
 #: where it means the same word about the same files. One name.
-FIELD_FILE: Final[str] = "file"
-FIELD_PATH: Final[str] = "path"
 FIELD_DEPENDENCIES: Final[str] = "dependencies"
 
 #: `parameter_info` field names in `sdk-manifest-v1`. `type` is

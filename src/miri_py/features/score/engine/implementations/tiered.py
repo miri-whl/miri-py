@@ -24,6 +24,7 @@ from typing import Final
 
 import jsonschema
 
+from miri_framework.documents import ShippedQuickReference
 from miri_framework.engine.findings import CheckOutcome, SkipReason
 from miri_framework.engine.models import CheckDefinition, Tier
 from miri_py.constants.files import ProjectDirectory
@@ -44,12 +45,9 @@ from ._ladder import Problem, Rung, climb
 from .discovery import check_embedded_docs
 from .examples import check_error_handling_shown, check_quickstart_exists
 
-FIELD_QUICK_REFERENCE: Final[str] = "quick_reference"
-FIELD_API_INDEX: Final[str] = "api_index"
 FIELD_COMMON_IMPORTS: Final[str] = "common_imports"
 FIELD_PRIMARY_CLASSES: Final[str] = "primary_classes"
 FIELD_KEY_METHODS: Final[str] = "key_methods"
-FIELD_ERROR_HANDLING: Final[str] = "error_handling"
 SCHEMA_SDK_MANIFEST: Final[str] = "sdk-manifest-v1.json"
 
 _DOTTED_KEY: Final[re.Pattern[str]] = re.compile(
@@ -59,6 +57,20 @@ _FENCED_PYTHON: Final[re.Pattern[str]] = re.compile(r"```python\n(.*?)```", re.S
 _PREVIOUS_UNASSESSABLE: Final[str] = "previous release not supplied"
 #: A star import names everything; there is nothing to resolve.
 STAR_IMPORT: Final[str] = "*"
+
+
+def _index_names(context: WheelContext) -> list[str]:
+    """Every api_index key a wheel's manifest gives.
+
+    Args:
+        context: The wheel to read.
+
+    Returns:
+        The keys; empty when the manifest or its index is absent or isn't
+        an object.
+    """
+    manifest = context.shipped.manifest
+    return [] if manifest is None else manifest.index_names()
 
 
 def check_manifest_tiered(
@@ -102,21 +114,26 @@ def check_manifest_tiered(
         return Rung.held()
 
     def true() -> Rung:
-        assert isinstance(document, dict)
-        reference = document.get(FIELD_QUICK_REFERENCE) or {}
-        index = document.get(FIELD_API_INDEX) or {}
+        manifest = context.shipped.manifest
+        assert manifest is not None
+        reference = manifest.quick_reference or ShippedQuickReference()
+        index = manifest.index_names()
         problems: list[str] = []
-        for line in reference.get(FIELD_COMMON_IMPORTS, []):
-            problems.extend(_import_problems(context, str(line), FIELD_COMMON_IMPORTS))
+        for line in reference.common_imports:
+            problems.extend(_import_problems(context, line, FIELD_COMMON_IMPORTS))
         problems.extend(
             f"api_index key {key!r} is not a dotted path"
             for key in index
-            if not _DOTTED_KEY.fullmatch(str(key))
+            if not _DOTTED_KEY.fullmatch(key)
+        )
+        named = (
+            (FIELD_PRIMARY_CLASSES, reference.primary_classes),
+            (FIELD_KEY_METHODS, reference.key_methods),
         )
         problems.extend(
             f"{field} entry {name!r} names no api_index key"
-            for field in (FIELD_PRIMARY_CLASSES, FIELD_KEY_METHODS)
-            for name in reference.get(field, [])
+            for field, names in named
+            for name in names
             if name not in index
         )
         return Rung(problems=tuple(problems)) if problems else Rung.held()
@@ -191,11 +208,8 @@ def _example_attribute_problems(context: WheelContext) -> list[str]:
     Returns:
         Problems; empty when every attribute on the package resolves.
     """
-    document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    if not isinstance(document, dict):
-        return []
-    api_index = document.get(FIELD_API_INDEX)
-    if not isinstance(api_index, dict) or not api_index:
+    api_index = set(_index_names(context))
+    if not api_index:
         # Nothing to resolve against. An empty or absent index is
         # MIRI-PY-007's finding, not this one's.
         return []
@@ -409,10 +423,7 @@ def _removed_surface(previous: WheelContext, current: WheelContext) -> set[str]:
     """
 
     def surface(context: WheelContext) -> set[str]:
-        document, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
-        if not isinstance(document, dict):
-            return set()
-        return {str(key).split(".")[0] for key in (document.get(FIELD_API_INDEX) or {})}
+        return {key.split(".")[0] for key in _index_names(context)}
 
     return surface(previous) - surface(current)
 
@@ -437,11 +448,10 @@ def check_error_handling_tiered(
         return Rung.held()
 
     def true() -> Rung:
-        document, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
-        declared: set[str] = set()
-        if isinstance(document, dict):
-            declared = set(document.get(FIELD_API_INDEX) or {})
-            declared |= set(document.get(FIELD_ERROR_HANDLING) or {})
+        manifest = context.shipped.manifest
+        declared = set(_index_names(context))
+        if manifest is not None:
+            declared |= set(manifest.error_handling)
         problems: list[str] = []
         for member in context.discoverable_example_files:
             source = context.read_text(member) or ""
@@ -498,12 +508,8 @@ def check_docs_tiered(
         The graded outcome.
     """
     package = context.package_import_name
-    manifest, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    declared = (
-        manifest.get(FIELD_API_INDEX) if isinstance(manifest, dict) else None
-    ) or {}
     surface = frozenset(
-        str(key).split(".")[0] for key in declared if not str(key).startswith("_")
+        key.split(".")[0] for key in _index_names(context) if not key.startswith("_")
     )
     rooted = re.compile(rf"`({re.escape(package)}(?:\.[A-Za-z_][A-Za-z0-9_]*)+)`")
     doc_members = [
@@ -547,12 +553,7 @@ def check_docs_tiered(
         return Rung(problems=tuple(problems)) if problems else Rung.held()
 
     def current() -> Rung:
-        document, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
-        index = (
-            set((document or {}).get(FIELD_API_INDEX) or {})
-            if isinstance(document, dict)
-            else set()
-        )
+        index = set(_index_names(context))
         version = context.declared_version or ""
         stamp = re.compile(rf"{re.escape(package)}" rf"[=<>~ v]*([0-9][0-9A-Za-z.\-]*)")
         problems: list[str] = []

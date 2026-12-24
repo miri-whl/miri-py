@@ -30,7 +30,14 @@ from ..engine.findings import CheckOutcome, SkipReason, Violation
 from ..engine.models import CheckDefinition
 from ..json_types import JsonValue
 from .cli_subject import CliSubject, CommandSelector, Ran
-from .expectations import ABSENT, OP_EQ, OP_IN, OP_MATCHES, OP_NE, dig, field_violations
+from .expectations import (
+    OP_EQ,
+    OP_IN,
+    OP_MATCHES,
+    OP_NE,
+    field_violations,
+    scalar_at,
+)
 
 KEY_EXIT_CODE: Final[str] = "exit_code"
 KEY_STDOUT_JSON: Final[str] = "stdout_json"
@@ -102,10 +109,10 @@ def _describe_value(subject: CliSubject, path: str) -> str:
     reading = subject.describe()
     if reading.document is None:
         raise Unbound(ERROR_NO_FIELD.format(path=path, why=reading.problem))
-    value = dig(reading.document, path)
-    if value is ABSENT or isinstance(value, dict | list):
+    value = scalar_at(reading.document.as_written(), path)
+    if value is None:
         raise Unbound(ERROR_NO_FIELD.format(path=path, why="holds no value there"))
-    return str(value)
+    return value
 
 
 def _fill(text: str, subject: CliSubject, command: str, *, pattern: bool) -> str:

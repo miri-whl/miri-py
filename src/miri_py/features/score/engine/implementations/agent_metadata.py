@@ -2,19 +2,15 @@
 
 from __future__ import annotations
 
-from miri_framework.json_types import JsonObject
+from miri_framework.documents import CodeIndexPointer
 
 from ..constants import (
     BUILD_WINDOW_TOLERANCE_SECONDS,
     CODE_INDEX_KEY_FORMAT,
     CODE_INDEX_KEY_PATH,
     CODE_INDEX_SUFFIXES,
-    FIELD_API_INDEX,
-    FIELD_BREAKING_CHANGES,
-    FIELD_DEPRECATIONS,
     FIELD_GENERATED_AT,
     FIELD_SDK_VERSION,
-    FIELD_SUMMARY,
     FILE_EXT_JSON,
     FILE_MIGRATION_GUIDE,
     FILE_SDK_MANIFEST,
@@ -106,35 +102,6 @@ def check_agent_metadata_present(
     return CheckOutcome.passed(definition)
 
 
-def _reports_nothing(document: JsonObject) -> bool:
-    """Whether a migration guide describes no migration at all.
-
-    An all-zeros guide validates against migration-guide-v1.json, so
-    presence and schema validity are satisfied by a document that says
-    nothing. That is the same defect MIRI-PY-008 was given an
-    anti-vacuity clause for, in the other version-dependent document.
-
-    Args:
-        document: The parsed guide.
-
-    Returns:
-        True when both lists are empty and every summary count is zero.
-    """
-    for field in (FIELD_DEPRECATIONS, FIELD_BREAKING_CHANGES):
-        entries = document.get(field)
-        if isinstance(entries, list) and entries:
-            return False
-    summary = document.get(FIELD_SUMMARY)
-    if isinstance(summary, dict):
-        if any(
-            value
-            for value in summary.values()
-            if isinstance(value, int | float) and not isinstance(value, bool)
-        ):
-            return False
-    return True
-
-
 def _surface_moved(context: WheelContext) -> bool:
     """Whether this release's api_index differs from the prior one's.
 
@@ -168,13 +135,10 @@ def _api_component_names(context: WheelContext) -> set[str] | None:
     Returns:
         The names, or None when the manifest is absent or unusable.
     """
-    document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    if not isinstance(document, dict):
+    manifest = context.shipped.manifest
+    if manifest is None or not manifest.has_index():
         return None
-    api_index = document.get(FIELD_API_INDEX)
-    if not isinstance(api_index, dict):
-        return None
-    return set(api_index.keys())
+    return set(manifest.index_names())
 
 
 def _vacuity_violation(
@@ -189,10 +153,8 @@ def _vacuity_violation(
     Returns:
         The failing outcome, or None when the clause does not fire.
     """
-    document, _error = context.agent_metadata_json(FILE_MIGRATION_GUIDE)
-    if not isinstance(document, dict):
-        return None
-    if not _reports_nothing(document) or not _surface_moved(context):
+    guide = context.shipped.migration_guide
+    if guide is None or not guide.reports_nothing() or not _surface_moved(context):
         return None
     return _single_violation(
         definition,
@@ -224,7 +186,7 @@ def _offline_migration_outcome(
     if FILE_MIGRATION_GUIDE not in context.agent_metadata_files:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     outcome = _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
-    if outcome.status is not OutcomeStatus.PASSED:
+    if not outcome.is_passed():
         return outcome
     return _vacuity_violation(context, definition) or outcome
 
@@ -334,16 +296,18 @@ def check_migration_guide(
         return _missing_guide_outcome(context, definition, priors)
 
     outcome = _schema_check(context, definition, FILE_MIGRATION_GUIDE, required=False)
-    if outcome.status is not OutcomeStatus.PASSED:
+    if not outcome.is_passed():
         return outcome
 
-    document, _error = context.agent_metadata_json(FILE_MIGRATION_GUIDE)
-    if not isinstance(document, dict):
+    guide = context.shipped.migration_guide
+    if guide is None:
         return outcome
 
     violations = _guide_violations(
         definition,
-        MigrationVersions.model_validate(document),
+        MigrationVersions(
+            from_version=guide.from_version or "", to_version=guide.to_version or ""
+        ),
         release,
         priors,
     )
@@ -527,20 +491,17 @@ def check_build_time_generation(
     return CheckOutcome.passed(definition)
 
 
-def _declared_code_index(context: WheelContext) -> JsonObject | None:
+def _declared_code_index(context: WheelContext) -> CodeIndexPointer | None:
     """The `code_index` object `sdk-manifest.json` declares, if any.
 
     Args:
         context: The wheel under analysis.
 
     Returns:
-        The object, or None when no manifest ships or it declares none.
+        The pointer, or None when no manifest ships or it declares none.
     """
-    document, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    if not isinstance(document, dict):
-        return None
-    declared = document.get(MANIFEST_KEY_CODE_INDEX)
-    return declared if isinstance(declared, dict) else None
+    manifest = context.shipped.manifest
+    return None if manifest is None else manifest.code_index
 
 
 def _shipped_index_members(context: WheelContext) -> list[str]:
@@ -605,10 +566,9 @@ def check_code_index_declared(
         )
 
     violations: list[Violation] = []
-    path = declared.get(CODE_INDEX_KEY_PATH)
-    declared_format = declared.get(CODE_INDEX_KEY_FORMAT)
+    path = declared.path
 
-    if not isinstance(path, str) or not path:
+    if not path:
         violations.append(
             Violation.for_check(
                 definition,
@@ -640,13 +600,14 @@ def check_code_index_declared(
                     )
                 )
 
-    if declared_format not in tuple(CodeIndexFormat):
+    if declared.format not in tuple(CodeIndexFormat):
         allowed = ", ".join(sorted(f.value for f in CodeIndexFormat))
         violations.append(
             Violation.for_check(
                 definition,
                 f"{MANIFEST_KEY_CODE_INDEX}.{CODE_INDEX_KEY_FORMAT} is "
-                f"{declared_format!r}, outside the closed set ({allowed})",
+                f"{declared.written(CODE_INDEX_KEY_FORMAT)!r}, outside the "
+                f"closed set ({allowed})",
                 location=FILE_SDK_MANIFEST,
             )
         )

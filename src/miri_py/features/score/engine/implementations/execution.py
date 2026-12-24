@@ -15,7 +15,8 @@ import tempfile
 from pathlib import Path
 from typing import Final
 
-from ..constants import FILE_SDK_MANIFEST
+from miri_framework.json_types import JsonValue
+
 from ..context import AGENT_METADATA_DIR, WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
@@ -58,7 +59,7 @@ _CREDENTIAL_PATTERN: Final[re.Pattern[str]] = re.compile(
 )
 
 # Miri-specific dist-info files stripped for the degradation test.
-_MIRI_DIST_INFO_FILES: Final[tuple] = (
+_MIRI_DIST_INFO_FILES: Final[tuple[str, ...]] = (
     "AGENT_EXAMPLES.json",
     "TEMPLATES.json",
     "USAGE_PATTERNS.md",
@@ -209,7 +210,7 @@ def check_runtime_warnings(
     population = (
         len(markers) if definition.severity.population_unit is not None else None
     )
-    targets = [marker.qualified_name for marker in markers]
+    targets: list[JsonValue] = [marker.qualified_name for marker in markers]
     with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))
         result = run_probe(runtime_warnings, wheel_root, [targets])
@@ -308,11 +309,11 @@ def check_discovery_apis(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    manifest, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    manifest = context.shipped.manifest
     gap = (
-        surface_gap_violation(context, definition, manifest)
-        if isinstance(manifest, dict)
-        else None
+        None
+        if manifest is None
+        else surface_gap_violation(context, definition, manifest)
     )
     if not context.execution_allowed:
         if gap is not None:

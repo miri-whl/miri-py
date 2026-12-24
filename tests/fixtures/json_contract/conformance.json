@@ -11,10 +11,10 @@
     "family": "cli",
     "subject": null,
     "checks": 44,
-    "covered": 28,
-    "passed": 27,
+    "covered": 32,
+    "passed": 31,
     "failed": 1,
-    "must_forfeited": 12,
+    "must_forfeited": 8,
     "grade": "undetermined",
     "outcomes": [
       {
@@ -201,15 +201,15 @@
       },
       {
         "check_id": "MIRI-CLI-031",
-        "status": "skipped",
+        "status": "passed",
         "violations": [],
-        "skip_reason": "not_implemented"
+        "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-032",
-        "status": "skipped",
+        "status": "passed",
         "violations": [],
-        "skip_reason": "not_implemented"
+        "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-033",
@@ -219,9 +219,9 @@
       },
       {
         "check_id": "MIRI-CLI-034",
-        "status": "skipped",
+        "status": "passed",
         "violations": [],
-        "skip_reason": "not_implemented"
+        "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-035",
@@ -243,9 +243,9 @@
       },
       {
         "check_id": "MIRI-CLI-038",
-        "status": "skipped",
+        "status": "passed",
         "violations": [],
-        "skip_reason": "not_implemented"
+        "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-039",

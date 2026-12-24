@@ -16,30 +16,25 @@ from typing import Final
 import jsonschema
 from packaging.version import InvalidVersion, Version
 
+from miri_framework.documents import (
+    CURRENT_SIDE,
+    PREVIOUS_SIDE,
+    ApiEntry,
+    ChangelogSection,
+    Nesting,
+)
 from miri_framework.engine.findings import CheckOutcome, SkipReason, Violation
 from miri_framework.engine.models import CheckDefinition
 from miri_framework.json_types import JsonObject
 from miri_py.constants.files import ProjectDirectory
 from miri_py.constants.metadata import SurfaceCoverage
 
-from ..constants import (
-    FIELD_METHODS,
-    FIELD_NAME,
-    FIELD_SURFACE_COVERAGE,
-    FILE_SDK_MANIFEST,
-    QUALIFIED_NAME_SEPARATOR,
-)
+from ..constants import FILE_CHANGELOG, QUALIFIED_NAME_SEPARATOR
 from ..context import WheelContext
-from ._shared import qualified_api_names
+from ._surface_gap import undescribed_definitions
 from .history import _absent_prior_release
 
-FILE_CHANGELOG: Final[str] = "changelog.json"
 SCHEMA_CHANGELOG: Final[str] = "changelog-v1.json"
-FIELD_RELEASES: Final[str] = "releases"
-FIELD_VERSION: Final[str] = "version"
-FIELD_SYMBOLS: Final[str] = "symbols"
-FIELD_SYMBOL: Final[str] = "symbol"
-FIELD_API_INDEX: Final[str] = "api_index"
 #: What makes two api_index entries the same INTERFACE rather than the
 #: same name. `signature` is the field the standard's clause has in mind
 #: and it is optional — absent from its own sample SDK and from what we
@@ -64,23 +59,6 @@ SHAPE_FIELDS: Final[tuple[str, ...]] = (
 #: reworded prose is not an API change.
 NESTED_SHAPE_FIELDS: Final[tuple[str, ...]] = ("key_methods", "members")
 METHOD_SHAPE_FIELDS: Final[tuple[str, ...]] = ("params", "parameters", "returns")
-#: Entry lists whose `symbols` must resolve in the CURRENT release.
-CURRENT_SIDE: Final[tuple[str, ...]] = ("added", "changed", "fixed")
-#: Entry lists whose `symbols` must resolve in the PREVIOUS release.
-PREVIOUS_SIDE: Final[tuple[str, ...]] = ("removed", "deprecated")
-
-
-def _changelog(context: WheelContext) -> dict | None:
-    """The parsed changelog document, when present and parseable.
-
-    Args:
-        context: The wheel under analysis.
-
-    Returns:
-        The document, or None.
-    """
-    document, _error = context.agent_metadata_json(FILE_CHANGELOG)
-    return document if isinstance(document, dict) else None
 
 
 def _surface(context: WheelContext) -> dict[str, JsonObject] | None:
@@ -98,39 +76,38 @@ def _surface(context: WheelContext) -> dict[str, JsonObject] | None:
         context: The wheel to read.
 
     Returns:
-        Each entry by name, or None when the manifest is unreadable. An
-        entry that is not an object becomes an empty one, so a malformed
-        index compares equal to itself rather than raising.
+        Each entry by name as written, or None when the manifest or its
+        index is unreadable.
     """
-    document, _error = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    if not isinstance(document, dict):
-        return None
-    index = document.get(FIELD_API_INDEX)
-    if not isinstance(index, dict):
+    manifest = context.shipped.manifest
+    if manifest is None or not manifest.has_index():
         return None
     surface: dict[str, JsonObject] = {}
-    for name, entry in index.items():
-        body = entry if isinstance(entry, dict) else {}
-        surface[str(name)] = body
+    for name, entry in manifest.entries():
+        surface[name] = _as_written(entry)
+        if entry is None:
+            continue
         # Methods are flattened in under `Class.method`, so a method
         # that disappears or changes shape is a delta like any other.
         # Reading only the top level meant the standard's own example
         # for this check — removing `Client.legacy_fetch` — produced no
         # delta at all.
-        methods = body.get(FIELD_METHODS)
-        if isinstance(methods, dict):
-            for method, detail in methods.items():
-                qualified = f"{name}{QUALIFIED_NAME_SEPARATOR}{method}"
-                surface[qualified] = detail if isinstance(detail, dict) else {}
-        elif isinstance(methods, list):
-            for item in methods:
-                if not isinstance(item, dict):
-                    continue
-                method = item.get(FIELD_NAME)
-                if isinstance(method, str):
-                    qualified = f"{name}{QUALIFIED_NAME_SEPARATOR}{method}"
-                    surface[qualified] = item
+        for method, detail in entry.children(Nesting.METHODS):
+            surface[f"{name}{QUALIFIED_NAME_SEPARATOR}{method}"] = _as_written(detail)
     return surface
+
+
+def _as_written(entry: ApiEntry | None) -> JsonObject:
+    """One entry's object as the wheel wrote it, for the shape comparison.
+
+    Args:
+        entry: The entry; None when it isn't an object.
+
+    Returns:
+        The object; an empty one for an entry that isn't one, so a
+        malformed index compares equal to itself rather than raising.
+    """
+    return {} if entry is None else entry.as_written()
 
 
 def _shape(entry: JsonObject) -> JsonObject:
@@ -243,17 +220,20 @@ def check_changelog_valid(
                 )
             ],
         )
+    # The schema holds: every release is an object with a string version.
+    changelog = context.shipped.changelog
+    assert changelog is not None
     versions = []
-    for release in document.get(FIELD_RELEASES, []):
+    for release in changelog.releases:
         try:
-            versions.append(Version(str(release.get(FIELD_VERSION, ""))))
+            versions.append(Version(release.version or ""))
         except InvalidVersion:
             return CheckOutcome.failed(
                 definition,
                 [
                     Violation.for_check(
                         definition,
-                        f"release version {release.get(FIELD_VERSION)!r} "
+                        f"release version {release.version!r} "
                         "does not parse as PEP 440",
                         location=FILE_CHANGELOG,
                     )
@@ -286,11 +266,35 @@ def check_version_silence(
         The check outcome; absent changelog is not this check's
         subject (041 owns presence), so it is excluded then.
     """
-    document = _changelog(context)
-    if document is None:
+    changelog = context.shipped.changelog
+    if changelog is None:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    releases = document.get(FIELD_RELEASES) or []
-    newest = str(releases[0].get(FIELD_VERSION, "")) if releases else ""
+    newest_release = changelog.newest()
+    if newest_release is None:
+        return CheckOutcome.failed(
+            definition,
+            [
+                Violation.for_check(
+                    definition,
+                    "releases[0] is missing or not an object, so no release "
+                    "describes this one",
+                    location=FILE_CHANGELOG,
+                )
+            ],
+        )
+    written = newest_release.misread_version()
+    if written is not None:
+        return CheckOutcome.failed(
+            definition,
+            [
+                Violation.for_check(
+                    definition,
+                    f"releases[0].version {written!r} is not a string",
+                    location=FILE_CHANGELOG,
+                )
+            ],
+        )
+    newest = newest_release.version or ""
     wheel_version = context.declared_version or ""
     try:
         matches = Version(newest) == Version(wheel_version)
@@ -330,10 +334,19 @@ def _settles_the_condition(context: WheelContext) -> bool:
        producer-declared subset, so an empty delta cannot be told apart
        from a change in the part never indexed.
     2. The index is claimed complete, every source file in the package
-       parsed, and no name collided. An empty delta settles it.
-    3. A collision was detected, or a file could not be read. Under
-       bare-name keying a removal inside the collided part produces an
-       empty delta, so it settles nothing.
+       parsed, no name collided, and every public definition is reached
+       by an entry. An empty delta settles it.
+    3. A collision, a definition no entry reaches, or a file that could
+       not be read. Under bare-name keying a removal inside the collided
+       part produces an empty delta, and a definition the index never
+       reached can come or go without any key moving, so it settles
+       nothing.
+
+    The reach limb arrived in standard 0.11.0, from the `surface-gap`
+    arm of golden P13: a wheel shipping a public `render()` with no
+    entry was excluded here until then. It is the same walk as
+    MIRI-PY-036's reverse clause, module `members` and class
+    `key_methods` included, so the two checks count one population.
 
     The test is a pure function of the artifact and needs no declared
     capability: a wheel carries its own sources. It is deliberately not
@@ -347,16 +360,13 @@ def _settles_the_condition(context: WheelContext) -> bool:
     Returns:
         True only in case 2.
     """
-    manifest, _ = context.agent_metadata_json(FILE_SDK_MANIFEST)
-    coverage = (
-        manifest.get(FIELD_SURFACE_COVERAGE, SurfaceCoverage.COMPLETE)
-        if isinstance(manifest, dict)
-        else SurfaceCoverage.COMPLETE
-    )
-    if coverage == SurfaceCoverage.DECLARED:
+    manifest = context.shipped.manifest
+    if manifest is not None and manifest.surface_coverage == SurfaceCoverage.DECLARED:
         return False
     surface = context.public_surface
-    return surface.fully_read and not surface.shadowed_count
+    if not surface.fully_read or surface.shadowed_count:
+        return False
+    return manifest is None or not undescribed_definitions(context, manifest)
 
 
 def _empty_delta_outcome(
@@ -415,8 +425,10 @@ def check_uncovered_delta(
     delta = _measured_delta(current_surface, previous_surface)
     if not delta:
         return _empty_delta_outcome(context, previous, definition)
-    document = _changelog(context) or {}
-    recorded = _recorded_symbols(document)
+    changelog = context.shipped.changelog
+    newest = changelog.newest() if changelog else None
+    # Every symbol the newest release's entries name, in any section.
+    recorded = newest.all_names() if newest else set()
     uncovered = [(name, how) for name, how in delta if name not in recorded]
     if uncovered:
         return CheckOutcome.failed(
@@ -462,27 +474,6 @@ def _measured_delta(
     return sorted(gained + lost + changed)
 
 
-def _recorded_symbols(document: dict) -> set[str]:
-    """Every symbol path the newest release's entries name.
-
-    Args:
-        document: The parsed changelog.
-
-    Returns:
-        The union of `symbols` and `symbol` values across entry lists.
-    """
-    recorded: set[str] = set()
-    releases = document.get(FIELD_RELEASES) or []
-    for release in releases[:1]:
-        for section in CURRENT_SIDE + PREVIOUS_SIDE:
-            for entry in release.get(section) or []:
-                if isinstance(entry, dict):
-                    recorded.update(entry.get(FIELD_SYMBOLS) or [])
-                    if entry.get(FIELD_SYMBOL):
-                        recorded.add(str(entry[FIELD_SYMBOL]))
-    return recorded
-
-
 def _qualified_surface(context: WheelContext) -> set[str] | None:
     """Every name a changelog may legitimately refer to.
 
@@ -493,10 +484,10 @@ def _qualified_surface(context: WheelContext) -> set[str] | None:
         Top-level keys plus every nested method and member, qualified;
         None when the manifest is unreadable.
     """
-    surface = _surface(context)
-    if surface is None:
+    manifest = context.shipped.manifest
+    if manifest is None or not manifest.has_index():
         return None
-    return qualified_api_names(dict(surface))
+    return manifest.qualified_names()
 
 
 def check_dangling_claim(
@@ -513,8 +504,8 @@ def check_dangling_claim(
         a previous release is supplied — without one, the current-side
         clauses still hold the document to account.
     """
-    document = _changelog(context)
-    if document is None:
+    changelog = context.shipped.changelog
+    if changelog is None:
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     # Resolved against the QUALIFIED names, which is the vocabulary
     # MIRI-PY-030 reports a removal in: it names `Client.from_env`, and
@@ -525,50 +516,43 @@ def check_dangling_claim(
     current_surface = _qualified_surface(context) or set()
     previous = context.previous_wheel
     previous_surface = _qualified_surface(previous) if previous is not None else None
-    violations: list[Violation] = []
-    releases = document.get(FIELD_RELEASES) or []
-    for release in releases[:1]:
-        for section in CURRENT_SIDE:
-            for name in _section_symbols(release, section):
-                if name not in current_surface:
-                    violations.append(
-                        Violation.for_check(
-                            definition,
-                            f"{section} names {name!r}, absent from this "
-                            "release's api_index",
-                            location=FILE_CHANGELOG,
-                        )
-                    )
-        for section in PREVIOUS_SIDE:
-            for name in _section_symbols(release, section):
-                if previous_surface is not None and name not in previous_surface:
-                    violations.append(
-                        Violation.for_check(
-                            definition,
-                            f"{section} names {name!r}, absent from the "
-                            "previous release's api_index",
-                            location=FILE_CHANGELOG,
-                        )
-                    )
+    release = changelog.newest()
+    if release is None:
+        return CheckOutcome.passed(definition)
+    violations = [
+        Violation.for_check(
+            definition,
+            f"{section} names {name!r}, absent from this release's api_index",
+            location=FILE_CHANGELOG,
+        )
+        for section in CURRENT_SIDE
+        for name in release.names(section)
+        if name not in current_surface
+    ]
+    if previous_surface is not None:
+        violations.extend(
+            Violation.for_check(
+                definition,
+                f"{section} names {name!r}, absent from the previous release's "
+                "api_index",
+                location=FILE_CHANGELOG,
+            )
+            for section in PREVIOUS_SIDE
+            for name in release.names(section)
+            if name not in previous_surface
+        )
+    # A number or an object where a name belongs resolves nowhere: it is
+    # a dangling claim on either side, whether or not a previous release
+    # was supplied.
+    violations.extend(
+        Violation.for_check(
+            definition,
+            f"{section} gives {value!r} where a symbol name belongs",
+            location=FILE_CHANGELOG,
+        )
+        for section in ChangelogSection
+        for value in release.not_names(section)
+    )
     if violations:
         return CheckOutcome.failed(definition, violations)
     return CheckOutcome.passed(definition)
-
-
-def _section_symbols(release: dict, section: str) -> list[str]:
-    """The symbol paths one entry list names.
-
-    Args:
-        release: One release object.
-        section: The entry list name.
-
-    Returns:
-        The named paths.
-    """
-    names: list[str] = []
-    for entry in release.get(section) or []:
-        if isinstance(entry, dict):
-            names.extend(str(name) for name in entry.get(FIELD_SYMBOLS) or [])
-            if entry.get(FIELD_SYMBOL):
-                names.append(str(entry[FIELD_SYMBOL]))
-    return names

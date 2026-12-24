@@ -230,6 +230,16 @@ class DocstringSection(StrEnum):
     SEE_ALSO = "see also"
     REFERENCES = "references"
 
+    @property
+    def aliases(self) -> tuple[str, ...]:
+        """The spellings this section is written with, canonical first.
+
+        Returns:
+            Each heading word an author may use for it, lowercased and
+            without the colon.
+        """
+        return _SECTION_ALIASES[self]
+
 
 # The spellings each section is written with. This vocabulary existed
 # twice: once with colons, to recognise a heading line, and once without,
@@ -240,7 +250,7 @@ class DocstringSection(StrEnum):
 # and then read by nobody, because the lookup only asked for `args`,
 # `arguments` and `parameters` — so a docstring writing `Params:` had its
 # parameters parsed into a section and silently dropped.
-SECTION_ALIASES: Final[dict[DocstringSection, tuple[str, ...]]] = {
+_SECTION_ALIASES: Final[dict[DocstringSection, tuple[str, ...]]] = {
     DocstringSection.DESCRIPTION: ("description",),
     DocstringSection.ARGS: ("args", "arguments", "parameters", "params", "param"),
     DocstringSection.RETURNS: ("returns", "return"),
@@ -260,9 +270,9 @@ IMPLICIT_SECTION: Final[DocstringSection] = DocstringSection.DESCRIPTION
 # Headings as a parser matches them: lowercased, with the colon.
 SECTION_HEADERS: Final[frozenset[str]] = frozenset(
     f"{alias}{SECTION_HEADER_SUFFIX}"
-    for section, aliases in SECTION_ALIASES.items()
+    for section in DocstringSection
     if section is not IMPLICIT_SECTION
-    for alias in aliases
+    for alias in section.aliases
 )
 
 # The same headings as an author writes them. Format detection carried a
@@ -270,9 +280,9 @@ SECTION_HEADERS: Final[frozenset[str]] = frozenset(
 # drifted from the other two in both directions.
 SECTION_HEADINGS: Final[frozenset[str]] = frozenset(
     f"{alias.title()}{SECTION_HEADER_SUFFIX}"
-    for section, aliases in SECTION_ALIASES.items()
+    for section in DocstringSection
     if section is not IMPLICIT_SECTION
-    for alias in aliases
+    for alias in section.aliases
 )
 
 
@@ -286,7 +296,7 @@ def section_text(sections: Mapping[str, str], section: DocstringSection) -> str:
     Returns:
         Its text, or "" when the docstring has no such section.
     """
-    for alias in SECTION_ALIASES[section]:
+    for alias in section.aliases:
         text = sections.get(alias)
         if text:
             return text

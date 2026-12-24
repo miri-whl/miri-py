@@ -1,0 +1,20 @@
+id: enum-no-str-alias
+snapshots:
+  "DIR_DOCS: Final[str] = ProjectDirectory.DOCS":
+    labels:
+    - source: "DIR_DOCS: Final[str] = ProjectDirectory.DOCS"
+      style: primary
+      start: 0
+      end: 44
+  "METHOD: typing.Final[str] = HttpMethod.GET":
+    labels:
+    - source: "METHOD: typing.Final[str] = HttpMethod.GET"
+      style: primary
+      start: 0
+      end: 42
+  "NAME: str = Color.RED":
+    labels:
+    - source: "NAME: str = Color.RED"
+      style: primary
+      start: 0
+      end: 21

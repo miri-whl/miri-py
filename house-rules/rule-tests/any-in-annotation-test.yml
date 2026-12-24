@@ -1,0 +1,35 @@
+# The cases untyped_audit.py and the edit hook special-case: Any and object
+# anywhere inside an annotation, counted once per annotation, a TypeAlias
+# value, which neither reads, and quoted annotations, which neither parses.
+id: any-in-annotation
+valid:
+  - "def f(x: int) -> str: ..."
+  - "def f(x: JsonValue) -> JsonObject: ..."
+  - "def f(x: AnyStr, y: MyAny, z: objects) -> None: ..."
+  # typeshed requires `other: object` of __eq__ and __ne__.
+  - |
+    class Version:
+        def __eq__(self, other: object) -> bool: ...
+        def __ne__(self, other: object) -> bool: ...
+  # A TypeAlias value is an expression, not an annotation.
+  - "Record: TypeAlias = dict[str, Any]"
+  - "y = cast(Any, x)"
+  # Neither the audit nor the rule parses a quoted annotation.
+  - 'def f(x: "Any") -> None: ...'
+invalid:
+  - "def f(x: Any) -> None: ..."
+  - "def f() -> object: ..."
+  - "settings: dict[str, Any] = {}"
+  - "def f(x: Callable[..., object]) -> None: ..."
+  - "def f(x: object | None = None) -> None: ..."
+  - "def f(x: Sequence[Model] | Sequence[Mapping[str, Any]]) -> None: ..."
+  # Once per annotation: one finding for each of these.
+  - "def f(x: dict[Any, Any]) -> None: ..."
+  - "def f(*args: Any, **kwargs: Any) -> None: ..."
+  # The audit reads only the bare name; the rule also reads typing.Any.
+  - "def f(x: typing.Any) -> None: ..."
+  # Only __eq__ and __ne__ keep `other: object`, and only as written.
+  - |
+    class Box:
+        def __contains__(self, item: object) -> bool: ...
+        def __eq__(self, other: object | None) -> bool: ...

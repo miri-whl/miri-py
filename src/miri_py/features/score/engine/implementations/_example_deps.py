@@ -23,19 +23,11 @@ machines.
 
 from __future__ import annotations
 
-import json
 import posixpath
 import re
 from typing import Final
 
-from .....constants.metadata import (
-    FIELD_DEPENDENCIES,
-    FIELD_EXAMPLES,
-    FIELD_FILE,
-    FIELD_PATH,
-)
 from .....core.example_imports import external_imports
-from ..constants import FILE_AGENT_EXAMPLES
 from ..context import WheelContext
 
 #: The METADATA header naming a runtime dependency.
@@ -97,30 +89,8 @@ def declared_dependencies(context: WheelContext) -> dict[str, frozenset[str]]:
     Returns:
         Basename to the import names its entry declares.
     """
-    raw = context.dist_info_text(FILE_AGENT_EXAMPLES)
-    if not raw:
-        return {}
-    try:
-        document = json.loads(raw)
-    except (TypeError, ValueError):
-        return {}
-    entries = document.get(FIELD_EXAMPLES) if isinstance(document, dict) else None
-    if not isinstance(entries, list):
-        return {}
-    declared: dict[str, frozenset[str]] = {}
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        name = entry.get(FIELD_FILE) or posixpath.basename(
-            str(entry.get(FIELD_PATH, ""))
-        )
-        needs = entry.get(FIELD_DEPENDENCIES)
-        declared[str(name)] = (
-            frozenset(str(item) for item in needs if isinstance(item, str))
-            if isinstance(needs, list)
-            else frozenset()
-        )
-    return declared
+    index = context.shipped.example_index
+    return index.dependencies() if index is not None else {}
 
 
 #: `ModuleNotFoundError: No module named 'httpx'`, as a child process

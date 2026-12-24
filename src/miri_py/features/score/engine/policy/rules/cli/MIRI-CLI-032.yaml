@@ -1,0 +1,7 @@
+# Each deprecated lifecycle block names deprecated_since, and removed_in or
+# a replacement; the versions are versions and the replacement isn't
+# empty. Excluded when no block says deprecated.
+check: MIRI-CLI-032
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_two_phase_fields

@@ -1,53 +1,55 @@
-# Pre-commit configuration for quality checks
+# Commit-time gates: the same commands CI runs, so a commit that passes
+# here passes CI's lint, type and audit steps. Install once per clone with
+# `make install` (it runs `pre-commit install`), or `poetry run pre-commit
+# install`. Run by hand with `make pre-commit`.
+#
+# Until 2026-12-23 this file had drifted from CI and was not installed in
+# the clone where most commits were made: its ruff hook passed its own
+# ignore list, which switched off F401, F821, F841, E722 and B007 although
+# pyproject.toml enforces them; mypy was commented out at 163 errors long
+# after it reached 0; and none of the audits ran. See
+# docs/project/type-sweep/plan.md.
 repos:
   - repo: local
     hooks:
       - id: ruff-format
-        name: Format code with ruff
-        entry: poetry run ruff format src/
+        name: Formatting (ruff format --check; fix with make format-fix)
+        entry: poetry run ruff format --check src/ miri-framework/src/
         language: system
         types: [python]
         pass_filenames: false
-        
+
       - id: ruff-check
-        name: Lint code with ruff
-        entry: poetry run ruff check --fix --unsafe-fixes --ignore E501,ANN001,ANN204,ANN003,ANN401,SIM102,F401,F821,F841,B007,E722,W293,SIM118,SIM105,SIM108,C414,ANN201,SIM101,C401 src/
+        name: Lint (ruff, pyproject.toml's rules)
+        entry: poetry run ruff check src/ miri-framework/src/
         language: system
         types: [python]
         pass_filenames: false
-      # Agent Code Quality Framework checks
-      - id: ruff-format-agent
-        name: Format agent code with ruff
-        entry: bash -c 'cd validation-frameworks/agent-code-quality && ruff format --config pyproject.toml .'
+
+      - id: mypy
+        name: Types (mypy, at zero)
+        entry: make mypy-check
         language: system
-        files: ^validation-frameworks/agent-code-quality/.*\.py$
-        exclude: ^validation-frameworks/agent-code-quality/results/.*$
+        types: [python]
         pass_filenames: false
-        
-      - id: ruff-check-agent
-        name: Lint agent code with ruff
-        entry: bash -c 'cd validation-frameworks/agent-code-quality && ruff check --config pyproject.toml --fix .'
+
+      # Every ceiling and floor CI holds, at CI's numbers: untyped
+      # annotations, index literals, file size, check ids, the
+      # conformance map, and the type-sweep gates (basedpyright's
+      # unnecessary tests, isinstance on Any/JsonValue, bare containers).
+      - id: audits
+        name: Audits (make audits, CI's ceilings)
+        entry: make audits
         language: system
-        files: ^validation-frameworks/agent-code-quality/.*\.py$
-        exclude: ^validation-frameworks/agent-code-quality/results/.*$
+        types: [python]
         pass_filenames: false
-        
-      # Still off in pre-commit: 163 errors remain, so it would fail on
-      # every commit. CI now holds a ceiling that only moves down (see
-      # the mypy step in .github/workflows/ci.yml); re-enable this hook
-      # when that ceiling reaches zero.
-      # - id: mypy
-      #   name: Type check with mypy
-      #   entry: poetry run mypy src/miri_py
-      #   language: system
-      #   pass_filenames: false
-      #   types: [python]
-        
-      # Fast tests only at commit time; full suite with coverage runs in CI
-      # (.github/workflows/ci.yml). -p no:cacheprovider avoids stale-cache flakiness
-      # without deleting caches.
+        require_serial: true
+
+      # Fast tests only at commit time; the full suite with coverage runs
+      # in CI (.github/workflows/ci.yml). -p no:cacheprovider avoids
+      # stale-cache flakiness without deleting caches.
       - id: pytest-fast
-        name: Run fast unit tests
+        name: Fast unit tests
         entry: poetry run pytest tests/unit -m "not slow" --no-cov -p no:cacheprovider --tb=short -q
         language: system
         pass_filenames: false

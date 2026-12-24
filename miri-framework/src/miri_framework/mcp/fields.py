@@ -191,7 +191,7 @@ def declared_fields(
     """
     accepts_names = _accepts_field_names(node)
     for member in node.body:
-        if not isinstance(member, ast.AnnAssign) or member.annotation is None:
+        if not isinstance(member, ast.AnnAssign):
             continue
         if not isinstance(member.target, ast.Name):
             continue

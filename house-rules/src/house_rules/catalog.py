@@ -1,0 +1,238 @@
+"""The rules a repo sees: the shipped ones, and the repo's own.
+
+The shipped rules are listed in `manifest.json`, so the runner reads their
+ids, revisions and severities without a YAML library. A repo's local rules
+are read line by line for the same few keys, and keep the shipped layout:
+one rule per file, the file named for its id.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+from house_rules.config import ConfigError, Settings
+from house_rules.constants import (
+    DEFAULT_SEVERITY,
+    FIRST_REVISION,
+    MANIFEST_FILE,
+    RULE_SUFFIXES,
+    RULES_DIR,
+    TEXT_ENCODING,
+    ManifestKey,
+    Origin,
+)
+
+_DOCUMENT_SEPARATOR: Final[str] = "---"
+_RULE_ID: Final[re.Pattern[str]] = re.compile(
+    r"^id:\s*['\"]?(?P<value>[\w.-]+)['\"]?\s*(#.*)?$", re.MULTILINE
+)
+_RULE_SEVERITY: Final[re.Pattern[str]] = re.compile(
+    r"^severity:\s*['\"]?(?P<value>\w+)", re.MULTILINE
+)
+_RULE_REVISION: Final[re.Pattern[str]] = re.compile(r"\brevision:\s*(?P<value>\d+)")
+
+
+@dataclass(frozen=True)
+class Rule:
+    """One rule the runner knows.
+
+    Attributes:
+        id: The rule's id, equal to its file name.
+        origin: Shipped in the wheel, or the repo's own.
+        revision: Raised when the rule starts finding more.
+        severity: The severity its YAML gives.
+        replaces: What the rule took over, from the manifest.
+    """
+
+    id: str
+    origin: Origin
+    revision: int
+    severity: str
+    replaces: str = ""
+
+
+@dataclass(frozen=True)
+class RuleSet:
+    """Every rule a repo sees, and which of them are off.
+
+    Attributes:
+        rules: Shipped rules first, then local ones, each sorted by id.
+        rule_dirs: The folders ast-grep reads them from.
+        off: The ids the repo turned off.
+    """
+
+    rules: tuple[Rule, ...]
+    rule_dirs: tuple[Path, ...]
+    off: frozenset[str]
+
+    @property
+    def active(self) -> tuple[Rule, ...]:
+        """The rules that are on.
+
+        Returns:
+            Every rule not named in `off`.
+        """
+        return tuple(rule for rule in self.rules if rule.id not in self.off)
+
+    def get(self, rule_id: str) -> Rule | None:
+        """Look a rule up by id.
+
+        Args:
+            rule_id: The id.
+
+        Returns:
+            The rule, or None when no rule has the id.
+        """
+        return next((rule for rule in self.rules if rule.id == rule_id), None)
+
+
+def shipped_dir() -> Path:
+    """The folder the wheel installed the runner and its rules into.
+
+    Returns:
+        The `house_rules` package folder.
+    """
+    return Path(__file__).resolve().parent
+
+
+def load_rule_set(settings: Settings) -> RuleSet:
+    """Gather the shipped rules and the repo's local ones.
+
+    Args:
+        settings: The repo's settings.
+
+    Returns:
+        Every rule, with the folders that hold them.
+
+    Raises:
+        ConfigError: A local folder is missing, a local rule breaks the
+            one-rule-per-file layout, two rules share an id, or `off` names a
+            rule that doesn't exist.
+    """
+    package = shipped_dir()
+    shipped = read_manifest(package / MANIFEST_FILE)
+    rule_dirs = [package / RULES_DIR] if (package / RULES_DIR).is_dir() else []
+    local: list[Rule] = []
+    for name in settings.local_rules:
+        folder = (settings.root / name).resolve()
+        if not folder.is_dir():
+            raise ConfigError(f"local-rules names {name}, which is not a folder")
+        rule_dirs.append(folder)
+        local.extend(read_local_rules(folder))
+    shipped_ids = {rule.id for rule in shipped}
+    seen: set[str] = set()
+    for rule in local:
+        if rule.id in shipped_ids:
+            raise ConfigError(
+                f"local rule {rule.id} has a shipped rule's id; turn the shipped "
+                "one off and give yours a new id"
+            )
+        if rule.id in seen:
+            raise ConfigError(f"two local rules have the id {rule.id}")
+        seen.add(rule.id)
+    rules = (*shipped, *sorted(local, key=lambda rule: rule.id))
+    unknown = sorted(settings.off - {rule.id for rule in rules})
+    if unknown:
+        raise ConfigError(f"off names no rule: {', '.join(unknown)}")
+    return RuleSet(rules=rules, rule_dirs=tuple(rule_dirs), off=settings.off)
+
+
+def read_manifest(path: Path) -> tuple[Rule, ...]:
+    """Read the shipped rules from `manifest.json`.
+
+    Args:
+        path: The manifest.
+
+    Returns:
+        The shipped rules, sorted by id.
+
+    Raises:
+        ConfigError: The manifest is missing or malformed.
+    """
+    try:
+        document = json.loads(path.read_text(encoding=TEXT_ENCODING))
+    except (OSError, ValueError) as error:
+        raise ConfigError(f"{MANIFEST_FILE} can't be read: {error}") from error
+    entries = document.get(ManifestKey.RULES) if isinstance(document, dict) else None
+    if not isinstance(entries, list):
+        raise ConfigError(f"{MANIFEST_FILE} needs a `{ManifestKey.RULES}` list")
+    rules = [_manifest_rule(entry) for entry in entries]
+    return tuple(sorted(rules, key=lambda rule: rule.id))
+
+
+def _manifest_rule(entry: object) -> Rule:
+    """Read one manifest entry.
+
+    Args:
+        entry: The parsed entry.
+
+    Returns:
+        The rule it describes.
+
+    Raises:
+        ConfigError: The entry lacks a field or has one of the wrong type.
+    """
+    if not isinstance(entry, dict):
+        raise ConfigError(f"{MANIFEST_FILE}: each rule must be an object")
+    rule_id = entry.get(ManifestKey.ID)
+    revision = entry.get(ManifestKey.REVISION)
+    severity = entry.get(ManifestKey.SEVERITY)
+    replaces = entry.get(ManifestKey.REPLACES, "")
+    if not isinstance(rule_id, str) or not isinstance(revision, int):
+        raise ConfigError(f"{MANIFEST_FILE}: a rule needs a string id and int revision")
+    if not isinstance(severity, str) or not isinstance(replaces, str):
+        raise ConfigError(f"{MANIFEST_FILE}: {rule_id} needs string severity, replaces")
+    return Rule(
+        id=rule_id,
+        origin=Origin.SHIPPED,
+        revision=revision,
+        severity=severity,
+        replaces=replaces,
+    )
+
+
+def read_local_rules(folder: Path) -> list[Rule]:
+    """Read the repo's own rules from one folder.
+
+    The runner depends on nothing but ast-grep, so it reads the few top-level
+    keys it needs line by line instead of parsing the YAML. A local rule
+    keeps the shipped layout: one rule per file, the file named for its id.
+    `metadata: {revision: N}` gives its revision, and 1 is the default.
+
+    Args:
+        folder: The folder.
+
+    Returns:
+        Its rules.
+
+    Raises:
+        ConfigError: A file holds several rules, names no id, or is named for
+            another id.
+    """
+    rules: list[Rule] = []
+    for path in sorted(folder.iterdir()):
+        if path.suffix not in RULE_SUFFIXES:
+            continue
+        text = path.read_text(encoding=TEXT_ENCODING)
+        if any(line.strip() == _DOCUMENT_SEPARATOR for line in text.splitlines()):
+            raise ConfigError(f"{path}: keep one rule per file")
+        found = _RULE_ID.search(text)
+        if found is None:
+            raise ConfigError(f"{path}: no top-level `id:`")
+        if found["value"] != path.stem:
+            raise ConfigError(f"{path}: name the file {found['value']}{path.suffix}")
+        severity = _RULE_SEVERITY.search(text)
+        revision = _RULE_REVISION.search(text)
+        rules.append(
+            Rule(
+                id=found["value"],
+                origin=Origin.LOCAL,
+                revision=int(revision["value"]) if revision else FIRST_REVISION,
+                severity=severity["value"] if severity else DEFAULT_SEVERITY,
+            )
+        )
+    return rules

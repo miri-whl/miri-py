@@ -1,0 +1,7 @@
+# Each lifecycle replacement, and each command a removal error suggests in
+# backticks, names a surface the current --describe declares, and not a
+# deprecated or removed one. Excluded when there is nothing to resolve.
+check: MIRI-CLI-038
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_replacements_resolve

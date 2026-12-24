@@ -24,13 +24,13 @@ from ..engine import CheckOutcome, CheckRegistry, OutcomeStatus
 from ..engine.lint_report import LintReport, SubstanceMetrics
 from ..engine.presentation import SectionTier
 
-_STATUS_GLYPHS: Final[dict] = {
+_STATUS_GLYPHS: Final[dict[OutcomeStatus, str]] = {
     OutcomeStatus.PASSED: "[green]✓ pass[/green]",
     OutcomeStatus.FAILED: "[red]✗ fail[/red]",
     OutcomeStatus.SKIPPED: "[yellow]– skip[/yellow]",
 }
 
-_BAND_STYLES: Final[dict] = {
+_BAND_STYLES: Final[dict[str, str]] = {
     "gold": "bold yellow",
     "silver": "bold white",
     "bronze": "bold dark_orange",
@@ -277,7 +277,7 @@ def render_sections(console: Console, report: LintReport) -> None:
 
 
 def render_checks_table(
-    console: Console, registry: CheckRegistry, outcomes: list
+    console: Console, registry: CheckRegistry, outcomes: list[CheckOutcome]
 ) -> None:
     """Render the per-check results grouped by checklist category.
 

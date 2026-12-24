@@ -1,7 +1,7 @@
 {
   "source": "miri-whl/miri-standard examples/fixtures/python",
-  "commit_sha": "8dadecc139b4033aa61bb3666a6f0b85ce2f5579",
-  "content_sha256": "f0c96ef131b17963e4b33092878f2e743a2ef681632a4c7432ba7fee6f5b7b74",
+  "commit_sha": "7cd56544548a740f585668122d376d9a14c241a3",
+  "content_sha256": "3e05a0ae97b854c505ffae6c96b1802c8831390881c0e3aca558405ef8519f8f",
   "arms": [
     "conforming-1.0.0",
     "conforming-1.1.0",
@@ -26,6 +26,7 @@
     "P10-sbom-purl-unparseable.json",
     "P11-example-names-absent-symbol.json",
     "P12-undeclared-surface-gap.json",
+    "P13-excluded-is-not-forfeited.json",
     "P2-vacuous-documents.json",
     "P3-silent-removal.json",
     "P4-stale-stamps.json",

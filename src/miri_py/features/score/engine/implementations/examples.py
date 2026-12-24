@@ -4,16 +4,6 @@ from __future__ import annotations
 
 import ast
 import json
-from typing import Final
-
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    JsonValue,
-    ValidationError,
-    field_validator,
-)
 
 from ..constants import EXAMPLES_DIR_NAME, FILE_AGENT_EXAMPLES, FILE_QUICKSTART
 from ..context import WheelContext
@@ -190,103 +180,6 @@ def _same_package(dotted: str, package: str) -> bool:
     return dotted == package or dotted.startswith(f"{package}.")
 
 
-# The keys an index entry may carry its file name under. The index
-# format admits all three, so a reader must try each.
-EXAMPLE_NAME_KEYS: Final[tuple[str, ...]] = ("file", "path", "filename")
-
-
-class ExampleIndexDocument(BaseModel):
-    """A publisher's AGENT_EXAMPLES-style index, as MIRI-PY-016 reads it.
-
-    The writer's side of this document is `ExamplesIndex` in
-    `core/wheel_enhancer.py`. They are separate on purpose: that one is
-    what this project emits and has one entry shape, this one is what
-    any publisher may ship and admits three spellings of the file name
-    plus a bare string.
-
-    Attributes:
-        examples: The declared entries, whatever shape each one is.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="allow")
-
-    examples: list[JsonValue] = Field(default_factory=list)
-
-    @field_validator("examples", mode="before")
-    @classmethod
-    def _absent_unless_a_list(cls, value: JsonValue) -> JsonValue:
-        """An `examples` of the wrong type indexes nothing.
-
-        Args:
-            value: The raw `examples` value.
-
-        Returns:
-            The value, or an empty list when it is not a list — which is
-            what the `isinstance(declared, list)` guard decided.
-        """
-        return value if isinstance(value, list) else []
-
-    @classmethod
-    def of(cls, document: JsonValue) -> ExampleIndexDocument:
-        """One parsed index, or an empty one.
-
-        Args:
-            document: The parsed document, of whatever shape it is.
-
-        Returns:
-            The index; a document that is not an object indexes nothing.
-        """
-        try:
-            return cls.model_validate(document)
-        except ValidationError:
-            return cls()
-
-    def declared_names(self) -> list[str]:
-        """The example file names this index declares.
-
-        Returns:
-            Basenames only, skipping entries that name no file.
-        """
-        return [name for entry in self.examples if (name := _entry_basename(entry))]
-
-
-def _indexed_example_names(document: JsonValue) -> list[str]:
-    """Example file names listed in an AGENT_EXAMPLES-style index.
-
-    Args:
-        document: The parsed index document.
-
-    Returns:
-        The file names declared by its entries (file/path/filename keys, or
-        bare strings), basenames only.
-    """
-    return ExampleIndexDocument.of(document).declared_names()
-
-
-def _entry_basename(entry: JsonValue) -> str:
-    """The file an index entry names, without its directories.
-
-    Args:
-        entry: One entry of the index's `examples` array — either the
-            name itself, or an object carrying it under one of three
-            keys.
-
-    Returns:
-        The basename, or an empty string when the entry names no file.
-    """
-    if isinstance(entry, str):
-        return entry.rsplit("/", 1)[-1]
-    if not isinstance(entry, dict):
-        return ""
-
-    for key in EXAMPLE_NAME_KEYS:
-        value = entry.get(key)
-        if isinstance(value, str):
-            return value.rsplit("/", 1)[-1]
-
-    return ""
-
-
 def check_example_index_coherent(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -304,13 +197,15 @@ def check_example_index_coherent(
         return _single_violation(
             definition, context, [f"{FILE_AGENT_EXAMPLES} missing from dist-info"]
         )
-    try:
-        document = json.loads(text)
-    except ValueError as exc:
-        return _single_violation(
-            definition, context, [f"{FILE_AGENT_EXAMPLES} unparsable: {exc}"]
-        )
-    indexed = set(_indexed_example_names(document))
+    index = context.shipped.example_index
+    if index is None:
+        try:
+            json.loads(text)
+        except ValueError as exc:
+            return _single_violation(
+                definition, context, [f"{FILE_AGENT_EXAMPLES} unparsable: {exc}"]
+            )
+    indexed = set(index.basenames()) if index is not None else set()
     on_disk = {name.rsplit("/", 1)[-1] for name in context.discoverable_example_files}
     violations: list[Violation] = []
     for missing_file in sorted(indexed - on_disk):

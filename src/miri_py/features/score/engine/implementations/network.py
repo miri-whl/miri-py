@@ -26,7 +26,6 @@ from ._shared import (
     VexDocument,
     _declared_identity,
     _declared_registry_base,
-    _lifecycle_document,
     _single_violation,
 )
 
@@ -39,7 +38,7 @@ SIMPLE_INDEX_PATH: Final[str] = "/simple/{name}/"
 SIMPLE_INDEX_ACCEPT: Final[str] = "application/vnd.pypi.simple.v1+json"
 
 
-def fetch_published_versions(context: WheelContext) -> list | None:
+def fetch_published_versions(context: WheelContext) -> list[str] | None:
     """The project's published versions per its declared registry (PEP 691).
 
     Args:
@@ -143,7 +142,7 @@ def check_vex_wellformed(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    document = _lifecycle_document(context)
+    document = context.shipped.lifecycle
     vex_url = document.vex if document else ""
     if not vex_url:
         return CheckOutcome.passed(definition)  # if-present check
@@ -181,7 +180,7 @@ def check_security_policy(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    document = _lifecycle_document(context)
+    document = context.shipped.lifecycle
     policy_url = document.support.security_policy if document else ""
     if not policy_url:
         return _single_violation(

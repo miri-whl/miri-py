@@ -7,8 +7,8 @@ delete `Client.from_env` and have both previous-release checks report
 `condition_not_applicable`, which states that the release changed
 nothing.
 
-`qualified_api_names` existed to prevent exactly that, and it read the
-key `methods`. When the generator moved to the schema's own
+The name walk (now `ShippedManifest.qualified_names`) existed to
+prevent exactly that, and it read the key `methods`. When the generator moved to the schema's own
 `key_methods`, every method vanished from the surface at once and the
 only symptom was a removal going unreported. Nothing failed, no test
 covered it, and it was found by re-running the scenario in
@@ -27,7 +27,7 @@ from typing import Final
 
 import pytest
 
-from miri_py.features.score.engine.implementations._shared import qualified_api_names
+from miri_framework.documents import ShippedManifest
 from miri_py.features.score.engine.implementations.freshness import _measured_delta
 
 CLASS_ENTRY: Final[dict] = {
@@ -51,13 +51,27 @@ def _without_from_env() -> dict:
     return entry
 
 
+def _qualified_names(api_index: dict) -> set[str]:
+    """Every qualified name a manifest carrying this index gives.
+
+    Args:
+        api_index: The index as a wheel would write it.
+
+    Returns:
+        The names.
+    """
+    manifest = ShippedManifest.read({"api_index": api_index})
+    assert manifest is not None
+    return manifest.qualified_names()
+
+
 @pytest.mark.unit
 class TestEveryNestingIsWalked:
     """Three spellings are live, and reading one is not reading three."""
 
     def test_key_methods_are_named(self) -> None:
         """The schema's spelling, and what the generator writes now."""
-        assert "Client.from_env" in qualified_api_names({"Client": CLASS_ENTRY})
+        assert "Client.from_env" in _qualified_names({"Client": CLASS_ENTRY})
 
     def test_the_legacy_spelling_still_counts(self) -> None:
         """`methods` ships in wheels released before 0.8.0.
@@ -68,7 +82,7 @@ class TestEveryNestingIsWalked:
         """
         index = {"Legacy": {"type": "class", "methods": {"old": {}}}}
 
-        assert "Legacy.old" in qualified_api_names(index)
+        assert "Legacy.old" in _qualified_names(index)
 
     def test_module_members_are_named(self) -> None:
         """0.8.0's module entry, and it nests further.
@@ -83,7 +97,7 @@ class TestEveryNestingIsWalked:
             }
         }
 
-        names = qualified_api_names(index)
+        names = _qualified_names(index)
 
         assert {"pkg.mod", "pkg.mod.Thing", "pkg.mod.Thing.run"} <= names
 

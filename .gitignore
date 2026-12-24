@@ -193,6 +193,7 @@ cython_debug/
 # MIRI Generated Metadata (should not be tracked)
 src/miri_py/agent-metadata/
 miri-framework/src/miri_framework/agent-metadata/
+house-rules/src/house_rules/agent-metadata/
 *.agent-metadata.json
 
 # Ruff stuff:
@@ -254,3 +255,5 @@ standards-contribution/
 .playwright-mcp/
 site/
 .DS_Store
+# Git worktrees Claude Code makes for subagents; each is its own checkout.
+.claude/worktrees/

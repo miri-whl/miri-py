@@ -21,17 +21,9 @@ import re
 from fnmatch import fnmatchcase
 from typing import Final
 
-from miri_framework.json_types import JsonValue
+from miri_framework.documents import ShippedManifest
 
 from .....constants.metadata import KEY_METHOD_PATTERN, SurfaceCoverage
-from ..constants import (
-    FIELD_API_INDEX,
-    FIELD_EXCLUDE,
-    FIELD_KEY_METHODS,
-    FIELD_MEMBERS,
-    FIELD_SURFACE_COVERAGE,
-    FIELD_SURFACE_SCOPE,
-)
 from ..context import WheelContext
 from ..findings import Violation
 from ..models import CheckDefinition
@@ -51,41 +43,6 @@ NAMES_SHOWN: Final[int] = 8
 
 _CONSOLE_SCRIPTS_SECTION: Final[str] = "[console_scripts]"
 _ENTRY_POINTS_FILE: Final[str] = "entry_points.txt"
-
-
-def addressable_names(api_index: dict) -> frozenset[str]:
-    """Every name the index can take a consumer to.
-
-    A top-level key addresses itself; a `module`-typed entry addresses
-    its `members`, and a class entry its `key_methods`, both qualified
-    by the key that reaches them. That is the walk Agent Metadata §5.4
-    prescribes and the one `MIRI-PY-031` already performs for
-    `key_methods`.
-
-    Args:
-        api_index: The manifest's index, as read from the wheel.
-
-    Returns:
-        Every addressable name, dotted where nesting qualifies it.
-    """
-    names: set[str] = set()
-
-    def descend(prefix: str, entry: JsonValue) -> None:
-        if not isinstance(entry, dict):
-            return
-        for field in (FIELD_MEMBERS, FIELD_KEY_METHODS):
-            nested = entry.get(field)
-            if not isinstance(nested, dict):
-                continue
-            for name, child in nested.items():
-                qualified = f"{prefix}.{name}"
-                names.add(qualified)
-                descend(qualified, child)
-
-    for key, entry in api_index.items():
-        names.add(key)
-        descend(key, entry)
-    return frozenset(names)
 
 
 def _spellings(definition: PublicDefinition, package: str) -> frozenset[str]:
@@ -158,31 +115,26 @@ def console_script_targets(context: WheelContext) -> frozenset[tuple[str, str]]:
     return frozenset(targets)
 
 
-def _declared_scope(manifest: dict) -> tuple[bool, tuple[str, ...]]:
-    """What the manifest says about how much of the package it covers.
+def _excluded_patterns(manifest: ShippedManifest) -> tuple[str, ...]:
+    """The exclude patterns of a declared narrower surface.
 
     Args:
-        manifest: The parsed sdk-manifest document.
+        manifest: The wheel's sdk-manifest.
 
     Returns:
-        Whether the producer declared a narrower surface, and the
-        patterns they declared. An absent `surface_coverage` means
-        `complete`, so every manifest written before 0.8.0 keeps its
-        meaning.
+        The patterns; empty unless `surface_coverage` is `declared`. An
+        absent `surface_coverage` means `complete`, so every manifest
+        written before 0.8.0 keeps its meaning.
     """
-    coverage = manifest.get(FIELD_SURFACE_COVERAGE, SurfaceCoverage.COMPLETE)
-    if coverage != SurfaceCoverage.DECLARED:
-        return False, ()
-    scope = manifest.get(FIELD_SURFACE_SCOPE)
-    if not isinstance(scope, dict):
-        return True, ()
-    patterns = scope.get(FIELD_EXCLUDE)
-    if not isinstance(patterns, list):
-        return True, ()
-    return True, tuple(str(pattern) for pattern in patterns)
+    scope = manifest.surface_scope
+    if manifest.surface_coverage != SurfaceCoverage.DECLARED or scope is None:
+        return ()
+    return scope.exclude
 
 
-def _excluded(definition: PublicDefinition, root: str, patterns: tuple) -> bool:
+def _excluded(
+    definition: PublicDefinition, root: str, patterns: tuple[str, ...]
+) -> bool:
     """Whether a declared scope puts this definition out of bounds.
 
     `fnmatch`, not `pathlib`: the schema fixes the dialect because two
@@ -225,13 +177,18 @@ def _unkeyable_method(definition: PublicDefinition) -> bool:
 
 
 def undescribed_definitions(
-    context: WheelContext, manifest: dict
+    context: WheelContext, manifest: ShippedManifest
 ) -> tuple[PublicDefinition, ...]:
     """Public definitions no `api_index` entry reaches.
 
+    A top-level key addresses itself; a `module`-typed entry addresses
+    its `members`, and a class entry its `key_methods`, both qualified
+    by the key that reaches them: the walk Agent Metadata §5.4
+    prescribes.
+
     Args:
         context: The wheel under analysis.
-        manifest: The parsed sdk-manifest document.
+        manifest: The wheel's sdk-manifest.
 
     Returns:
         The definitions the index fails to describe, in source order.
@@ -239,13 +196,12 @@ def undescribed_definitions(
         scope accounts for every omission, or where the manifest ships
         no index at all.
     """
-    api_index = manifest.get(FIELD_API_INDEX)
-    if not isinstance(api_index, dict):
+    if not manifest.has_index():
         return ()
     root = context.described_package_root
     package = root.rstrip("/")
-    reachable = addressable_names(api_index)
-    _, patterns = _declared_scope(manifest)
+    reachable = manifest.addressable_names()
+    patterns = _excluded_patterns(manifest)
     scripts = console_script_targets(context)
     missing: list[PublicDefinition] = []
     for definition in context.public_surface.definitions:
@@ -262,7 +218,7 @@ def undescribed_definitions(
 
 
 def surface_gap_violation(
-    context: WheelContext, definition: CheckDefinition, manifest: dict
+    context: WheelContext, definition: CheckDefinition, manifest: ShippedManifest
 ) -> Violation | None:
     """The one violation the reverse-direction clause reports, if any.
 
@@ -273,7 +229,7 @@ def surface_gap_violation(
     Args:
         context: The wheel under analysis.
         definition: The standard definition of MIRI-PY-036.
-        manifest: The parsed sdk-manifest document.
+        manifest: The wheel's sdk-manifest.
 
     Returns:
         The violation, or None when the index describes the package.

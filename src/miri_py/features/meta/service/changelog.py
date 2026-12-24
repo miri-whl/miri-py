@@ -303,6 +303,16 @@ RELEASES: Final[tuple[Release, ...]] = (
             "text when run bare. With --network, the judge asks the "
             "authoritative advisory sources itself, and a record covering the "
             "running version must make urgency security and be listed",
+            "conformance judges the four lifecycle checks, which had no rule. "
+            "Each surface changelog --json deprecates, and --describe still "
+            "declares, must carry a lifecycle block saying deprecated. Each "
+            "such block needs deprecated_since, and removed_in or a "
+            "replacement. Each replacement, and each command a removal error "
+            "suggests in backticks, must name a live surface in --describe. "
+            "Each deprecated surface, run with --json bare or with its "
+            "--dry-run, must warn on stderr and keep stdout to one JSON "
+            "document; a run that exits non-zero without a warning is not "
+            "judged, since it may not have reached the surface",
         ],
         changed=[
             "errors use the standard's code where one of its five covers "

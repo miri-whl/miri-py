@@ -16,8 +16,8 @@ from ..artifact import ArtifactContext
 from ..engine.findings import CheckOutcome, SkipReason
 from ..engine.models import CheckDefinition
 from ..operators.cli_subject import CliSubject
-from .blocks import fail, read_declared
-from .describe import subject_of
+from .blocks import fail
+from .describe import LOCATION_DESCRIBE, subject_of
 from .remote import Found, is_remote, look_up
 from .sbom import sbom_problems
 
@@ -74,26 +74,28 @@ def check_composition_legible(
         SBOM couldn't be read; failed or passed otherwise.
     """
     subject = subject_of(context)
-    read = read_declared(subject, definition)
-    if isinstance(read, CheckOutcome):
-        return read
-    identity = read[1].identity
+    reading = subject.describe()
+    declared = reading.blocks()
+    if declared is None:
+        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+    identity = declared.identity
     if not identity.distributed_directly():
         return CheckOutcome.excluded(definition, NOT_IN_SCOPE)
-    if identity.build_info is not None and identity.build_info.embedded_modules is True:
+    if identity.embeds_modules():
         return CheckOutcome.passed(definition, evidence=EMBEDDED)
-    if not isinstance(identity.sbom, str) or not identity.sbom:
+    sbom, version = identity.sbom, identity.version
+    if not sbom:
         return fail(definition, [NO_SBOM], LOCATION_IDENTITY)
-    if not isinstance(identity.version, str) or not identity.version:
+    if not version:
         return fail(definition, [NO_VERSION], LOCATION_IDENTITY)
-    if is_remote(identity.sbom) and not subject.network:
+    if is_remote(sbom) and not subject.network:
         return CheckOutcome.skipped(definition, SkipReason.NETWORK_UNAVAILABLE)
-    lookup = look_up(identity.sbom, program_folder(subject))
+    lookup = look_up(sbom, program_folder(subject))
     if lookup.found is Found.UNKNOWN:
         return CheckOutcome.skipped(definition, SkipReason.NETWORK_UNAVAILABLE)
     if lookup.found is Found.MISSING:
         return fail(definition, [lookup.why], LOCATION_IDENTITY)
-    problems = sbom_problems(lookup.content, identity.version, identity.sbom)
+    problems = sbom_problems(lookup.content, version, sbom)
     if problems:
         return fail(definition, problems, LOCATION_IDENTITY)
-    return CheckOutcome.passed(definition, evidence=identity.sbom)
+    return CheckOutcome.passed(definition, evidence=sbom)

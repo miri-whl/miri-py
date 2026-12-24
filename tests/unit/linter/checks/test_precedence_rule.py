@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from miri_framework.documents import ShippedIdentity
 from miri_framework.engine.policy import get_policy
 from miri_framework.http import FetchResult
 from miri_py.features.score.engine import (
@@ -127,12 +128,12 @@ class TestAttestationPrecedence:
         monkeypatch.setattr(
             _shared,
             "_declared_identity",
-            lambda _ctx: _shared.LifecycleIdentity(distribution=DISTRIBUTION_PRIVATE),
+            lambda _ctx: ShippedIdentity(distribution=DISTRIBUTION_PRIVATE),
         )
         monkeypatch.setattr(
             network,
             "_declared_identity",
-            lambda _ctx: _shared.LifecycleIdentity(distribution=DISTRIBUTION_PRIVATE),
+            lambda _ctx: ShippedIdentity(distribution=DISTRIBUTION_PRIVATE),
         )
         context = WheelContext(wheel, network_allowed=False)
         outcome = network.check_publish_attestations(

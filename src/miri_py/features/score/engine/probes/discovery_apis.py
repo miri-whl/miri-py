@@ -258,7 +258,7 @@ def _declared_names(declared: JsonValue) -> list[str]:
         The declared names, empty for anything that is neither shape.
     """
     if isinstance(declared, dict):
-        return [name for name in declared if isinstance(name, str)]
+        return list(declared)
     if not isinstance(declared, list):
         return []
     names = []

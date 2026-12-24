@@ -1,0 +1,67 @@
+# The cases raw_json_dict_audit.py special-cases: each raw spelling, a
+# scalar union written with `|` or Union, nested unions, a TypeAlias value,
+# a bare alias assignment, quoted forms, and the serialiser returns it
+# exempts.
+id: raw-json-dict
+valid:
+  - "def f(x: dict[str, int]) -> dict[str, list[int]]: ..."
+  - "def f(x: JsonObject) -> JsonDocument: ..."
+  - "def f(x: Mapping[str, Any]) -> None: ..."
+  # A union of models is a mapping whose values have two shapes.
+  - "def f(x: dict[str, FileAnalysis | FailedAnalysis]) -> None: ..."
+  # A union that holds anything but scalars.
+  - "def f(x: dict[str, JsonValue | None]) -> None: ..."
+  - "def f(x: dict[str, Optional[str]]) -> None: ..."
+  - "def f(x: dict[str, Union[str]]) -> None: ..."
+  # Serialised output is one of the honest boundaries.
+  - |
+    class Node(BaseModel):
+        @model_serializer
+        def serialise(self) -> dict[str, str | bool]: ...
+  - |
+    class Node(BaseModel):
+        @pydantic.model_serializer(mode="wrap")
+        def serialise(self, handler: Handler) -> dict[str, str | int]:
+            out: dict[str, str | int] = handler(self)
+            return out
+  - |
+    class Node(BaseModel):
+        @field_serializer("when")
+        def when(self, value: datetime) -> dict[str, int | str]: ...
+  # The value of an annotated assignment that is not a TypeAlias.
+  - "x: Settings = cast(dict[str, Any], raw)"
+  # Several targets, as the audit reads them.
+  - "first, second = dict[str, Any], 1"
+  # OrderedDict and defaultdict are not dict. The audit's substring match
+  # would count them.
+  - "def f(x: OrderedDict[str, JsonValue]) -> defaultdict[str, Any]: ..."
+invalid:
+  - "def f(x: dict[str, Any]) -> None: ..."
+  - "def f() -> dict[str, JsonValue]: ..."
+  - "x: Dict[str, JsonValue] = {}"
+  - "def f(x: typing.Dict[str, JsonValue]) -> None: ..."
+  # The audit misses Dict[str, Any]; the rule counts it.
+  - "x: Dict[str, Any] = {}"
+  - "def f(x: list[dict[str, Any]]) -> None: ..."
+  - "def f(x: dict[str, Any] | None = None) -> None: ..."
+  # A TypeAlias value, and a bare alias assignment.
+  - "Record: TypeAlias = dict[str, Any]"
+  - "Record: typing.TypeAlias = dict[str, JsonValue]"
+  - "Record = dict[str, Any]"
+  - "result = cast(dict[str, Any], data)"
+  # Quoted forms.
+  - 'def f(x: "dict[str, Any]") -> None: ...'
+  - 'Record: TypeAlias = "list[JsonValue] | dict[str, JsonValue]"'
+  # A str-keyed dict of unioned scalars is a record with string field names.
+  - "def f(x: dict[str, str | int]) -> None: ..."
+  - "def f(x: dict[str, str | int | float | None]) -> None: ..."
+  - "def f(x: dict[str, Union[str, int]]) -> None: ..."
+  - "def f(x: dict[str, str | Union[int, None]]) -> None: ..."
+  - "def f(x: Mapping[str, dict[str, int | float]]) -> None: ..."
+  - "Row = dict[str, Union[str, None]]"
+  - "Row = typing.Dict[str, bool | None]"
+  # The serialiser exemption covers scalar records, not the raw spellings.
+  - |
+    class Node(BaseModel):
+        @model_serializer
+        def serialise(self) -> dict[str, Any]: ...

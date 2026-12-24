@@ -29,7 +29,7 @@ from ..constants import (
 from ..context import WheelContext
 from ..findings import CheckOutcome
 from ..models import CheckDefinition
-from ._shared import _is_wellformed_url, _lifecycle_document, _single_violation
+from ._shared import _is_wellformed_url, _single_violation
 
 #: Compiled once; clause 2 runs per wheel, not per violation.
 _PYPI_JSON_URL: Final[re.Pattern[str]] = re.compile(PYPI_JSON_PATH_PATTERN)
@@ -64,7 +64,7 @@ def check_update_check(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    document = _lifecycle_document(context)
+    document = context.shipped.lifecycle
     if document is None:
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]

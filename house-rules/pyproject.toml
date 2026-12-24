@@ -1,0 +1,89 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "house-rules"
+version = "0.1.0"
+description = "Shared ast-grep house rules for miri-py, arghos and wayfinder, and a runner that holds each rule at a per-repo ceiling."
+requires-python = ">=3.11"
+# The runner reads manifest.json and the consumer's TOML with the standard
+# library, so ast-grep is its only dependency. Pinned: a new ast-grep can
+# change what a rule finds, so it comes with a house-rules release.
+dependencies = ["ast-grep-cli==0.51.4"]
+
+[project.optional-dependencies]
+# The package's own checks, as its CI job runs them.
+dev = [
+    "build>=1.2",
+    "mypy>=1.10",
+    "pytest>=7",
+    "PyYAML>=6",
+    "ruff==0.6.9",
+    "types-PyYAML>=6",
+]
+
+[project.scripts]
+house-rules = "house_rules.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# The rule tests and their snapshots stay in the repo: consumers never run
+# them. The rules ship one per file in rules/, which the shipped
+# sgconfig.yml names. agent-metadata/
+# is what `miri build` generates (gitignored, as miri-py's own is), and
+# docs/ is the user guide, shipped so an agent can read it from the wheel.
+[tool.setuptools.package-data]
+house_rules = [
+    "py.typed",
+    "sgconfig.yml",
+    "manifest.json",
+    "rules/*.yml",
+    "agent-metadata/*.json",
+    "agent-metadata/*.md",
+    "docs/*.md",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "UP", "B", "SIM", "I", "ANN", "S", "C4"]
+ignore = [
+    "ANN101",  # self needs no annotation
+    "ANN102",  # nor does cls
+    "S603",    # subprocess with arguments the runner builds itself
+]
+
+# `miri build` re-exports the discovery functions as `from ._miri import (x as
+# x, ...)`, one block; combining keeps that block as it was generated.
+[tool.ruff.lint.isort]
+combine-as-imports = true
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "S101",  # pytest's assert
+    "S607",  # the fixture repos call git by name
+]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+files = ["src", "tests"]
+
+# `miri build` writes _miri.py from miri-py's template, whose
+# `get_agent_metadata() -> dict` follows the MIRI Standard's own example.
+# The template moves to `dict[str, Any]` in a commit of its own (plan, step
+# H0b); until then the generated module is the one exception.
+[[tool.mypy.overrides]]
+module = "house_rules._miri"
+disallow_any_generics = false
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["tests"]
+addopts = "-ra -q --strict-markers --strict-config"

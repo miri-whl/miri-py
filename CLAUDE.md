@@ -17,7 +17,7 @@ Everything runs through Poetry and a modular Makefile (`make/*.mk`). `make help`
 poetry install                      # setup (deps + dev group)
 make test                           # unit + integration tests with coverage
 make test-unit / test-integration   # one suite
-make test-ci                        # CI's exact test job (slow tests, serial); run before pushing
+make test-ci                        # CI's exact test job (slow tests, parallel, random order); run before pushing
 poetry run pytest tests/unit/test_foo.py::test_bar -v   # single test
 poetry run pytest tests -m "not slow"                   # markers: unit, integration, slow, cli (strict-markers on)
 make qa-quick                       # fast quality gate: formatting, critical lint, types

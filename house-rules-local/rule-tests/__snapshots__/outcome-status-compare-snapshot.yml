@@ -1,0 +1,44 @@
+id: outcome-status-compare
+snapshots:
+  "if self.status is OutcomeStatus.SKIPPED and self.skip_reason is not None:\n    pass\n":
+    labels:
+    - source: self.status is OutcomeStatus.SKIPPED
+      style: primary
+      start: 3
+      end: 39
+  ok = OutcomeStatus.FAILED == status:
+    labels:
+    - source: OutcomeStatus.FAILED == status
+      style: primary
+      start: 5
+      end: 35
+  ok = OutcomeStatus.FAILED is outcome.status:
+    labels:
+    - source: OutcomeStatus.FAILED is outcome.status
+      style: primary
+      start: 5
+      end: 43
+  ok = outcome.status != OutcomeStatus.FAILED:
+    labels:
+    - source: outcome.status != OutcomeStatus.FAILED
+      style: primary
+      start: 5
+      end: 43
+  ok = outcome.status == OutcomeStatus.FAILED:
+    labels:
+    - source: outcome.status == OutcomeStatus.FAILED
+      style: primary
+      start: 5
+      end: 43
+  ok = outcome.status is OutcomeStatus.PASSED:
+    labels:
+    - source: outcome.status is OutcomeStatus.PASSED
+      style: primary
+      start: 5
+      end: 43
+  ok = outcome.status is not OutcomeStatus.SKIPPED:
+    labels:
+    - source: outcome.status is not OutcomeStatus.SKIPPED
+      style: primary
+      start: 5
+      end: 48
