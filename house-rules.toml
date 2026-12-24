@@ -1,8 +1,9 @@
 # house-rules settings for miri-py (docs/project/house-rules/plan.md).
 # The runner is house-rules/, installed in the dev group by path, so these
-# rules are always the branch's own. Nothing gates on this file yet: step H2
-# adds the ceilings with `house-rules baseline` and moves `make audits` and CI
-# onto `house-rules check`, one rule per commit.
+# rules are always the branch's own. `make audits` and CI run
+# `house-rules check` against the ceilings below. Step H2 moves the gates onto
+# it one rule per commit: each commit takes one rule out of `off` and records
+# its ceiling with `house-rules baseline <id>`.
 
 # The two source trees the audit scripts walk.
 paths = ["src/miri_py", "miri-framework/src/miri_framework"]
@@ -16,12 +17,22 @@ exclude = ["**/_miri.py"]
 # rules/, because ast-grep reads every YAML file under a rule folder as a rule.
 local-rules = ["house-rules-local/rules"]
 
-off = []
+# The rules H2 has not switched yet. `check` fails on a rule that is on and
+# has no ceiling, so each waits here until its own commit.
+off = [
+  "any-in-annotation",
+  "bare-container-annotation",
+  "isinstance-shape-test",
+  "enum-no-str-alias",
+  "nested-if-in-loop",
+  "outcome-status-compare",
+]
 
 [exempt]
-# Where the JSON aliases are declared: ALIAS_HOMES in
-# scripts/raw_json_dict_audit.py. The probe runs inside the wheel under
-# analysis and can't import miri_framework, so it declares its own.
+# Where the JSON aliases are declared, as ALIAS_HOMES in the
+# raw_json_dict_audit.py this rule replaced listed them. The probe runs
+# inside the wheel under analysis and can't import miri_framework, so it
+# declares its own.
 raw-json-dict = [
   "miri-framework/src/miri_framework/json_types.py",
   "src/miri_py/features/score/engine/probes/discovery_apis.py",
@@ -36,3 +47,8 @@ isinstance-shape-test = [
 ]
 # CheckOutcome itself, which answers passed, failed and skipped.
 outcome-status-compare = ["miri-framework/src/miri_framework/engine/findings.py"]
+
+# Written by `house-rules baseline <id>`. `check` says when a count falls
+# below its ceiling; lower the ceiling then, in the same PR.
+[ceilings]
+raw-json-dict = { count = 0, revision = 1 }

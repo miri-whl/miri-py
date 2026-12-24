@@ -16,7 +16,11 @@ jobs:
     steps:
       # Third-party actions are pinned to commit SHAs (tag comments track
       # the human-readable version) so a moved tag cannot change what runs.
+      # Full history, so `house-rules check --base` below can read the
+      # pull request's target branch.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
@@ -228,6 +232,25 @@ jobs:
               print(f"mypy holds at {found}")
           EOF
 
+      # The ast-grep house rules (house-rules/, docs/project/house-rules/plan.md),
+      # each at the ceiling house-rules.toml records. On a pull request,
+      # `--base` marks only the findings the target branch lacks, which is
+      # why the checkout above fetches full history; the verdict is the
+      # same either way. On a push there is no target, so every finding
+      # of a failing rule is marked.
+      #
+      # raw-json-dict, pinned at zero: a `dict[str, JsonValue]` written out
+      # at a call site says only "some mapping". `JsonObject` /
+      # `JsonDocument` say which of the three boundaries it is, and
+      # `miri_framework/json_types.py` states them. Two files may declare
+      # an alias rather than import one (`[exempt]` in house-rules.toml):
+      # json_types.py, and the probe that can't import it because it runs
+      # with the analysed wheel on `sys.path`.
+      - name: House rules — every rule at or below its ceiling
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: poetry run house-rules check --format github ${BASE_REF:+--base "origin/$BASE_REF"}
+
       # pin — by a test being renamed, skipped, or deleted — while the
       # suite stays green and the README keeps citing the old number.
       #
@@ -280,19 +303,6 @@ jobs:
       # broke the build; removing the class of them is the fix.
       - name: Index-position literals — at or below their pinned ceiling
         run: poetry run python scripts/index_literal_audit.py --ceiling 32
-
-      # A `dict[str, JsonValue]` written out at a call site says only
-      # "some mapping". `JsonObject` / `JsonDocument` say which of the
-      # three boundaries it is — serialised output, a foreign document,
-      # a protocol payload — and `core/json_types.py` states them. This
-      # does not forbid mappings; it makes choosing one show up in the
-      # diff, because the alias has to be imported. Pinned at zero.
-      #
-      # Two files may declare an alias rather than import one:
-      # `core/json_types.py`, and the probe that cannot import it
-      # because it runs with the analysed wheel on `sys.path`.
-      - name: Raw str-keyed mappings — none outside the alias modules
-        run: poetry run python scripts/raw_json_dict_audit.py --ceiling 0
 
       # The three gates below came from the type sweep
       # (docs/project/type-sweep/plan.md). The two above count

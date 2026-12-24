@@ -85,7 +85,7 @@ The owner answered the open questions the same day:
 
 ## Decided by the owner on December 24
 
-Other teams are waiting for the package, so what they need comes before the steps that only move miri-py's own gates.
+Other teams are waiting for the package, so their needs come before the steps that only move miri-py's own gates.
 
 13. **Order.** H1b comes before H2 and H3: fix the three runner bugs H0b found, write the README, check an install
     from a scratch repo, and then tag `house-rules-v0.1.0`. The tag follows H1b instead of waiting for H3. The owner
@@ -601,6 +601,21 @@ landed.
       pull request, and a checkout with `fetch-depth: 0` so the target branch is there.
 - [ ] Done when: `make audits` and CI run `house-rules check` once, and no ast-grep-shaped script is left in
       `scripts/`.
+
+#### What H2 built
+
+`check` fails on a rule that is on and has no ceiling, so the first commit lists the six rules not yet switched under
+`off` in `house-rules.toml`. Each later commit takes its rule out of `off` and runs `house-rules baseline <id>`.
+`make audits` runs `poetry run house-rules check`. CI's step runs it with `--format github`, and adds `--base
+origin/<target>` when `github.base_ref` is set, which is only on a pull request. The checkout fetches full history so
+the target branch is there. `tests/unit/test_house_rules_gate.py` checks both lines, the checkout, and that no gate
+names a script that is gone.
+
+Before each script was deleted, `scripts/house_rules_parity.py` compared it with its rule:
+
+| Commit | Rule | Ceiling | Script removed | Parity |
+|---|---|---|---|---|
+| 1 | `raw-json-dict` | 0, revision 1 | `raw_json_dict_audit.py` | 0 and 0, equal |
 
 ### H3. Move the Claude hooks to the runner
 
