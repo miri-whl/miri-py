@@ -2,12 +2,15 @@
 
 `hook edit` runs after each Edit or Write (PostToolUse). It scans the edited
 file as it is and as HEAD has it, with the same rules, and blocks only when a
-rule's count rose, so an edit to a file with old findings is not blocked for
-findings it didn't add.
+rule's count rose, or when the file holds more ignore comments that name no
+rule than HEAD's copy, so an edit to a file with old findings is not blocked
+for findings it didn't add. In a repo with no commit yet it has nothing to
+compare with, so it stays silent and leaves the file to `check`.
 
 `hook stop` runs when the agent ends its turn (Stop). If a file under the
 configured paths differs from HEAD, it runs `check` and then the repo's
-`stop-also` commands. It blocks once; when the agent is already continuing
+`stop-also` commands. With no commit yet, every file is new, so it runs them
+whenever `paths` holds a file. It blocks once; when the agent is already continuing
 because of this hook, it reports and lets the turn end, so a ceiling the
 agent can't meet never traps it.
 
@@ -21,14 +24,13 @@ from __future__ import annotations
 import json
 import shlex
 import subprocess
-import tempfile
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from house_rules.catalog import RuleSet, load_rule_set
+from house_rules.catalog import load_rule_set
 from house_rules.check import bare_problem, evaluate
 from house_rules.config import Settings, find_root, load_settings
 from house_rules.constants import (
@@ -39,11 +41,19 @@ from house_rules.constants import (
     HookMode,
     PayloadKey,
 )
-from house_rules.scan import Finding, scan_file, scan_repo
+from house_rules.history import HEAD, commit_of, file_at, git, new_findings
+from house_rules.scan import (
+    BareIgnore,
+    Finding,
+    bare_ignores,
+    scan_copies,
+    scan_file,
+    scan_repo,
+)
 
-_GIT: Final[str] = "git"
-_HEAD_PREFIX: Final[str] = "HEAD:./"
-_CHANGED: Final[tuple[str, ...]] = ("diff", "--name-only", "--relative", "HEAD", "--")
+_CHANGED: Final[tuple[str, ...]] = ("diff", "--name-only", "--relative", HEAD, "--")
+#: With no commit to differ from, every tracked file is a change.
+_TRACKED: Final[tuple[str, ...]] = ("ls-files", "--cached", "--")
 _UNTRACKED: Final[tuple[str, ...]] = (
     "ls-files",
     "--others",
@@ -138,13 +148,14 @@ def run_hook(mode: HookMode, text: str, fallback_cwd: Path) -> HookOutcome:
 
 
 def edit(hook_input: HookInput) -> HookOutcome:
-    """Block an edit that raised a rule's count in the edited file.
+    """Block an edit that raised a rule's count, or added a bare ignore comment.
 
     Args:
         hook_input: The hook's input.
 
     Returns:
-        Exit 2 with each risen rule's new findings, else exit 0.
+        Exit 2 with each risen rule's new findings and each new bare
+        comment, else exit 0. With no commit to compare with, exit 0.
     """
     if hook_input.file_path is None:
         return HookOutcome()
@@ -158,66 +169,40 @@ def edit(hook_input: HookInput) -> HookOutcome:
         relative = path.relative_to(root.resolve()).as_posix()
     except ValueError:
         return HookOutcome()
-    if not settings.is_scanned(relative):
+    head = commit_of(root, HEAD)
+    if head is None or not settings.is_scanned(relative):
         return HookOutcome()
     now = scan_file(settings, rule_set, root, relative)
-    before = _scan_head(settings, rule_set, relative)
-    report = _risen(relative, now, before)
+    now_text = path.read_text(encoding=TEXT_ENCODING, errors="replace")
+    text = file_at(root, head, relative)
+    before = scan_copies(settings, rule_set, {relative: text}) if text else []
+    report = _risen(relative, now.findings, before, now_text, text or "")
+    if now.scanned:
+        added = _new_bare(relative, now_text, text)
+        report += [bare_problem(ignore) for ignore in added]
     if not report:
         return HookOutcome()
     return HookOutcome(code=HOOK_BLOCK, stderr="\n".join([*report, _EDIT_ADVICE]))
 
 
-def _scan_head(settings: Settings, rule_set: RuleSet, relative: str) -> list[Finding]:
-    """Scan HEAD's copy of a file with the same rules.
-
-    The copy goes under the same relative path in a temporary folder, so a
-    local rule's path globs match it as they match the file.
-
-    Args:
-        settings: The repo's settings.
-        rule_set: The rules.
-        relative: The file, relative to the repo root.
-
-    Returns:
-        Its findings at HEAD; none for a file HEAD doesn't have.
-    """
-    text = _at_head(settings.root, relative)
-    if text is None:
-        return []
-    with tempfile.TemporaryDirectory() as folder:
-        copy = Path(folder) / relative
-        copy.parent.mkdir(parents=True, exist_ok=True)
-        copy.write_text(text, encoding=TEXT_ENCODING)
-        return scan_file(settings, rule_set, Path(folder), relative)
-
-
-def _at_head(root: Path, relative: str) -> str | None:
-    """The file as HEAD has it.
-
-    Args:
-        root: The repo root.
-        relative: The file, relative to the root.
-
-    Returns:
-        Its text at HEAD, or None for a file HEAD doesn't have.
-    """
-    shown = _git(root, ("show", f"{_HEAD_PREFIX}{relative}"))
-    return shown.stdout if shown.returncode == EXIT_OK else None
-
-
 def _risen(
-    relative: str, now: Sequence[Finding], before: Sequence[Finding]
+    relative: str,
+    now: Sequence[Finding],
+    before: Sequence[Finding],
+    now_text: str,
+    before_text: str,
 ) -> list[str]:
     """Report each rule whose count rose, with its new findings.
 
-    A finding is new when HEAD's copy has fewer matches of the same rule and
-    the same code; when the code moved, every finding of the rule is listed.
+    `house_rules.history.new_findings` says which findings HEAD's copy
+    doesn't have, as `check --base` does.
 
     Args:
         relative: The file, relative to the repo root.
         now: The file's findings now.
         before: Its findings at HEAD.
+        now_text: The file's text now.
+        before_text: Its text at HEAD; empty for a file HEAD doesn't have.
 
     Returns:
         The report's lines; empty when no count rose.
@@ -227,18 +212,37 @@ def _risen(
     risen = sorted(
         rule for rule in now_counts if now_counts[rule] > before_counts[rule]
     )
-    new = Counter((f.rule_id, f.text) for f in now)
-    new.subtract(Counter((f.rule_id, f.text) for f in before))
+    added = new_findings(now, before, now_text, before_text)
     lines: list[str] = []
     for rule_id in risen:
         lines.append(
             f"{relative}: {rule_id} has {now_counts[rule_id]} findings in this "
             f"file, {before_counts[rule_id]} at HEAD."
         )
-        listed = [f for f in now if f.rule_id == rule_id and new[(rule_id, f.text)] > 0]
-        for finding in listed or [f for f in now if f.rule_id == rule_id]:
-            lines.append(f"  line {finding.line}: {finding.message}")
+        lines += [
+            f"  line {f.line}: {f.message}" for f in added if f.rule_id == rule_id
+        ]
     return lines
+
+
+def _new_bare(relative: str, now: str, before: str | None) -> list[BareIgnore]:
+    """The ignore comments naming no rule that HEAD's copy has fewer of.
+
+    Args:
+        relative: The file, relative to the repo root.
+        now: The file's text now.
+        before: Its text at HEAD; None for a file HEAD doesn't have.
+
+    Returns:
+        Each new bare comment; none when the file has no more than at HEAD.
+    """
+    current = bare_ignores(relative, now)
+    earlier = bare_ignores(relative, before or "")
+    if len(current) <= len(earlier):
+        return []
+    added = Counter(ignore.text for ignore in current)
+    added.subtract(Counter(ignore.text for ignore in earlier))
+    return [ignore for ignore in current if added[ignore.text] > 0]
 
 
 def stop(hook_input: HookInput) -> HookOutcome:
@@ -327,25 +331,11 @@ def _changed_files(root: Path) -> list[str] | None:
         root: The repo root.
 
     Returns:
-        Their paths relative to the root, or None when git can't say.
+        Their paths relative to the root, or None when git can't say. With
+        no commit yet, every file git tracks or could track.
     """
-    changed = _git(root, _CHANGED)
-    untracked = _git(root, _UNTRACKED)
+    changed = git(root, _CHANGED if commit_of(root, HEAD) else _TRACKED)
+    untracked = git(root, _UNTRACKED)
     if changed.returncode != EXIT_OK or untracked.returncode != EXIT_OK:
         return None
     return [*changed.stdout.splitlines(), *untracked.stdout.splitlines()]
-
-
-def _git(root: Path, arguments: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    """Run a read-only git command in the repo.
-
-    Args:
-        root: The repo root.
-        arguments: git's arguments.
-
-    Returns:
-        The finished process.
-    """
-    return subprocess.run(  # noqa: S603 - git with fixed, read-only arguments
-        [_GIT, *arguments], cwd=root, capture_output=True, text=True, check=False
-    )

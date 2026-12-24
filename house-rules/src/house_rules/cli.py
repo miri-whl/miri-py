@@ -1,7 +1,8 @@
 """The `house-rules` command.
 
 - `check` scans, counts per rule, and fails above a ceiling, on a rule with
-  no ceiling or a stale one, or on a bare ignore comment.
+  no ceiling or a stale one, or on a bare ignore comment. `--base REF` lists
+  and marks only the findings REF doesn't have, for CI on a pull request.
 - `baseline [ID ...]` records today's count and revision as the ceiling.
 - `rules` lists every rule: origin, on or off, ceiling, count, revision.
 - `config` writes the merged sgconfig.yml into `.house-rules/` for the editor.
@@ -27,6 +28,7 @@ from house_rules.check import (
     render_json,
     render_text,
     rule_rows,
+    with_base,
 )
 from house_rules.config import (
     Ceiling,
@@ -52,6 +54,7 @@ from house_rules.constants import (
     HookMode,
     OutputFormat,
 )
+from house_rules.history import GitError, new_since, require_commit
 from house_rules.hooks import run_hook
 from house_rules.scan import ScanError, scan_repo, write_sgconfig
 
@@ -97,6 +100,12 @@ def _parser() -> argparse.ArgumentParser:
         default=str(OutputFormat.TEXT),
         help="text for people, github for CI annotations, json for scripts",
     )
+    check.add_argument(
+        "--base",
+        metavar="REF",
+        help="list and mark only the findings REF's copy of their file lacks; "
+        "the verdict stays the same (for CI on a pull request)",
+    )
     baseline = commands.add_parser(
         Command.BASELINE, help=f"record today's counts as ceilings in {CONFIG_FILE}"
     )
@@ -128,29 +137,38 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _hook(HookMode(arguments.mode))
     try:
         if command is Command.CHECK:
-            return _check(OutputFormat(arguments.format))
+            return _check(OutputFormat(arguments.format), arguments.base)
         if command is Command.BASELINE:
             return _baseline([str(rule_id) for rule_id in arguments.ids])
         if command is Command.RULES:
             return _rules()
         return _config()
-    except (ConfigError, ScanError) as error:
+    except (ConfigError, GitError, ScanError) as error:
         print(f"{DIST_NAME}: {error}", file=sys.stderr)
         return EXIT_ERROR
 
 
-def _check(output: OutputFormat) -> int:
+def _check(output: OutputFormat, base: str | None) -> int:
     """Scan the repo and judge it against its ceilings.
 
     Args:
         output: How to print the report.
+        base: A ref to compare the failing rules' findings with, so the
+            report shows only the new ones; None to show them all.
 
     Returns:
         0 when the check passed, 1 when it failed.
+
+    Raises:
+        GitError: git can't find the base.
     """
     settings = load_settings(find_root(Path.cwd()))
+    commit = None if base is None else require_commit(settings.root, base)
     rule_set = load_rule_set(settings)
     report = evaluate(settings, rule_set, scan_repo(settings, rule_set))
+    if base is not None and commit is not None:
+        new = new_since(settings, rule_set, commit, report.failing_findings())
+        report = with_base(report, base, new)
     print(_RENDERERS[output](report))
     return EXIT_OK if report.ok else EXIT_FAILED
 

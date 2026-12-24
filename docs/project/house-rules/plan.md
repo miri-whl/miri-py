@@ -1,9 +1,11 @@
 # House rules: one ast-grep rule set for miri-py, arghos and wayfinder
 
 **Status**: 🚧 H0 built on December 23 (package, runner and CI job), H0b (an agent-ready wheel and its user
-guide) after it, and H1 (the rules, drafted beside their scripts and matched to them) after that; H2 is next
+guide) after it, and H1 (the rules, drafted beside their scripts and matched to them) after that. H1b (ready for
+other teams: three runner fixes and the README) built on December 24. H2 and H3 come next, and the owner
+tags `house-rules-v0.1.0` once H3 is committed (decision 17).
 **Priority**: MEDIUM. It replaces gates that already work, and they keep running until it lands.
-**Estimated duration**: seven steps; H2 is one commit per rule
+**Estimated duration**: eight steps; H2 is one commit per rule
 **Branch**: `feat/shared-layout-j4-rules` (the owner keeps one branch)
 **Predecessor**: `docs/project/type-sweep/plan.md`, whose T0 built the gates and hooks this package generalises
 
@@ -81,6 +83,25 @@ The owner answered the open questions the same day:
     10 sites where ANN401 sees 2, and miri-py's other import rules already live in `tests/unit/test_layout.py` and
     `tests/unit/test_layers.py`. Revisit import-linter if arghos or wayfinder need import contracts.
 
+## Decided by the owner on December 24
+
+Other teams are waiting for the package, so what they need comes before the steps that only move miri-py's own gates.
+
+13. **Order.** H1b comes before H2 and H3: fix the three runner bugs H0b found, write the README, check an install
+    from a scratch repo, and then tag `house-rules-v0.1.0`. The tag follows H1b instead of waiting for H3. The owner
+    tags.
+14. **CI marks (bug 1).** `check` gains `--base REF`. Each file that holds a finding of a failing rule is compared
+    with the same file at REF, the way the edit hook compares with HEAD, and only the new findings are listed and
+    marked. A file REF doesn't have counts all its findings as new. The verdict and the exit code don't change with
+    `--base`, and without it `check` behaves as before. A REF git can't resolve is an error, exit 2.
+15. **Bare comments in the edit hook (bug 2).** The edit hook also blocks when the edited file has more bare
+    `# ast-grep-ignore` comments than HEAD's copy, with the message `check` gives for one.
+16. **No commit yet (bug 3).** With no HEAD, the edit hook exits 0 and prints nothing. The Stop hook and CI still
+    run the full check.
+17. **The tag waits for H3.** Later the same day, the owner chose to hand the package to other teams only once
+    miri-py runs on it, so the tag follows H3 again, as before decision 13. H1b still comes first, and H2 and H3
+    follow it.
+
 ## What was checked, and how
 
 The facts in this section were checked on December 23 in a scratch virtualenv with `ast-grep-cli` 0.51.4. Draft rules lived in
@@ -111,7 +132,7 @@ between runs: bare containers went from 39 to 38, and the script and the rule mo
 ```
 house-rules/
   pyproject.toml              name house-rules, its own version, depends on ast-grep-cli==0.51.4
-  README.md                   the adoption guide (step H4), pointing into docs/
+  README.md                   the adoption guide (step H1b), pointing into docs/
   sgconfig.yml                for development only: ruleDirs and testConfigs below
   src/house_rules/
     sgconfig.yml              shipped: ruleDirs: [rules]
@@ -125,6 +146,7 @@ house-rules/
     config.py                 reads the consumer's house-rules.toml
     scan.py                   writes the merged sgconfig, runs ast-grep, counts per rule
     hooks.py                  the Claude Code edit and stop modes
+    history.py                reads a file as a commit has it, and sorts new findings from old (H1b)
   rule-tests/<id>-test.yml    valid and invalid cases per rule
   rule-tests/__snapshots__/
   tests/                      pytest for the runner
@@ -144,9 +166,9 @@ branch. Other teams run a tagged release.
 
 | Command | What it does |
 |---|---|
-| `house-rules check` | Scans the configured paths with shipped and local rules, counts per rule, and fails on a count above its ceiling, a rule with no ceiling, a rule whose revision is newer than its recorded ceiling, or a bare `# ast-grep-ignore` with no rule id. Under a ceiling it passes and says to lower it, as the scripts do now. `--format github` prints annotations for CI. |
+| `house-rules check` | Scans the configured paths with shipped and local rules, counts per rule, and fails on a count above its ceiling, a rule with no ceiling, a rule whose revision is newer than its recorded ceiling, or a bare `# ast-grep-ignore` with no rule id. Under a ceiling it passes and says to lower it, as the scripts do now. `--format github` prints annotations for CI. `--base REF` lists and marks only the failing rules' findings that REF's copy of their file lacks (H1b). |
 | `house-rules baseline [ID ...]` | Writes the current count and revision into the ceilings table for the named rules, or for every rule without one. Meant for a deliberate PR. |
-| `house-rules hook edit` | Claude Code PostToolUse. Reads the hook's JSON on stdin, scans the edited file as it is and as HEAD has it, and exits 2 with the rule, line and message for each rule whose count rose. |
+| `house-rules hook edit` | Claude Code PostToolUse. Reads the hook's JSON on stdin, scans the edited file as it is and as HEAD has it, and exits 2 with the rule, line and message for each rule whose count rose, and for each bare `# ast-grep-ignore` the edit added. With no HEAD it exits 0. |
 | `house-rules hook stop` | Claude Code Stop. If a file under the configured paths differs from HEAD, runs `check` and then the repo's own extra commands; exits 2 the first time and only reports when `stop_hook_active` is set. |
 | `house-rules rules` | Lists every rule: shipped or local, on or off, ceiling, current count, revision. |
 | `house-rules config` | Writes the merged sgconfig.yml into `.house-rules/` (gitignored) for the editor's language server and for one-off `ast-grep run` or rewrites. |
@@ -410,14 +432,14 @@ repeating it.
 - house-rules sets ruff's `combine-as-imports`, so the import block `miri build` writes passes ruff as written.
   Without it, ruff splits the block into seven imports.
 - `check` printed "1 rules". It now says "1 rule".
-- Still to fix, in the step named:
-  - H2: when a rule goes one over its ceiling, `check` lists every finding of that rule, so `--format github`
-    marks every line, 84 on the miri-py trial, for one new finding. It should mark the new findings, as the edit
-    hook does.
-  - H3: the edit hook compares counts only, so an edit that adds a bare `# ast-grep-ignore` passes it (the
-    count falls). The stop hook and CI catch it. The edit hook could check the edited file's bare comments.
-  - H3: in a repo with no commit yet, the edit hook has no HEAD to compare with, and treats every finding in the
-    file as new.
+- Three runner bugs found here were first left to H2 and H3. The owner moved them into H1b on December 24, and
+  H1b fixed them:
+  - When a rule went one over its ceiling, `check` listed every finding of that rule, so `--format github` marked
+    every line, 84 on the miri-py trial, for one new finding. `check --base REF` now marks only the new ones.
+  - The edit hook compared counts only, so an edit that added a bare `# ast-grep-ignore` passed it (the count
+    fell). It now also blocks on a bare comment HEAD's copy lacks.
+  - In a repo with no commit yet, the edit hook had no HEAD to compare with, and treated every finding in the file
+    as new. It now exits 0 there.
 - In miri itself: after `miri build --output-dir dist`, the "next steps" panel named an older wheel already in
   `dist/` instead of the one just built.
 
@@ -514,6 +536,55 @@ Building it settled these points:
   the index links it. `getting-started.md` now shows `check` on miri-py's two trees with the shipped rules, and
   `local-rules.md` gained "Testing a local rule".
 
+### H1b. Ready for other teams
+
+Added on December 24 (decisions 13 to 16), so the teams waiting for the package can start before miri-py moves its
+own gates.
+
+- [x] `check --base REF`: list and mark only the findings REF's copy of their file lacks; the verdict stays.
+- [x] The edit hook blocks on a bare `# ast-grep-ignore` that HEAD's copy lacks.
+- [x] With no HEAD, the edit hook exits 0, and the Stop hook still runs the whole check.
+- [x] `house-rules/README.md` for other teams, short and pointing into `docs/`: install, `house-rules.toml`, the
+      three places to call the runner, a local rule, proposing a shared rule, and upgrading. It is the wheel's long
+      description.
+- [x] The user guide covers `--base` and both hook changes.
+- [x] Done when: a scratch git repo outside miri-py installs the package from the folder with pip, records its
+      ceilings with `baseline`, passes `check`, marks only a second commit's one new finding with `check --format
+      github --base <ref>`, and has its edit hook block a bare comment; the package's tests, ruff, mypy and rule
+      tests pass, and the wheel still scores conformance 98 and health 99.8 with no MUST failure. A git-URL install
+      of the tag waits for the owner's tag (H4).
+
+#### What H1b built
+
+`--base` lives in `check` (`cli.py`, `check.py`), and the comparison it shares with the edit hook moved into a new
+module, `history.py`. Both read a copy with `git show <commit>:./<path>`, scan the copies with the same rules in one
+run (`scan.scan_copies`), and call `history.new_findings`. `Report` gained `base` and `new_findings`, so the JSON
+keeps every finding under `findings` and adds the new ones beside them; `Report.shown_findings()` is what the text and
+GitHub formats list. When a rule is over its ceiling and nothing is new since REF, the report says so in a line of its
+own. A REF git can't resolve stops `check` with exit 2 and names `fetch-depth: 0` as the fix.
+
+Building it settled these points:
+
+- Comparing by matched code alone, as the H0 edit hook did, is too coarse for `--base`. `bare-container-annotation`
+  matches the bare name, so one more `dict` in a file of `dict`s would have marked every `dict` in the file. The
+  comparison now traces each unchanged line through a line diff (`difflib`). A finding is old when the copy has the
+  same match on the traced line. A finding on a line the edit wrote is old only when the copy lost a match of the same
+  rule and code elsewhere, as moved code does. The edit hook uses the same function, which replaces H0's rule of
+  listing every finding whose code HEAD's copy has fewer of.
+- The Stop hook was silent in a repo with no commit too: `git diff HEAD` fails there, and the hook read that as
+  "git can't say". With no HEAD it now counts every tracked and untracked file as changed, so decision 16 holds.
+- The edit hook reads bare comments only in a file ast-grep scanned, as `check` does. ast-grep 0.51.4 gives Markdown
+  a language, so a bare comment in a `.md` file under `paths` blocks in both, and one in a `.txt` file in neither.
+- The README is the wheel's long description (`readme = "README.md"`), and a package test checks that its links
+  reach files in the folder and that it names no other repo and no real remote.
+- The scratch install, in a git repo built with `git fast-import`: `pip install <worktree>/house-rules`, `baseline`
+  recorded `bare-container-annotation` at 7, `check` passed, and a second commit adding one more bare `dict` failed
+  with 8 marks without `--base` and 1 mark (line 13) with `--base base`. The edit hook blocked an edit that put a bare
+  comment on a line with two findings, which the earlier hook let through. In a repo with no commit, the edit hook
+  exited 0 where the earlier one exited 2, and the Stop hook exited 2 where the earlier one exited 0.
+- The package has 100 tests, up from 80. The rebuilt wheel scores conformance 98 and health 99.8 with no MUST
+  failure; the one failure is still MIRI-PY-045.
+
 ### H2. Switch the gates, one rule per commit
 
 Order: `raw-json-dict` (at 0, the least risk), `any-in-annotation`, `bare-container-annotation`,
@@ -524,7 +595,8 @@ landed.
       `ci.yml` (the first commit only), removes the old script's line from both, and deletes the script unless
       something else imports it.
 - [ ] `bare_generic_audit.py` is deleted last, because `scripts/claude_hooks.py:42` imports from it.
-- [ ] CI's step uses `--format github`, which marks the lines in the PR.
+- [ ] CI's step uses `--format github`, which marks the lines in the PR, with `--base origin/<target branch>` on a
+      pull request, and a checkout with `fetch-depth: 0` so the target branch is there.
 - [ ] Done when: `make audits` and CI run `house-rules check` once, and no ast-grep-shaped script is left in
       `scripts/`.
 
@@ -536,12 +608,13 @@ landed.
 - [ ] Done when: in a real Claude session, an edit that adds a bare `dict` annotation is blocked with the rule's
       message, an edit to a file with old findings is not, and a turn that leaves a gate failing is held once.
 
-### H4. First release and the adoption guide
+### H4. First release
 
-- [ ] `house-rules/README.md` for other teams, short and pointing into `docs/` (H0b): install, `house-rules.toml`,
-      the three places to call the runner, how to add a local rule, how to propose a shared one, and the upgrade
-      path in Versioning.
-- [ ] Tag `house-rules-v0.1.0` on the commit where H3 is green.
+The README moved into H1b. Decision 13 moved the tag to follow H1b, and decision 17 moved it back after H3, so the
+teams start on a package miri-py already runs on.
+
+- [x] `house-rules/README.md` for other teams (built in H1b).
+- [ ] The owner tags `house-rules-v0.1.0` on the commit where H3 is green.
 - [ ] Done when: a scratch repo outside miri-py installs the tag with Poetry and `house-rules check` runs in it.
 
 ### H5. Pilot in one other repo
@@ -560,7 +633,8 @@ landed.
    `"house-rules @ git+<miri-py's remote>@house-rules-v0.1.0#subdirectory=house-rules"`.
    Add it in its own PR at a quiet moment, because `poetry install` downgrades anything newer than the lock.
 3. Run `house-rules baseline` and commit `house-rules.toml`. Every shipped rule starts at today's count.
-4. Call `house-rules check` from a local pre-commit hook and from CI, with `--format github` in CI.
+4. Call `house-rules check` from a local pre-commit hook and from CI. In CI use `--format github`, and on a pull
+   request `--base origin/<target branch>`, with a checkout that fetches the target branch (`fetch-depth: 0`).
 5. Add `house-rules hook edit` (PostToolUse, matcher `Edit|Write|MultiEdit`) and `house-rules hook stop` (Stop) to
    `.claude/settings.json`.
 6. Optionally run `house-rules config` and point the editor's ast-grep extension at `.house-rules/sgconfig.yml`.

@@ -94,6 +94,29 @@ def test_edit_blocks_a_finding_the_edit_added(
     assert "line 1:" not in err
 
 
+def test_edit_lists_only_the_line_it_wrote(
+    repo: FixtureRepo,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One more copy of old code is listed on its line, and the old one isn't.
+
+    Args:
+        repo: The fixture repo.
+        capsys: pytest's output capture.
+        monkeypatch: pytest's patcher.
+    """
+    repo.write(SOURCE, "print(1)\n")
+    repo.snapshot()
+    repo.write(SOURCE, "print(1)\nprint(1)\n")
+
+    code, _, err = run_hook(capsys, monkeypatch, "edit", edit_payload(repo, SOURCE))
+
+    assert code == 2
+    assert "line 2: Call the logger, not print." in err
+    assert "line 1:" not in err
+
+
 def test_edit_lets_old_findings_be(
     repo: FixtureRepo,
     capsys: pytest.CaptureFixture[str],
@@ -299,3 +322,135 @@ def test_stop_passes_a_clean_turn(
     repo.write(SOURCE, "print(1)\n")
 
     assert run_hook(capsys, monkeypatch, "stop", stop_payload(repo)) == (0, "", "")
+
+
+def test_edit_blocks_a_bare_ignore_the_edit_added(
+    repo: FixtureRepo,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A bare comment that lowers the count still blocks, with check's message.
+
+    Args:
+        repo: The fixture repo.
+        capsys: pytest's output capture.
+        monkeypatch: pytest's patcher.
+    """
+    repo.write(SOURCE, "print('old')\n")
+    repo.snapshot()
+    repo.write(SOURCE, "print('old')  # ast-grep-ignore\n")
+
+    code, _, err = run_hook(capsys, monkeypatch, "edit", edit_payload(repo, SOURCE))
+
+    assert code == 2
+    assert (
+        "src/app.py:1: `# ast-grep-ignore` names no rule, so it hides every rule "
+        "on its line. Name one: `# ast-grep-ignore: <id>`." in err
+    )
+    assert "findings in this file" not in err
+
+
+def test_edit_lets_a_bare_ignore_head_has_be(
+    repo: FixtureRepo,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A bare comment HEAD already has doesn't block an edit elsewhere.
+
+    Args:
+        repo: The fixture repo.
+        capsys: pytest's output capture.
+        monkeypatch: pytest's patcher.
+    """
+    repo.write(SOURCE, "print('old')  # ast-grep-ignore\n")
+    repo.snapshot()
+    repo.write(SOURCE, "import logging\nprint('old')  # ast-grep-ignore\n")
+
+    code, out, err = run_hook(capsys, monkeypatch, "edit", edit_payload(repo, SOURCE))
+
+    assert (code, out, err) == (0, "", "")
+
+
+def test_edit_blocks_a_bare_ignore_in_a_new_file(
+    repo: FixtureRepo,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A file HEAD doesn't have counts its bare comments from zero.
+
+    Args:
+        repo: The fixture repo.
+        capsys: pytest's output capture.
+        monkeypatch: pytest's patcher.
+    """
+    repo.write("src/new.py", "x = 1  # ast-grep-ignore\n")
+
+    code, _, err = run_hook(
+        capsys, monkeypatch, "edit", edit_payload(repo, "src/new.py")
+    )
+
+    assert code == 2
+    assert "src/new.py:1: `# ast-grep-ignore` names no rule" in err
+
+
+def test_edit_reads_no_comment_in_a_file_no_rule_reads(
+    repo: FixtureRepo,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A bare comment in a file ast-grep skips is left alone, as `check` does.
+
+    ast-grep reads no `.txt` file, so `check` never sees the comment either.
+
+    Args:
+        repo: The fixture repo.
+        capsys: pytest's output capture.
+        monkeypatch: pytest's patcher.
+    """
+    repo.write("src/notes.txt", "# ast-grep-ignore\n")
+
+    code, _, err = run_hook(
+        capsys, monkeypatch, "edit", edit_payload(repo, "src/notes.txt")
+    )
+
+    assert (code, err) == (0, "")
+
+
+def test_edit_stays_silent_with_no_commit(
+    unborn_repo: FixtureRepo,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With no HEAD to compare with, the edit hook lets every edit pass.
+
+    Args:
+        unborn_repo: The fixture repo, with no commit.
+        capsys: pytest's output capture.
+        monkeypatch: pytest's patcher.
+    """
+    unborn_repo.write(SOURCE, "print(1)  # ast-grep-ignore\nprint(2)\n")
+
+    result = run_hook(capsys, monkeypatch, "edit", edit_payload(unborn_repo, SOURCE))
+
+    assert result == (0, "", "")
+
+
+def test_stop_still_checks_with_no_commit(
+    unborn_repo: FixtureRepo,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With no HEAD, every file is new, so the stop hook runs the whole check.
+
+    Args:
+        unborn_repo: The fixture repo, with no commit.
+        capsys: pytest's output capture.
+        monkeypatch: pytest's patcher.
+    """
+    unborn_repo.write("house-rules.toml", CEILING_ONE)
+    unborn_repo.write(SOURCE, "print(1)\nprint(2)\n")
+
+    code, _, err = run_hook(capsys, monkeypatch, "stop", stop_payload(unborn_repo))
+
+    assert code == 2
+    assert "no-print: 2 findings, above the ceiling of 1" in err
