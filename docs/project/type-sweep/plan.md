@@ -96,8 +96,9 @@ green, and lowers the loose ceiling to what it measures.
       are a ceiling each step lowers, not a gate at 0.
 - [x] The two generated `_miri.py` copies are not counted: the template writes them into every producer's
       package, and a finding in a copy is a finding in the template. The template followed the standard's own
-      example (`def get_agent_metadata() -> Dict`) until the owner chose `dict[str, Any]` on December 23. A
-      test now holds the module it writes to mypy --strict and ruff.
+      example (`def get_agent_metadata() -> Dict`) until December 24. It now returns `dict[str, JsonValue]`,
+      with a `JsonValue` of its own, since it can't import miri's. A test holds the module it writes to no
+      `Any`, mypy --strict and ruff.
 - [x] All three in `ci.yml` and `make audits`.
 - [x] `.pre-commit-config.yaml` runs CI's commands (ruff with pyproject's rules, mypy, `make audits`, fast
       tests) and is installed in this clone. Its ruff hook had carried its own ignore list, which switched

@@ -42,8 +42,12 @@ BUILD_ARGS: Final[tuple[str, ...]] = ("build", "--format", "wheel", "--output")
 GENERATED_PACKAGE: Final[str] = "consumer"
 GENERATED_MODULE: Final[str] = "_miri.py"
 METADATA_FUNCTION: Final[str] = "get_agent_metadata"
-#: What `get_agent_metadata` returns: documents keyed by filename.
-METADATA_ANNOTATION: Final[str] = "dict[str, Any]"
+#: What `get_agent_metadata` returns: documents keyed by filename, each a
+#: JSON value of the module's own `JsonValue` type.
+METADATA_ANNOTATION: Final[str] = "dict[str, JsonValue]"
+#: The name the module must never use: miri's code holds no `Any`, and the
+#: module it writes into other packages holds none either.
+FORBIDDEN_NAME: Final[str] = "Any"
 #: mypy at its strictest, with no config file, so the project's own
 #: settings neither loosen nor break the check.
 MYPY_ARGS: Final[tuple[str, ...]] = (
@@ -196,13 +200,14 @@ class TestTheGeneratedDiscoveryModule:
     The template annotated `get_agent_metadata() -> dict`, after the
     standard's own example. A bare `dict` means `Any` inside to every
     caller, and mypy's `--strict` refuses it, so each producer that runs
-    strict had to exempt the module miri wrote into its package.
+    strict had to exempt the module miri wrote into its package. The
+    module now defines its own JSON type, because it can't import miri's.
     """
 
     def test_the_metadata_is_annotated_as_documents_by_filename(
         self, generated_module: Path
     ) -> None:
-        """`get_agent_metadata` returns `dict[str, Any]`, not a bare `dict`.
+        """`get_agent_metadata` returns `dict[str, JsonValue]`, not a bare `dict`.
 
         Args:
             generated_module: The module the generator wrote.
@@ -216,6 +221,39 @@ class TestTheGeneratedDiscoveryModule:
 
         assert function.returns is not None
         assert ast.unparse(function.returns) == METADATA_ANNOTATION
+
+    def test_it_names_no_any(self, generated_module: Path) -> None:
+        """No annotation in the module falls back to `Any`.
+
+        Args:
+            generated_module: The module the generator wrote.
+        """
+        tree = ast.parse(generated_module.read_text(encoding="utf-8"))
+        names = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+        attributes = {
+            node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)
+        }
+
+        assert FORBIDDEN_NAME not in names | attributes
+
+    def test_it_imports_without_its_type_names(self, generated_module: Path) -> None:
+        """`JsonValue` exists only for type checkers; the import still works.
+
+        The alias sits under `TYPE_CHECKING`, so importing the module must
+        not evaluate any annotation that names it.
+
+        Args:
+            generated_module: The module the generator wrote.
+        """
+        result = subprocess.run(
+            [sys.executable, "-c", "import _miri; _miri.get_agent_metadata()"],
+            cwd=generated_module.parent,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert result.returncode == 0, result.stderr
 
     @pytest.mark.slow
     def test_it_passes_mypy_strict(self, generated_module: Path) -> None:

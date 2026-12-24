@@ -58,7 +58,7 @@ TOP_FILES = 15
 # its output. A finding in a copy is a finding in the template, and no audit
 # reads the template, because it is not a `.py` file. So the template has a
 # test of its own (tests/unit/core/generation/test_templates.py), which
-# holds the module it writes to `dict[str, Any]`, mypy --strict and ruff,
+# holds the module it writes to no `Any`, mypy --strict and ruff,
 # and the copies are not counted here, in `untyped_audit.py`,
 # `raw_json_dict_audit.py` or `house-rules.toml`.
 GENERATED = frozenset({"_miri.py"})

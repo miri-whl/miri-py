@@ -167,8 +167,8 @@
         "file": "_miri.py",
         "parameters": [],
         "purpose": "All agent-metadata documents, keyed by filename (empty if stripped).",
-        "returns": "dict[str, Any]",
-        "signature": "get_agent_metadata() -> dict[str, Any]",
+        "returns": "dict[str, JsonValue]",
+        "signature": "get_agent_metadata() -> dict[str, JsonValue]",
         "type": "function"
       },
       "get_docs_dir": {

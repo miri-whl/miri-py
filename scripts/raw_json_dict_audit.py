@@ -45,10 +45,11 @@ RAW = ("dict[str, JsonValue]", "dict[str, Any]", "Dict[str, JsonValue]")
 # `_miri.py` is the discovery module generate writes into every producer's
 # package, from `templates/discovery_module.py.tmpl`; these two copies are
 # its output. It runs in packages that do not depend on miri, so it cannot
-# import an alias, and its `dict[str, Any]` is the template's, which has a
-# test of its own (tests/unit/core/generation/test_templates.py). So the
-# copies are not counted here, as in `bare_generic_audit.py`,
-# `untyped_audit.py` and `house-rules.toml`.
+# import miri's aliases and defines its own `JsonValue`; its
+# `dict[str, JsonValue]` is the template's, which has a test of its own
+# (tests/unit/core/generation/test_templates.py). So the copies are not
+# counted here, as in `bare_generic_audit.py`, `untyped_audit.py` and
+# `house-rules.toml`.
 GENERATED = frozenset({"_miri.py"})
 
 # The three spellings above are substring-matched, which is why a fourth

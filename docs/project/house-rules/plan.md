@@ -425,9 +425,10 @@ repeating it.
 - miri-py's discovery template, `src/miri_py/templates/discovery_module.py.tmpl`, annotates `get_agent_metadata`
   with a bare `dict`, as the standard's own example does. Strict mypy rejects that in any package `miri build`
   writes it into, house-rules included. `scripts/bare_generic_audit.py:55-61` left changing the template to the
-  owner, because it changes every package miri generates. The owner decided on December 23 to change it to
-  `dict[str, Any]` in a commit of its own. That commit regenerates `src/miri_py/_miri.py` and miri-framework's
-  copy, and `scripts/untyped_audit.py` and `scripts/raw_json_dict_audit.py` now leave the generated copies out,
+  owner, because it changes every package miri generates. The owner decided on December 23 to change it, in a
+  commit of its own, and on December 24 that it uses no `Any`: the module defines its own recursive `JsonValue`
+  for type checkers and returns `dict[str, JsonValue]`. That commit regenerates `src/miri_py/_miri.py` and
+  miri-framework's copy, and `scripts/untyped_audit.py` and `scripts/raw_json_dict_audit.py` now leave the generated copies out,
   as `bare_generic_audit.py` and `house-rules.toml` already did. house-rules' mypy settings exempt
   `house_rules._miri` from `disallow_any_generics` until its own `_miri.py` is regenerated, and nothing else.
 - house-rules sets ruff's `combine-as-imports`, so the import block `miri build` writes passes ruff as written.

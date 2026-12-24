@@ -27,6 +27,10 @@ checkout one at a time, smallest first, and each only after the owner has commit
 3. **Why each agent builds its own venv.** miri-py and house-rules are installed into the main `.venv` in editable
    mode, so a symlinked venv would import the main checkout's code and test nothing the agent wrote. Each worktree
    runs its own `poetry install`. It costs a few minutes per agent.
+4. **Nothing restarts the editor overnight.** Cursor's automatic update restarted it at 02:04 on December 24 and
+   stopped all four agents mid-run. Its user settings now hold `"update.mode": "manual"` and
+   `"extensions.autoUpdate": false`; check they still do. An agent stopped this way keeps its worktree and its
+   transcript: resume it with SendMessage to its id, saying where it stopped.
 
 ## 2. Launch
 
@@ -44,13 +48,15 @@ While they run:
 ```
 You are working unattended in your own git worktree of miri-py (main checkout:
 /Users/bishop/work/patitur/code/miri/miri-py). Read CLAUDE.md first; its conventions apply (no magic values,
-Final constants, frozen pydantic models, minimal Any, Google docstrings with Args/Returns/Raises on everything
+Final constants, frozen pydantic models, no `Any` anywhere (tests included: use a model or the JSON aliases
+in `miri_framework.json_types`), Google docstrings with Args/Returns/Raises on everything
 including tests, files under ~700 lines, Python >=3.11 so no PEP 695, a FEATURE_OF entry in
 tests/unit/test_layout.py for a new module).
 
 ## Setup (first, exactly)
 1. `git switch -c <branch> <BASE>`; confirm with `git log --oneline -1`.
-2. From the worktree root, `poetry install` (plain poetry, cwd the worktree). Then
+2. From the worktree root, `poetry install --with dev --with docs --extras mcp`, CI's own install (plain
+   poetry, cwd the worktree; without the `mcp` extra, qa-quick's mypy fails on `app/mcp/`). Then
    `poetry run python -c "import miri_py, miri_framework, house_rules; print(miri_py.__file__,
    miri_framework.__file__, house_rules.__file__)"` must print paths inside your worktree; if not, stop and report.
 3. `make fixtures`.
@@ -100,16 +106,18 @@ For each agent, in the agreed order:
 1. **Read its report, then check it against the worktree.** A report's figures aren't evidence until checked:
    `git -C <worktree> status --short`, `git -C <worktree> diff`, and read each new file. Rerun the key result
    yourself with a control (the behaviour it fixed, and the old behaviour beside it). Look for scope creep and
-   anything the report left out.
+   anything the report left out, and grep the diff and the new files for an added `Any`: replace each with a real
+   type before the gates.
 2. **Compare bases.** If the main checkout has moved past `<BASE>`, list what changed since with
    `git diff --name-only <BASE> HEAD` and look for the agent's files in it. None of them listed means they copy
    over as they are; a file on both lists is merged by hand.
 3. **Save a copy, then bring the files in.** Copy the agent's changed and new files into the scratchpad first, then
    into the main checkout, file by file, with a line-by-line loop. Never use `git apply --3way` (it stages) or
    `git stash`.
-4. **Run every gate in the main checkout** and fix what fails there before any commit: a conflict with the work
+4. **Run every gate in the main checkout, and fix what fails there before any commit**: a conflict with the work
    committed before it, a gate the worktree passed but the combined tree fails, a finding from step 1. Say in the
-   commit body what was fixed on top of the agent's work.
+   commit body what was fixed on top of the agent's work. A gitignored `src/miri_py/agent-metadata/` older than
+   the change can fail a test that reads it; delete it and the fixture regenerates it.
 5. **Hand the owner the commit command** (`git add . && git commit -m … -m … -m "Co-Authored-By: …"`, no leading
    `cd`; never commit yourself). Bring in the next agent only after "committed".
 6. Relay each open question in plain words, with AskUserQuestion.
