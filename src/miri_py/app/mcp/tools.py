@@ -17,12 +17,12 @@ every other row to the command's own `--describe` annotations.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TypeAlias
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 from ...constants.effects import (
     DESTRUCTIVE_COMMANDS,
@@ -33,6 +33,7 @@ from ...constants.effects import (
     OPEN_WORLD_FLAGS,
 )
 from ...core.json_types import JsonObject
+from ...core.mcp.origin import Relaying
 from ...features.analyze import mcp as analyze
 from ...features.build import mcp as build
 from ...features.doctor import mcp as doctor
@@ -48,6 +49,11 @@ __all__ = ["TOOLS", "Access", "ToolAnswer", "ToolEffects", "ToolSpec"]
 #: What a tool's body returns: a payload the server envelopes, or a
 #: document that is already the command's published form.
 ToolAnswer: TypeAlias = Callable[..., BaseModel | JsonObject]
+#: How a tool's document splits by author, given the document and the
+#: tool's arguments: None when the server wrote all of it (§5.2).
+RelayFinder: TypeAlias = Callable[
+    [JsonObject, Mapping[str, JsonValue]], Relaying | None
+]
 
 ERROR_UNDECLARED_ACCESS = (
     "tool {name} mirrors no command, so it must declare what it does"
@@ -97,6 +103,9 @@ class ToolSpec:
         flags: The command's flags whose effect the tool takes on, such as
             `--execute` or `--attest`. A tool is as grave as `--describe`
             says its command is with exactly these flags.
+        relays: Splits the tool's document by author, so the strings the
+            server copied rather than wrote go back in blocks of their
+            own; None for a tool whose document is all the server's.
     """
 
     name: str
@@ -106,6 +115,7 @@ class ToolSpec:
     access: Access = Access.AS_COMMAND
     open_world: bool = False
     flags: tuple[str, ...] = ()
+    relays: RelayFinder | None = None
 
     def __post_init__(self) -> None:
         """Refuse a row that would have no hints to take.
@@ -175,6 +185,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("score",),
         access=Access.READS,
         open_world=True,
+        relays=score.relayed_from_wheel,
     ),
     # --- the project ---
     ToolSpec(

@@ -13,16 +13,18 @@ sees only the arguments after it.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+from collections.abc import Mapping
+from pathlib import Path, PurePosixPath
 from typing import Annotated, Final, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ...core.json_types import JsonObject
 from ...core.mcp import background
 from ...core.mcp.arguments import Confirm, PreviousReleases, one_of
 from ...core.mcp.background import LiveRun, RunStatus
 from ...core.mcp.confirm import GatedTool, confirmable, confirmed
+from ...core.mcp.origin import Author, Origin, Relayed, Relaying, relayed_pointer
 from ...core.mcp.reports import LastReport
 from ...core.mcp.workspace import Workspace
 from . import (
@@ -45,6 +47,18 @@ TOKEN_CONSENT: Final[str] = "a confirm token from plan_score_execute"
 KEY_WHEEL_PATH: Final = "wheel_path"
 KEY_PREVIOUS_RELEASES: Final = "previous_releases"
 KEY_COMPARE_TO: Final = "compare_to"
+#: Where a lint report keeps what the wheel says about itself.
+REPORT_ARTIFACT: Final[str] = "artifact"
+#: The artifact's fields a wheel's author wrote as prose, copied from its
+#: METADATA: the server relays them, it did not write them (§5.2). Names
+#: and versions are identifiers the report is about, and stay the
+#: server's.
+RELAYED_ARTIFACT_FIELDS: Final[tuple[str, ...]] = (
+    "summary",
+    "author",
+    "license",
+    "homepage",
+)
 
 
 Wheel = Annotated[
@@ -156,6 +170,87 @@ def score_arguments(
             else None
         ),
         network=network,
+    )
+
+
+class _RelayedArtifact(BaseModel):
+    """The prose fields of a lint report's `artifact`, and the rest kept as it is.
+
+    Attributes:
+        summary: The wheel's METADATA summary.
+        author: Its author.
+        license: Its license.
+        homepage: Its home page.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="allow")
+
+    summary: str | None = None
+    author: str | None = None
+    license: str | None = None
+    homepage: str | None = None
+
+
+class _ScoreReportSlice(BaseModel):
+    """The one part of a lint report the relay reads.
+
+    Attributes:
+        artifact: What the wheel says about itself; None in a failure.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    artifact: _RelayedArtifact | None = None
+
+
+class _ScoreCall(BaseModel):
+    """The one argument of a score call the relay reads.
+
+    Attributes:
+        wheel: The wheel, relative to the project.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    wheel: str
+
+
+def relayed_from_wheel(
+    document: JsonObject, arguments: Mapping[str, JsonValue]
+) -> Relaying | None:
+    """The score report split by author: miri's rendering, and the wheel's own words.
+
+    The report's `artifact` copies the wheel's METADATA summary, author,
+    license and homepage. They are the project's words, so the server
+    returns each in a content block of its own, marked with the wheel it
+    came from, and leaves a pointer in their place (MCP Conformance §5.2).
+
+    Args:
+        document: The lint-report-v1 document the tool returns.
+        arguments: The tool's arguments; `wheel` names the wheel.
+
+    Returns:
+        The split; None for a failure, which has no artifact, or an
+        artifact whose prose fields are empty.
+    """
+    artifact = _ScoreReportSlice.model_validate(document).artifact
+    if artifact is None:
+        return None
+    wheel = _ScoreCall.model_validate(dict(arguments)).wheel
+    origin = Origin(author=Author.PROJECT, source=PurePosixPath(wheel).as_posix())
+    relayed: list[Relayed] = []
+    pointers: dict[str, str] = {}
+    for field in RELAYED_ARTIFACT_FIELDS:
+        text = getattr(artifact, field)
+        if not text:
+            continue
+        relayed.append(Relayed(text=text, origin=origin))
+        pointers[field] = relayed_pointer(len(relayed))
+    if not relayed:
+        return None
+    rendered = {**artifact.model_dump(mode="json", exclude_unset=True), **pointers}
+    return Relaying(
+        rendered={**document, REPORT_ARTIFACT: rendered}, relayed=tuple(relayed)
     )
 
 
