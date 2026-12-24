@@ -19,9 +19,10 @@ RULES: Final[Path] = PACKAGE / "src" / "house_rules" / "rules"
 MANIFEST: Final[Path] = PACKAGE / "src" / "house_rules" / "manifest.json"
 RULE_TESTS: Final[Path] = PACKAGE / "rule-tests"
 README: Final[Path] = PACKAGE / "README.md"
+DOCS: Final[Path] = PACKAGE / "src" / "house_rules" / "docs"
 #: A relative link in the README, such as `(src/house_rules/docs/index.md)`.
 README_LINK: Final[re.Pattern[str]] = re.compile(r"\]\(((?!https?:)[^)#\s]+)\)")
-#: What the README must not name: other repos' names, and a real remote.
+#: What the wheel's own text must not name: other repos' names, and a real remote.
 README_UNSAID: Final[tuple[str, ...]] = (
     "arghos",
     "wayfinder",
@@ -52,6 +53,23 @@ def test_the_readme_is_the_long_description_and_its_links_lead_somewhere() -> No
     assert links
     assert [link for link in links if not (PACKAGE / link).exists()] == []
     assert [word for word in README_UNSAID if word in text.lower()] == []
+
+
+def test_the_wheel_text_names_no_other_repo() -> None:
+    """The summary and every guide page stay as neutral as the README."""
+    project = tomllib.loads((PACKAGE / "pyproject.toml").read_text("utf-8"))
+    texts = {"description": project["project"]["description"]}
+    texts |= {page.name: page.read_text("utf-8") for page in sorted(DOCS.glob("*.md"))}
+
+    named = [
+        (where, word)
+        for where, text in texts.items()
+        for word in README_UNSAID
+        if word in text.lower()
+    ]
+
+    assert len(texts) > 1
+    assert named == []
 
 
 def test_the_shipped_configs_name_folders_that_exist() -> None:
