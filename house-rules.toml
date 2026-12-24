@@ -1,9 +1,8 @@
 # house-rules settings for miri-py (docs/project/house-rules/plan.md).
 # The runner is house-rules/, installed in the dev group by path, so these
 # rules are always the branch's own. `make audits` and CI run
-# `house-rules check` against the ceilings below. Step H2 moves the gates onto
-# it one rule per commit: each commit takes one rule out of `off` and records
-# its ceiling with `house-rules baseline <id>`.
+# `house-rules check` against the ceilings below. Step H2 moved the gates onto
+# it one rule per commit.
 
 # The two source trees the audit scripts walk.
 paths = ["src/miri_py", "miri-framework/src/miri_framework"]
@@ -17,11 +16,7 @@ exclude = ["**/_miri.py"]
 # rules/, because ast-grep reads every YAML file under a rule folder as a rule.
 local-rules = ["house-rules-local/rules"]
 
-# The rules H2 has not switched yet. `check` fails on a rule that is on and
-# has no ceiling, so each waits here until its own commit.
-off = [
-  "outcome-status-compare",
-]
+off = []
 
 [exempt]
 # Where the JSON aliases are declared, as ALIAS_HOMES in the
@@ -52,3 +47,4 @@ bare-container-annotation = { count = 34, revision = 1 }
 isinstance-shape-test = { count = 108, revision = 1 }
 enum-no-str-alias = { count = 7, revision = 1 }
 nested-if-in-loop = { count = 3, revision = 1 }
+outcome-status-compare = { count = 0, revision = 1 }

@@ -276,6 +276,11 @@ jobs:
       # (.claude/skills/engineering-standards/docs/arrow-anti-pattern.mdc).
       # It can't tell a guard from real branching, so it holds a ceiling
       # rather than zero.
+      #
+      # outcome-status-compare, miri-py's own rule in house-rules-local/:
+      # a check's outcome answers passed, failed and skipped, so code that
+      # compares its status with `OutcomeStatus` re-derives what it says.
+      # Type sweep T2 took the count to zero.
       - name: House rules — every rule at or below its ceiling
         env:
           BASE_REF: ${{ github.base_ref }}

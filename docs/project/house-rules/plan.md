@@ -2,8 +2,9 @@
 
 **Status**: 🚧 H0 built on December 23 (package, runner and CI job), H0b (an agent-ready wheel and its user
 guide) after it, and H1 (the rules, drafted beside their scripts and matched to them) after that. H1b (ready for
-other teams: three runner fixes and the README) built on December 24. H2 and H3 come next, and the owner
-tags `house-rules-v0.1.0` once H3 is committed (decision 17).
+other teams: three runner fixes and the README) built on December 24, and H2 (`make audits` and CI on `house-rules
+check`, seven commits) after it. H3 comes next, and the owner tags `house-rules-v0.1.0` once H3 is committed
+(decision 17).
 **Priority**: MEDIUM. It replaces gates that already work, and they keep running until it lands.
 **Estimated duration**: eight steps; H2 is one commit per rule
 **Branch**: `feat/shared-layout-j4-rules` (the owner keeps one branch)
@@ -593,11 +594,12 @@ Order: `raw-json-dict` (at 0, the least risk), `any-in-annotation`, `bare-contai
 `isinstance-shape-test`, `enum-no-str-alias`, `nested-if-in-loop`, then `outcome-status-compare` once T2 has
 landed.
 
-- [ ] Each commit runs `house-rules baseline <id>`, adds one `house-rules check` line to `make audits` and to
+- [x] Each commit runs `house-rules baseline <id>`, adds one `house-rules check` line to `make audits` and to
       `ci.yml` (the first commit only), removes the old script's line from both, and deletes the script unless
       something else imports it.
-- [ ] `bare_generic_audit.py` is deleted last, because `scripts/claude_hooks.py:42` imports from it.
-- [ ] CI's step uses `--format github`, which marks the lines in the PR, with `--base origin/<target branch>` on a
+- [ ] `bare_generic_audit.py` is deleted last, because `scripts/claude_hooks.py:42` imports from it. H3 deletes it
+      with the hook (below).
+- [x] CI's step uses `--format github`, which marks the lines in the PR, with `--base origin/<target branch>` on a
       pull request, and a checkout with `fetch-depth: 0` so the target branch is there.
 - [ ] Done when: `make audits` and CI run `house-rules check` once, and no ast-grep-shaped script is left in
       `scripts/`.
@@ -627,6 +629,7 @@ Before each script was deleted, `scripts/house_rules_parity.py` compared it with
 | 4 | `isinstance-shape-test` | 108, revision 1 | none; only the edit hook counted it | 108 and the hook's 108, equal in every file; 109 when the agent counted, before T3 removed one |
 | 5 | `enum-no-str-alias` | 7, revision 1 | none; no script counted it | no script; the same 7 lines H1 listed |
 | 6 | `nested-if-in-loop` | 3, revision 1 | none; no script counted it | no script; the same 3 lines H1 listed |
+| 7 | `outcome-status-compare` | 0, revision 1 | none; T2's table counted it | no script; 0, with `ConformanceCheck.failed()` listed under its ignore comment |
 
 ### H3. Move the Claude hooks to the runner
 
