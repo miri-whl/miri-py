@@ -312,11 +312,12 @@ jobs:
       - name: Index-position literals — at or below their pinned ceiling
         run: poetry run python scripts/index_literal_audit.py --ceiling 32
 
-      # The three gates below came from the type sweep
-      # (docs/project/type-sweep/plan.md). The two above count
-      # annotations, so `dict[str, Any]` rewritten as `JsonObject` passed
-      # both while the data stayed unmodelled, and 338 isinstance calls
-      # re-tested the shape of values typed Any or JsonValue.
+      # The two gates below came from the type sweep
+      # (docs/project/type-sweep/plan.md), as did the bare-container
+      # house rule. The annotation rules above passed `dict[str, Any]`
+      # rewritten as `JsonObject` while the data stayed unmodelled, and
+      # 338 isinstance calls re-tested the shape of values typed Any or
+      # JsonValue.
       #
       # basedpyright runs with only its three "unnecessary test" rules on
       # (pyproject.toml, [tool.basedpyright]): an isinstance, comparison

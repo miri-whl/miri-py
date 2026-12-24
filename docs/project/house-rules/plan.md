@@ -2,9 +2,9 @@
 
 **Status**: 🚧 H0 built on December 23 (package, runner and CI job), H0b (an agent-ready wheel and its user
 guide) after it, and H1 (the rules, drafted beside their scripts and matched to them) after that. H1b (ready for
-other teams: three runner fixes and the README) built on December 24, and H2 (`make audits` and CI on `house-rules
-check`, seven commits) after it. H3 comes next, and the owner tags `house-rules-v0.1.0` once H3 is committed
-(decision 17).
+other teams: three runner fixes and the README) built on December 24, then H2 (`make audits` and CI on `house-rules
+check`, seven commits) and H3 (the Claude hooks on the runner), checked in a live Claude session on December 24.
+The owner tags `house-rules-v0.1.0` once H3 is committed (decision 17).
 **Priority**: MEDIUM. It replaces gates that already work, and they keep running until it lands.
 **Estimated duration**: eight steps; H2 is one commit per rule
 **Branch**: `feat/shared-layout-j4-rules` (the owner keeps one branch)
@@ -597,12 +597,12 @@ landed.
 - [x] Each commit runs `house-rules baseline <id>`, adds one `house-rules check` line to `make audits` and to
       `ci.yml` (the first commit only), removes the old script's line from both, and deletes the script unless
       something else imports it.
-- [ ] `bare_generic_audit.py` is deleted last, because `scripts/claude_hooks.py:42` imports from it. H3 deletes it
+- [x] `bare_generic_audit.py` is deleted last, because `scripts/claude_hooks.py:42` imports from it. H3 deletes it
       with the hook (below).
 - [x] CI's step uses `--format github`, which marks the lines in the PR, with `--base origin/<target branch>` on a
       pull request, and a checkout with `fetch-depth: 0` so the target branch is there.
-- [ ] Done when: `make audits` and CI run `house-rules check` once, and no ast-grep-shaped script is left in
-      `scripts/`.
+- [x] Done when: `make audits` and CI run `house-rules check` once, and no ast-grep-shaped script is left in
+      `scripts/` (from H3, which deletes `bare_generic_audit.py`).
 
 #### What H2 built
 
@@ -633,11 +633,52 @@ Before each script was deleted, `scripts/house_rules_parity.py` compared it with
 
 ### H3. Move the Claude hooks to the runner
 
-- [ ] `.claude/settings.json` calls `poetry run house-rules hook edit` and `poetry run house-rules hook stop`.
-- [ ] `stop-also` carries basedpyright and the isinstance audit, which `claude_hooks.py` runs today.
-- [ ] Delete `scripts/claude_hooks.py` and the parity script.
-- [ ] Done when: in a real Claude session, an edit that adds a bare `dict` annotation is blocked with the rule's
-      message, an edit to a file with old findings is not, and a turn that leaves a gate failing is held once.
+- [x] `.claude/settings.json` calls `poetry run house-rules hook edit` and `poetry run house-rules hook stop`.
+- [x] `stop-also` carries basedpyright and the isinstance audit, which `claude_hooks.py` runs today.
+- [x] Delete `scripts/claude_hooks.py` and the parity script.
+- [x] Done when: in a real Claude session, an edit that adds a bare `dict` annotation is blocked with the rule's
+      message, an edit to a file with old findings is not, and a turn that leaves a gate failing is held once. The
+      three cases passed with payloads written by hand (below), and then in a live session on December 24.
+
+#### What H3 built
+
+`.claude/settings.json` runs `poetry run house-rules hook edit` after each Edit, Write or MultiEdit, and `poetry run
+house-rules hook stop` at the end of a turn. `house-rules.toml` gained `[hooks] stop-also` with the two gates
+`claude_hooks.py` ran beyond the shapes it counted: `poetry run basedpyright` and `poetry run python
+scripts/isinstance_audit.py --ceiling 215`. The old hook read that ceiling from `make/test.mk`, and `stop-also`
+writes it out, so `tests/unit/test_house_rules_gate.py` fails when `stop-also`, `make audits` and CI hold different
+ceilings. The same test checks the two hook commands, and that no hook runs a file under `scripts/`.
+`scripts/claude_hooks.py`, `scripts/house_rules_parity.py` and `scripts/bare_generic_audit.py` are deleted.
+
+What changed for an agent:
+
+- The edit hook now counts all seven rules, where the old one counted bare containers, shape tests and `Any`. It
+  counts `object` in an annotation too, as the gate does.
+- The edit hook reads any file under `paths` that ast-grep scans, Markdown included, where the old one read only
+  `.py` files. The Stop hook runs when a file under `paths` changed, untracked files included. The old one ran on
+  any changed `.py` file, but basedpyright and the audits read only the two source trees, so no gate is lost.
+- When `check` fails, the Stop hook lists every finding of the failing rule, not only the new ones: 35 lines for
+  one new bare `dict`. It doesn't compare with HEAD as `check --base` does. That is a change to the runner, so it
+  is left for the owner.
+
+The hooks were run as `settings.json` runs them, with `CLAUDE_PROJECT_DIR` set and a payload on stdin. Each source
+file was put back afterwards.
+
+| Case | Result |
+|---|---|
+| Stop, nothing changed | exit 0 |
+| Edit to `engine/policy.py`, which holds one bare `dict` at HEAD, adding a comment | exit 0 |
+| Edit adding `def _probe(value: dict) -> None` to the same file | exit 2: `bare-container-annotation has 2 findings in this file, 1 at HEAD.`, the new line, and the rule's message |
+| Stop with that edit in place | exit 2: `House rules failed:`, then `bare-container-annotation: 35 findings, above the ceiling of 34.` |
+| The same Stop with `stop_hook_active` set | exit 0, the same report as a `systemMessage`, ending `(Not blocking twice.)` |
+| Stop after an edit that adds `isinstance(value, int)` on an `int` | exit 2: basedpyright's `reportUnnecessaryIsInstance` under `poetry run basedpyright:` |
+| Edit adding `def _probe(value: object)` that returns `isinstance(value, dict)`, to the exempt `foreign.py` and to `engine/policy.py` | exit 2 for both on `any-in-annotation` (the `object`), and only `policy.py` also on `isinstance-shape-test` |
+
+In the live session, the hooks ran from `.claude/settings.json` on the session's own edits to `engine/policy.py`, which
+holds one bare `dict` at HEAD. A comment-only edit passed. An edit adding `def _live_hook_probe(value: dict) -> None`
+was blocked with `bare-container-annotation has 2 findings in this file, 1 at HEAD.`, line 186 and the rule's message.
+Ending the turn with that edit in place held it once with `bare-container-annotation: 35 findings, above the ceiling
+of 34.`, after listing all 35 findings. The file was then restored to match HEAD.
 
 ### H4. First release
 

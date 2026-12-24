@@ -1,15 +1,15 @@
 # house-rules settings for miri-py (docs/project/house-rules/plan.md).
 # The runner is house-rules/, installed in the dev group by path, so these
 # rules are always the branch's own. `make audits` and CI run
-# `house-rules check` against the ceilings below. Step H2 moved the gates onto
-# it one rule per commit.
+# `house-rules check` against the ceilings below, and the Claude hooks call
+# `house-rules hook`. Step H2 moved the gates onto it one rule per commit.
 
-# The two source trees the audit scripts walk.
+# miri-py's two source trees.
 paths = ["src/miri_py", "miri-framework/src/miri_framework"]
 
 # The discovery modules `miri build` generates from
-# src/miri_py/templates/discovery_module.py.tmpl, which no audit counts
-# (scripts/bare_generic_audit.py, GENERATED).
+# src/miri_py/templates/discovery_module.py.tmpl. No audit has counted them:
+# a change to the template changes every package miri generates.
 exclude = ["**/_miri.py"]
 
 # miri-py's own rules. The folder's sgconfig.yml and rule-tests/ sit beside
@@ -19,17 +19,15 @@ local-rules = ["house-rules-local/rules"]
 off = []
 
 [exempt]
-# Where the JSON aliases are declared, as ALIAS_HOMES in the
-# raw_json_dict_audit.py this rule replaced listed them. The probe runs
-# inside the wheel under analysis and can't import miri_framework, so it
-# declares its own.
+# Where the JSON aliases are declared. The probe runs inside the wheel under
+# analysis and can't import miri_framework, so it declares its own.
 raw-json-dict = [
   "miri-framework/src/miri_framework/json_types.py",
   "src/miri_py/features/score/engine/probes/discovery_apis.py",
 ]
 # Where foreign JSON enters and is read into models, so testing a raw value's
-# shape is the module's job: BOUNDARY and BOUNDARY_FOLDERS in
-# scripts/claude_hooks.py.
+# shape is the module's job. The documents/ folder holds the readers of the
+# agent-metadata documents a wheel ships.
 isinstance-shape-test = [
   "miri-framework/src/miri_framework/foreign.py",
   "miri-framework/src/miri_framework/operators/expectations.py",
@@ -48,3 +46,13 @@ isinstance-shape-test = { count = 108, revision = 1 }
 enum-no-str-alias = { count = 7, revision = 1 }
 nested-if-in-loop = { count = 3, revision = 1 }
 outcome-status-compare = { count = 0, revision = 1 }
+
+[hooks]
+# What the Stop hook runs after `house-rules check`, when a turn changed a file
+# under `paths`: the two type-sweep gates that need real types and so stay in
+# Python. The isinstance ceiling is the one `make audits` holds; a test fails
+# when the two differ.
+stop-also = [
+  "poetry run basedpyright",
+  "poetry run python scripts/isinstance_audit.py --ceiling 215",
+]
