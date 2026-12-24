@@ -10,7 +10,7 @@
     "ok": false,
     "error": {
       "code": "NOT_IMPLEMENTED",
-      "message": "upgrade-metadata cannot migrate <TMP>/proj to 0.10.0: no migration is implemented in this release",
+      "message": "upgrade-metadata cannot migrate <TMP>/proj to 0.12.0: no migration is implemented in this release",
       "retryable": false,
       "suggestions": [
         "run `miri generate` to rewrite every metadata document from source",

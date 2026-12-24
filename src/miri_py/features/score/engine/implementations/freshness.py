@@ -31,6 +31,7 @@ from miri_py.constants.metadata import SurfaceCoverage
 
 from ..constants import FILE_CHANGELOG, QUALIFIED_NAME_SEPARATOR
 from ..context import WheelContext
+from ._surface_gap import undescribed_definitions
 from .history import _absent_prior_release
 
 SCHEMA_CHANGELOG: Final[str] = "changelog-v1.json"
@@ -333,10 +334,19 @@ def _settles_the_condition(context: WheelContext) -> bool:
        producer-declared subset, so an empty delta cannot be told apart
        from a change in the part never indexed.
     2. The index is claimed complete, every source file in the package
-       parsed, and no name collided. An empty delta settles it.
-    3. A collision was detected, or a file could not be read. Under
-       bare-name keying a removal inside the collided part produces an
-       empty delta, so it settles nothing.
+       parsed, no name collided, and every public definition is reached
+       by an entry. An empty delta settles it.
+    3. A collision, a definition no entry reaches, or a file that could
+       not be read. Under bare-name keying a removal inside the collided
+       part produces an empty delta, and a definition the index never
+       reached can come or go without any key moving, so it settles
+       nothing.
+
+    The reach limb arrived in standard 0.11.0, from the `surface-gap`
+    arm of golden P13: a wheel shipping a public `render()` with no
+    entry was excluded here until then. It is the same walk as
+    MIRI-PY-036's reverse clause, module `members` and class
+    `key_methods` included, so the two checks count one population.
 
     The test is a pure function of the artifact and needs no declared
     capability: a wheel carries its own sources. It is deliberately not
@@ -354,7 +364,9 @@ def _settles_the_condition(context: WheelContext) -> bool:
     if manifest is not None and manifest.surface_coverage == SurfaceCoverage.DECLARED:
         return False
     surface = context.public_surface
-    return surface.fully_read and not surface.shadowed_count
+    if not surface.fully_read or surface.shadowed_count:
+        return False
+    return manifest is None or not undescribed_definitions(context, manifest)
 
 
 def _empty_delta_outcome(

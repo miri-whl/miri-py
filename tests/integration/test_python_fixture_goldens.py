@@ -79,6 +79,17 @@ CLAIMED: Final[tuple[str, ...]] = (
     "P12-undeclared-surface-gap",
 )
 
+#: Goldens that grade a skip rather than a finding (0.11.0). They carry
+#: `must_skip_with` instead of `must_report_on`, so they run in
+#: `TestSkipDispositions`, not in the two finding tests above.
+SKIP_CLAIMED: Final[tuple[str, ...]] = ("P13-excluded-is-not-forfeited",)
+
+#: A position scored with no previous release names its arm with this
+#: suffix: the same artifact, judged by a linter that was not given one.
+_NO_PREVIOUS: Final[str] = "@no-previous-release"
+_SKIPPED: Final[str] = "skipped"
+_FORFEITED: Final[str] = "forfeited"
+
 _FAILING: Final[str] = "fail"
 
 #: Earned weight is compared to the places the committee's worked
@@ -102,12 +113,17 @@ class Graded:
             None where it contributed to neither sum (a gate, a skip).
         tiers_unassessable: Tiers this run could not judge, which left
             the ladder before the shares renormalized.
+        skip_reason: Why a skipped check was skipped, empty otherwise.
+        forfeited: Whether a skip is a forfeit (reported, conformance
+            undetermined) rather than an exclusion (out of scope).
     """
 
     status: str = ""
     tier_earned: str = ""
     earned: float | None = None
     tiers_unassessable: tuple[str, ...] = field(default_factory=tuple)
+    skip_reason: str = ""
+    forfeited: bool = False
 
     @classmethod
     def of(cls, entry: dict) -> Graded:
@@ -124,6 +140,8 @@ class Graded:
             tier_earned=entry.get("tier_earned") or "",
             earned=entry.get("earned"),
             tiers_unassessable=tuple(entry.get("tiers_unassessable") or ()),
+            skip_reason=entry.get("skip_reason") or "",
+            forfeited=bool(entry.get("forfeited")),
         )
 
 
@@ -252,6 +270,71 @@ class TestClaimedGoldens:
                 f"{case}: {check_id} must stay silent on the control "
                 f"{control['arm']} but reported"
             )
+
+
+def _skip_positions() -> list[tuple[str, dict]]:
+    """Every position a skip golden states, with the case it belongs to.
+
+    Returns:
+        (case, position) pairs, in the golden's order.
+    """
+    return [
+        (case, position)
+        for case in SKIP_CLAIMED
+        for position in _golden(case)["linter_assertion"]["must_skip_with"]
+    ]
+
+
+@pytest.mark.integration
+class TestSkipDispositions:
+    """An excluded check and a forfeited one are told apart (P13).
+
+    Both leave the numerator and the denominator, so no finding test can
+    see the difference. An exclusion says the obligation never arose; a
+    forfeit says it arose and went unassessed. A linter that reports
+    `condition_not_applicable` everywhere passes every other golden.
+    """
+
+    @pytest.mark.parametrize(
+        ("case", "position"),
+        _skip_positions(),
+        ids=[f"{case}:{position['arm']}" for case, position in _skip_positions()],
+    )
+    def test_each_position_skips_with_the_stated_reason(
+        self, case: str, position: dict
+    ) -> None:
+        """The check skips with the golden's reason and disposition.
+
+        Args:
+            case: The golden.
+            position: One `must_skip_with` entry.
+        """
+        arm, _, _ = position["arm"].partition("@")
+        previous = None
+        if not position["arm"].endswith(_NO_PREVIOUS):
+            previous = _golden(case).get("previous_release")
+        wheel = _wheel_for(arm)
+        assert wheel is not None, f"{arm} is not built"
+
+        actual = _score(wheel, previous).get(position["check"])
+
+        assert actual is not None, f"{position['check']} not reported on {arm}"
+        assert (actual.status, actual.skip_reason, actual.forfeited) == (
+            _SKIPPED,
+            position["skip_reason"],
+            position["disposition"] == _FORFEITED,
+        ), f"{case} on {position['arm']}: {position['why'][:200]}"
+
+    @pytest.mark.parametrize("case", SKIP_CLAIMED)
+    def test_the_positions_do_not_collapse_onto_one_reason(self, case: str) -> None:
+        """A golden's positions need more than one reason between them.
+
+        Args:
+            case: The golden.
+        """
+        positions = _golden(case)["linter_assertion"]["must_skip_with"]
+
+        assert len({position["skip_reason"] for position in positions}) > 1
 
 
 @pytest.mark.integration
@@ -445,8 +528,8 @@ class TestPackIntegrity:
         does not. Failing here when upstream adds one is the point.
         """
         shipped = {p.stem for p in EXPECTED.glob("*.json")}
-        unclaimed = sorted(shipped - set(CLAIMED))
-        assert len(shipped) == 12, f"the pack now ships {len(shipped)} goldens"
+        unclaimed = sorted(shipped - set(CLAIMED) - set(SKIP_CLAIMED))
+        assert len(shipped) == 13, f"the pack now ships {len(shipped)} goldens"
         assert not unclaimed, (
             f"the pack ships cases this suite does not run: {unclaimed} — "
             "claim them or say here why not"

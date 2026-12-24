@@ -548,6 +548,77 @@ behaviour, and `miri score` on miri's own wheel reports standard 0.10.0.
 
 **Status, December 23:** merged in #97 (`fa400fa`, merge `e079913`).
 
+### Step S2 · Adopt standard 0.12.0 in the linter (about 1 day; decided by the owner on December 23)
+
+The standard released 0.11.0 and 0.12.0 on December 23 (`miri-standard` tag `0.12.0`; the checks wheel is built from `7cd5654`), and miri
+pins 0.10.0 (`pyproject.toml:51`, `make/lint.mk:228`). Between the two tags 63 files under `standards/` and
+`schemas/` changed. For the linter, two changes alter a verdict and the rest record what miri already does:
+
+- MIRI-PY-019 now fails any purl type but `pkg:pypi` or `pkg:generic`, decided from the wheel alone. miri
+  fails a type other than `pypi` only when `identity.registry` looks like a Python index
+  (`src/miri_py/features/score/engine/implementations/identity.py:134-149`), so a wheel declaring `pkg:npm` with a
+  non-index registry passes today and fails under 0.12.0.
+- MIRI-PY-043 gains a reach limb. An empty delta settles the check (excluded) only when no source file failed to
+  parse, no bare name collides, and every public definition is reached by an `api_index` entry, counting a module
+  entry's `members` and a class entry's `key_methods`. miri tests the first two
+  (`src/miri_py/features/score/engine/implementations/freshness.py:326-357`), so a wheel shipping a public function
+  with no entry is excluded where 0.12.0 forfeits it. The standard's new golden `P13` carries that wheel
+  (`surface-gap-1.1.0`).
+- Every conditional check now opens `fires_when` with an `APPLICABILITY` line saying whether failing it excludes
+  or forfeits. On the house-rules wheel, miri's skips already agree for 005, 009, 024, 025, 028, 029, 030, 034,
+  041, 042, 043 and 044. The full suite on the 0.12.0 fixture pack is what proves the rest.
+- `lint-report-v1.json` gains the target `generator`, and `describe-v2.json` gains `command_line` (S3).
+- MIRI-CLI-016 now compares the purl type with the OSV ecosystem in `advisory_sources`. miri has no rule for
+  016 yet (J4), so nothing changes here.
+
+The sync moves both vendored copies to one commit: `make sync-checks` for the checks package, and
+`scripts/sync_python_fixtures.py` for the fixture pack, since
+`tests/integration/test_python_fixture_goldens.py:425-440` fails when the two differ.
+
+**Done when:** the full suite passes on the 0.12.0 package and pack, `P13` included; 019 and 043 each have a test
+that fails on miri's 0.10.0 behaviour; and `miri score` on miri's own wheel reports standard 0.12.0.
+
+**Status, December 23:** built. What it changed, beyond the pin:
+- MIRI-PY-019's type clause is a function of the purl alone, and the two registry helpers only it used are deleted.
+  `tests/unit/linter/checks/test_a_package_outside_an_index.py` gains two tests that fail on the 0.10.0 code: a
+  `pkg:npm` purl off an index fails, and a `pkg:generic` purl with a repository passes on an index registry. The
+  namespaced-purl test now uses `pkg:generic`, since `pkg:github` fails under 0.12.0.
+- MIRI-PY-043's coverage test reuses MIRI-PY-036's reverse walk (`undescribed_definitions` in
+  `implementations/_surface_gap.py`), so the two checks count one population. `test_unsettled_delta.py`'s
+  excluding control was itself a surface gap (its index listed only `greet`), so it now indexes both definitions,
+  and a new test holds the uncovered twin to a forfeit.
+- `tests/integration/test_python_fixture_goldens.py` grades skip goldens. All four `P13` positions pass, and
+  every position failed or would fail as the golden predicts before the 043 change (`surface-gap-1.1.0` excluded).
+- `[tool.miri].version` is 0.12.0. The JSON-contract recorder keeps `standard_version` unmasked, because standard
+  0.12.0 and miri 0.12.0 share a number and the mask would have broken the recording at miri's next bump.
+- miri's own wheel scores what `ci.yml`'s dogfood step pins: conformance 98 of 64 by default and 99 of 74 with
+  `--execute`, health 99.8, grade `undetermined`, no MUST failure.
+
+### Step S3 · miri's MCP server under MCP Conformance 0.11.0 (1.5 to 2 days; the owner chose to do it right after S2)
+
+0.11.0 changed four rules that bind any MCP server, and `miri serve` meets none of them yet:
+
+- §5.2: every content block carries `_meta["miri-whl.github.io/origin"]`, an object whose `author` is `server`,
+  `project` or `third-party`, with a `source` wherever the author is not the server. No block of miri's carries
+  it today (no match for `miri-whl.github.io/origin` under `src/`). This is MIRI-MCP-006, a MUST worth 8.
+- §6.2: a plan tool's result MUST carry `reads`, the files the gated run reads, and the run MUST NOT read a
+  file its plan didn't declare. miri's token already binds a digest of what the run reads
+  (`src/miri_py/core/mcp/fingerprint.py`), but no plan model lists those files (`BuildPlan` at
+  `src/miri_py/features/build/service/models.py:15`, and the other plan models).
+- §3.2: the server declares `command_line` (the twin CLI's purl, or `null`) in the describe document it serves
+  from `miri_describe`, and every tool declares `miri.command`. miri serves no `miri_describe` tool.
+- §6: a gated tool is now one that spends money, runs project code, or destroys data. A tool that only creates
+  files in the workspace is not gated. The standard accepted this from miri's own feedback (miri-standard#33).
+  Which of `init`, `generate`, `build`, `score_execute` and `analyze_code` stay gated is for the owner to decide:
+  `generate` and `build` overwrite files, so they stay gated under the new line too.
+
+**Done when:** each rule has a test, and J5's checks, once built, pass `miri serve`.
+
+MIRI-GEN, the sixth family 0.12.0 adds, judges a program that turns `[tool.miri.consume]` into `.mcp.json`. miri has
+no such program (no match for `tool.miri.consume` under `src/`), so it needs nothing from miri unless miri should
+score other teams' generators. The owner decided on December 23 that it should, as a step of its own after S3, to
+be scoped from `standards/consumption/generator-conformance.md` and the `greetgen` fixture suite.
+
 ### Step J4 · The 15 missing CLI MUSTs (3 to 5 days)
 
 Rules for 006, 021, 023, 024, 026, 027, 028, 030, 031, 032, 034, 035, 036, 037 and 038. Several are

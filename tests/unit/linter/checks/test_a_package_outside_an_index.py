@@ -230,25 +230,45 @@ class TestThePurlTypeIsJudgedAgainstTheChannel:
         assert outcome.status is OutcomeStatus.FAILED
         assert "repository_url" in outcome.violations[0].message
 
-    def test_a_generic_purl_on_an_index_still_fails(
+    def test_a_type_no_wheel_channel_carries_fails(
         self, tmp_path: Path, registry: CheckRegistry
     ):
-        """The clause still fires where its condition holds.
+        """0.11.0's clause 4: only `pypi` and `generic` can name a wheel's channel.
 
-        This is the test that pays for the one above. A Python index
-        serves `pkg:pypi`, so a declaration pairing an index with
-        another type is the type/channel mismatch clause 4 names, and
-        loosening the check anywhere else must not reach it.
+        This is the test that pays for the one above. The registry here is
+        a release page, not an index, so miri's 0.10.0 reading of the
+        clause ("not pkg:pypi for a wheel distributed through a Python
+        index") passed it. The clause no longer asks where the wheel came
+        from: a `.whl` cannot travel by npm, whatever the registry says.
         """
 
         def mutate(document: dict) -> None:
-            on_a_private_index(document)
-            document["identity"].update(purl="pkg:generic/example-pkg@1.2.0")
+            outside_an_index(document)
+            document["identity"].update(purl="pkg:npm/example-pkg@1.2.0")
 
         wheel = lifecycle_wheel(tmp_path, mutate)
         outcome = outcome_map(wheel, registry)[CHECK_PURL]
         assert outcome.status is OutcomeStatus.FAILED
-        assert "generic" in outcome.violations[0].message
+        assert "'npm'" in outcome.violations[0].message
+
+    def test_a_generic_purl_is_not_judged_against_the_registry(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """A `generic` purl with a repository passes 019 on any registry.
+
+        miri failed this pairing under 0.10.0, reading an index-shaped
+        registry as the wheel's real channel. 0.11.0 made the clause a
+        function of the purl alone, so the registry is left to MIRI-PY-020.
+        """
+
+        def mutate(document: dict) -> None:
+            on_a_private_index(document)
+            document["identity"].update(
+                purl=f"pkg:generic/example-pkg@1.2.0?repository_url={REPOSITORY}"
+            )
+
+        wheel = lifecycle_wheel(tmp_path, mutate)
+        assert outcome_map(wheel, registry)[CHECK_PURL].status is OutcomeStatus.PASSED
 
     def test_name_and_version_still_cohere_for_any_type(
         self, tmp_path: Path, registry: CheckRegistry
@@ -265,11 +285,15 @@ class TestThePurlTypeIsJudgedAgainstTheChannel:
     def test_a_namespaced_purl_reads_its_last_component(
         self, tmp_path: Path, registry: CheckRegistry
     ):
-        """`pkg:github/acme/example-pkg` names `example-pkg`."""
+        """`pkg:generic/acme/example-pkg` names `example-pkg`."""
 
         def mutate(document: dict) -> None:
-            outside_an_index(document)
-            document["identity"].update(purl="pkg:github/acme/example-pkg@1.2.0")
+            from_its_repository(document)
+            document["identity"].update(
+                purl=(
+                    "pkg:generic/acme/example-pkg@1.2.0" f"?repository_url={REPOSITORY}"
+                )
+            )
 
         wheel = lifecycle_wheel(tmp_path, mutate)
         assert outcome_map(wheel, registry)[CHECK_PURL].status is OutcomeStatus.PASSED

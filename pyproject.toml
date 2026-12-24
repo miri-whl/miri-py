@@ -48,7 +48,7 @@ dependencies = [
     # holding only the runtime dependencies, which is what every user
     # gets.
     "build>=1.2,<2",
-    "miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.10.0/miri_standard_checks-0.10.0-py3-none-any.whl#sha256=318e592e2d577960aefd5a8d2a4f4f8e6fe00be146929e6ff9beeb46b1587b5c",
+    "miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.12.0/miri_standard_checks-0.12.0-py3-none-any.whl#sha256=3a1625b0e12cdbe97d797141f77c9fe90fdbd2808b9d47adde8e298fe2e4ed89",
 ]
 
 [project.optional-dependencies]
@@ -418,7 +418,7 @@ exclude = [
 # against the built wheel, never self-declared.
 [tool.miri]
 enabled = true
-version = "0.10.0"
+version = "0.12.0"
 # The command modules: a shell runs them and nothing imports them, so they
 # stay out of api_index (Agent Metadata §5.4). `cli/` is excluded by
 # convention; each feature's own commands live in features/<name>/cli.

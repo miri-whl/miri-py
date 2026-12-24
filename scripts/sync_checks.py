@@ -121,7 +121,7 @@ UPSTREAM_SHARED_SCHEMAS: Final[tuple[str, ...]] = (
 # sync_fixtures.py, which imports it. Full sha, not abbreviated: the
 # fixtures mirror records whatever it is handed, and a short one there
 # against a full one in the checks mirror fails the pins-agree guard.
-PINNED_SHA: Final[str] = "8dadecc139b4033aa61bb3666a6f0b85ce2f5579"
+PINNED_SHA: Final[str] = "7cd56544548a740f585668122d376d9a14c241a3"
 
 # Every family carries its own 100-point scale, so the weight invariant is
 # per family and never global.

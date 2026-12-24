@@ -32,10 +32,10 @@
       "homepage": ""
     },
     "checklist": {
-      "standard_version": "0.10.0",
+      "standard_version": "0.12.0",
       "checklist_version": "0.3-draft",
-      "checks_commit_sha": "8dadecc139b4033aa61bb3666a6f0b85ce2f5579",
-      "content_sha256": "9efd979af51911e551946a60fdf9fed7115a3f2e365581971a678e7eb16094dd",
+      "checks_commit_sha": "7cd56544548a740f585668122d376d9a14c241a3",
+      "content_sha256": "3f126cdd56f34b223f0977955c0ba0b55044a24e1bfd42b1ed03e407ff34b26b",
       "docs_base_url": "https://miri-whl.github.io/checks/python/"
     },
     "linter": {

@@ -51,6 +51,10 @@ TMP_MASK: Final[str] = "<TMP>"
 TIMESTAMP_MASK: Final[str] = "<TIMESTAMP>"
 DURATION_MASK: Final[str] = "<DURATION>"
 VERSION_MASK: Final[str] = "<PACKAGE_VERSION>"
+#: Fields naming the STANDARD's version, never miri's. They are kept as
+#: written: standard 0.12.0 and miri 0.12.0 share a number by chance,
+#: and masking the first would fail its recording at miri's next bump.
+UNMASKED_KEYS: Final[frozenset[str]] = frozenset({"standard_version"})
 PYTHON_MASK: Final[str] = "<PYTHON>"
 #: The interpreter the build plan names to run the backend: this
 #: machine's, spelled every way it may appear.
@@ -227,7 +231,10 @@ def normalized(value: object, roots: tuple[str, ...]) -> object:
         The same structure, masked.
     """
     if isinstance(value, dict):
-        return {key: normalized(item, roots) for key, item in value.items()}
+        return {
+            key: item if key in UNMASKED_KEYS else normalized(item, roots)
+            for key, item in value.items()
+        }
     if isinstance(value, list):
         return [normalized(item, roots) for item in value]
     if isinstance(value, str):

@@ -80,7 +80,7 @@ def check_purl_coherence(
             ],
         )
     problems: list[str] = []
-    problems.extend(_purl_type_problems(parsed, purl, identity.registry))
+    problems.extend(_purl_type_problems(parsed, purl))
     declared_name = context.declared_name or ""
     if normalize_name(parsed.name) != normalize_name(declared_name):
         problems.append(
@@ -96,85 +96,44 @@ def check_purl_coherence(
     return CheckOutcome.passed(definition)
 
 
-def _purl_type_problems(parsed: Purl, purl: str, registry: str) -> list[str]:
-    """Clauses 4 and 5: the purl's type names the channel the wheel comes from.
+def _purl_type_problems(parsed: Purl, purl: str) -> list[str]:
+    """Clauses 4 and 5: the purl's type can name a wheel's channel.
 
-    The clause reads "the purl type is not `pkg:pypi` **for a wheel
-    distributed through a Python index**", and that condition was never
-    implemented: any type but `pypi` was refused, with a message saying
-    the purl was "not a valid pkg:pypi purl". The schema says otherwise.
-    `lifecycle-v1.json` constrains `identity.purl` with
-    `^pkg:[a-z][a-z0-9.+-]*/.+@.+`, which admits every purl type, so the
-    message named a rule the document it cited does not contain. Clause
-    3 of the same check repeats that misreading in prose; clause 4 is
-    the one with the condition, and the condition is the point.
+    Until standard 0.11.0, clause 4 fired on a type other than `pypi`
+    "for a wheel distributed through a Python index", and miri judged
+    that condition from the shape of `identity.registry`. The standard
+    withdrew it: where a wheel was really fetched from is not decidable
+    from the wheel, and the check declares no capability that would make
+    it so. The artifact settles the question by itself instead. A wheel
+    is installed by an index client or from its repository, so
+    `pkg:pypi` (a private index included, spelled with a
+    `repository_url` qualifier) and `pkg:generic` are the only types
+    that name its channel, whatever the registry says.
 
-    The channel is `identity.registry`, judged by the same shape test
-    MIRI-PY-020 clause 4 uses. A registry that is index-shaped is a
-    Python index and its purl type must be `pypi`, so dependency
-    confusion is still caught exactly where it can happen. A registry
-    that is not index-shaped already fails 020, and piling a second
-    MUST on the same declaration reported one defect twice.
-
-    Standard 0.10.0 added clause 5 for a wheel no index distributes: its
-    purl is `pkg:generic` and MUST carry a `repository_url`, which names
-    the repository as its channel. That repository is then the wheel's
-    registry, so clause 4 does not read it as an index. A registry that
-    is index-shaped and is not that repository still is one, and a
-    `pkg:generic` purl on it is the mismatch clause 4 exists for.
+    Clause 5, from 0.10.0: a `pkg:generic` purl carries a
+    `repository_url`, or it names no channel to join advisories against.
 
     Args:
         parsed: The purl, split.
         purl: The whole purl, for the message.
-        registry: The declared registry URL.
 
     Returns:
         One message per clause that fires, else empty.
     """
     if parsed.type == PURL_TYPE_PYPI:
         return []
-    if parsed.is_generic and not parsed.repository_url:
+    if not parsed.is_generic:
+        return [
+            f"purl {purl!r} is type {parsed.type!r}; a wheel is installed from "
+            "an index (pkg:pypi) or from its repository (pkg:generic), so no "
+            "other type names its channel"
+        ]
+    if not parsed.repository_url:
         return [
             f"purl {purl!r} is pkg:generic with no repository_url qualifier, "
             "so it names no channel to join advisories against"
         ]
-    if parsed.is_direct and _same_location(parsed.repository_url, registry):
-        return []
-    if not _is_index_shaped(registry):
-        return []
-    return [
-        f"purl {purl!r} is type {parsed.type!r}, but identity.registry "
-        f"{registry!r} is a Python index, which serves pkg:pypi"
-    ]
-
-
-def _same_location(first: str, second: str) -> bool:
-    """Whether two URLs name one place, ignoring case and a trailing slash.
-
-    Args:
-        first: One URL.
-        second: The other.
-
-    Returns:
-        True when they match once normalized.
-    """
-    return first.rstrip("/").lower() == second.rstrip("/").lower()
-
-
-def _is_index_shaped(registry: str) -> bool:
-    """Whether a registry URL looks like an index rather than a page.
-
-    Args:
-        registry: The declared registry URL.
-
-    Returns:
-        True when the URL is absolute and carries no project-page
-        segment. An unset registry is not an index.
-    """
-    if not registry or not _is_wellformed_url(registry):
-        return False
-    path = (urlparse(registry).path or "").lower()
-    return not any(segment in path for segment in PROJECT_PAGE_SEGMENTS)
+    return []
 
 
 def check_distribution_registry(
