@@ -32,6 +32,7 @@ from .manifest import (
     ShippedSurfaceScope,
 )
 from .migration import ShippedDeprecation, ShippedMigrationGuide
+from .usage_patterns import ShippedPattern, ShippedUsagePatterns
 
 __all__ = [
     "CURRENT_SIDE",
@@ -51,8 +52,10 @@ __all__ = [
     "ShippedLifecycle",
     "ShippedManifest",
     "ShippedMigrationGuide",
+    "ShippedPattern",
     "ShippedQuickReference",
     "ShippedSupport",
     "ShippedSurfaceScope",
     "ShippedUpdateCheck",
+    "ShippedUsagePatterns",
 ]

@@ -23,8 +23,9 @@ codebase has spent a long time removing. Reach for a model first; if you
 cannot name the fields, you are probably at one of the three boundaries
 above, and this is what to use.
 
-`scripts/raw_json_dict_audit.py` fails on a raw `dict[str, JsonValue]`
-outside this module, so the choice stays visible in review.
+The `raw-json-dict` house rule (`house-rules check`, run by `make audits`
+and CI) fails on a raw `dict[str, JsonValue]` outside this module, so the
+choice stays visible in review.
 """
 
 from __future__ import annotations

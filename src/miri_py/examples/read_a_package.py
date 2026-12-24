@@ -44,6 +44,8 @@ Antipatterns:
 import sys
 from typing import Final
 
+from pydantic import BaseModel, ConfigDict, ValidationError
+
 import miri_py
 
 # How many API entries to print. The index is the whole public surface
@@ -53,11 +55,34 @@ SAMPLE_SIZE: Final[int] = 5
 # The document an agent reads first: it carries the API index.
 MANIFEST: Final[str] = "sdk-manifest.json"
 
-# The fields this example reads out of it. Named here rather than spelled
-# at the point of use: a key written inline is a key nothing checks, and
-# a typo in one makes the lookup quietly return the default.
-FIELD_API_INDEX: Final[str] = "api_index"
-FIELD_PURPOSE: Final[str] = "purpose"
+
+class IndexedSymbol(BaseModel):
+    """One entry of the manifest's API index, as far as this example reads it.
+
+    Attributes:
+        purpose: What the symbol is for, as its author wrote it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    purpose: str = ""
+
+
+class ManifestSlice(BaseModel):
+    """The part of `sdk-manifest.json` this example reads.
+
+    The fields it reads are declared here rather than spelled at the point
+    of use: a key written inline is a key nothing checks, and a typo in one
+    makes the lookup quietly return the default.
+
+    Attributes:
+        api_index: The public symbols, by name.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    api_index: dict[str, IndexedSymbol] = {}
+
 
 SUCCESS_EXIT: Final[int] = 0
 
@@ -81,11 +106,16 @@ def main() -> int:
         print(f"\nno {MANIFEST} — this package publishes no API index")
         return SUCCESS_EXIT
 
-    api_index = manifest.get(FIELD_API_INDEX, {})
+    # Metadata is the author's claim: read it through a model, so a
+    # manifest of the wrong shape is reported here, not met as a crash.
+    try:
+        api_index = ManifestSlice.model_validate(manifest).api_index
+    except ValidationError as error:
+        print(f"\n{MANIFEST} is not shaped as the standard says: {error}")
+        return SUCCESS_EXIT
     print(f"\npublic API: {len(api_index)} entry(s), first {SAMPLE_SIZE}:")
     for name in sorted(api_index)[:SAMPLE_SIZE]:
-        purpose = api_index[name].get(FIELD_PURPOSE, "")
-        print(f"  {name} — {purpose}")
+        print(f"  {name} — {api_index[name].purpose}")
 
     # 3. Examples are executable documentation; an agent can run them.
     print(f"\nrunnable examples: {', '.join(miri_py.list_examples())}")

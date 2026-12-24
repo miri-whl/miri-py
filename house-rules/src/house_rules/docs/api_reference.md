@@ -59,9 +59,21 @@ missing, fails, or writes output the runner can't read.
 `stale-revision` or `off`. `problems` holds what failed, and `notes` what passed with advice, such as a ceiling to
 lower. `Report.failing_findings()` gives the findings of the rules that failed.
 
+`with_base(report, base, new)` returns the same verdict narrowed to the new findings, as `check --base` prints it:
+`base` holds the ref, `new_findings` the new findings, and `Report.shown_findings()` gives the findings the report
+lists and marks. Without a base, `shown_findings()` is `failing_findings()`.
+
 Three functions print a report, one per `--format` of `check`: `render_text`, `render_github` and `render_json`. The
 JSON is the `Report` itself, so its keys are the field names above. `bare_problem(ignore)` gives the message `check`
 prints for one bare ignore comment.
+
+## Comparing with a commit: `house_rules.history`
+
+`require_commit(root, ref)` returns the commit a ref names, and raises `GitError` when git can't find it.
+`new_since(settings, rule_set, commit, findings)` reads each finding's file as that commit has it, scans the copies
+with the same rules, and returns the findings the copies lack. `new_findings(now, before, now_text, before_text)`
+does the comparison for one file's two scans and texts, as [Commands](commands.md) describes under `--base`. The
+edit hook uses the same function against HEAD.
 
 ## Finding the shipped files
 

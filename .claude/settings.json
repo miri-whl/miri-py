@@ -6,9 +6,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && poetry run python scripts/claude_hooks.py edit",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && poetry run house-rules hook edit",
             "timeout": 30,
-            "statusMessage": "Checking the edit for loose types"
+            "statusMessage": "Checking the edit against the house rules"
           }
         ]
       }
@@ -18,9 +18,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && poetry run python scripts/claude_hooks.py stop",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && poetry run house-rules hook stop",
             "timeout": 120,
-            "statusMessage": "Running the type gates"
+            "statusMessage": "Running the house rules and the type gates"
           }
         ]
       }

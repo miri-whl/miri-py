@@ -123,6 +123,14 @@ class FixtureRepo:
         _git(self.root, "symbolic-ref", "HEAD", _BRANCH, check=True)
         _git(self.root, "read-tree", "HEAD", check=True)
 
+    def tag(self, name: str) -> None:
+        """Point a tag at HEAD, for a command that compares with a ref.
+
+        Args:
+            name: The tag's name.
+        """
+        _git(self.root, "update-ref", f"refs/tags/{name}", "HEAD", check=True)
+
 
 def _git(
     root: Path, *arguments: str, check: bool = False
@@ -168,6 +176,38 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[FixtureRep
     Yields:
         The repo, with the working directory at its root.
     """
+    fixture = _lay_out(tmp_path, monkeypatch)
+    fixture.snapshot()
+    yield fixture
+
+
+@pytest.fixture
+def unborn_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[FixtureRepo]:
+    """The same repo with no commit yet, so HEAD names nothing.
+
+    Args:
+        tmp_path: pytest's temporary folder.
+        monkeypatch: pytest's patcher, for the working directory.
+
+    Yields:
+        The repo, with the working directory at its root.
+    """
+    yield _lay_out(tmp_path, monkeypatch)
+
+
+def _lay_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FixtureRepo:
+    """Write the fixture repo's files, with no commit.
+
+    Args:
+        tmp_path: pytest's temporary folder.
+        monkeypatch: pytest's patcher, for the shipped rules and the
+            working directory.
+
+    Returns:
+        The repo, with the working directory at its root.
+    """
     root = tmp_path / "repo"
     root.mkdir()
     _git(root, "init", "-q", check=True)
@@ -175,11 +215,10 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[FixtureRep
     fixture.write(SOURCE, CLEAN_SOURCE)
     fixture.write(f"{LOCAL_DIR}/{NO_PRINT}.yml", no_print_rule())
     fixture.write("house-rules.toml", SETTINGS)
-    fixture.snapshot()
     shipped = shipped_package(tmp_path / "shipped", {})
     monkeypatch.setattr(catalog, "shipped_dir", lambda: shipped)
     monkeypatch.chdir(root)
-    yield fixture
+    return fixture
 
 
 def shipped_package(folder: Path, rules: dict[str, str]) -> Path:

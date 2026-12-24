@@ -9,7 +9,6 @@ number is a pure function of the wheel bytes.
 from __future__ import annotations
 
 import ast
-import json
 import re
 from dataclasses import dataclass
 from typing import Final
@@ -21,7 +20,6 @@ from .doc_blocks import unbound_local_names
 from .substance_layout import FENCED_PYTHON
 
 IDENTIFIER: Final[re.Pattern[str]] = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-FIELD_PATTERNS: Final[str] = "patterns"
 SUGGESTED_SYMBOLS: Final[int] = 5
 # Per-row evidence caps: the top contributors carry the story; a
 # 155-file wheel must not print 155 sub-lines.
@@ -503,29 +501,23 @@ class PatternsLens:
     naming_real: int
 
 
-def patterns_lens(
-    context: WheelContext, surface: SurfaceLens, basename: str
-) -> PatternsLens:
+def patterns_lens(context: WheelContext, surface: SurfaceLens) -> PatternsLens:
     """Measure the usage-patterns document.
 
     Args:
         context: The wheel under analysis.
         surface: The surface to join against.
-        basename: The usage-patterns member basename.
 
     Returns:
-        The lens.
+        The lens; zero patterns when the wheel ships no document, or one
+        that isn't a JSON object.
     """
-    document, _error = context.agent_metadata_json(basename)
-    patterns = (
-        document.get(FIELD_PATTERNS) if isinstance(document, dict) else None
-    ) or []
-    naming_real = sum(
-        1
-        for pattern in patterns
-        if surface.names & set(IDENTIFIER.findall(json.dumps(pattern)))
+    document = context.shipped.usage_patterns
+    if document is None:
+        return PatternsLens(total=0, naming_real=0)
+    return PatternsLens(
+        total=document.written_count(), naming_real=document.naming(surface.names)
     )
-    return PatternsLens(total=len(patterns), naming_real=naming_real)
 
 
 def suggest_symbols(surface: SurfaceLens, used: frozenset[str]) -> str:

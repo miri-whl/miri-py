@@ -4,6 +4,10 @@
 rule whose revision differs from the one its ceiling was counted at, and on
 an ignore comment that names no rule. A count under its ceiling passes with
 a note to lower it.
+
+With `--base REF`, the report lists and marks only the findings of a failing
+rule that REF's copy of their file doesn't have (`with_base`). The verdict
+stays the same: the base narrows what is shown, not what is judged.
 """
 
 from __future__ import annotations
@@ -11,7 +15,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Final
 
 from house_rules import package_version
@@ -79,6 +83,10 @@ class Report:
         bare_ignores: Ignore comments that name no rule; each fails the check.
         problems: Why a rule failed the check, one message each.
         notes: Advice that doesn't fail the check.
+        base: The ref `--base` named, or None when the report compared with
+            nothing.
+        new_findings: With a base, the findings of the rules above their
+            ceilings that the base doesn't have; empty without one.
     """
 
     version: str
@@ -89,6 +97,8 @@ class Report:
     bare_ignores: tuple[BareIgnore, ...]
     problems: tuple[str, ...]
     notes: tuple[str, ...]
+    base: str | None = None
+    new_findings: tuple[Finding, ...] = ()
 
     def failing_findings(self) -> list[Finding]:
         """The findings of the rules above their ceilings.
@@ -98,6 +108,31 @@ class Report:
         """
         over = {row.rule.id for row in self.rules if row.verdict is Verdict.OVER}
         return [finding for finding in self.findings if finding.rule_id in over]
+
+    def shown_findings(self) -> list[Finding]:
+        """The findings the report lists and marks.
+
+        Returns:
+            Every finding of the rules above their ceilings, or with a base
+            only the new ones, in scan order.
+        """
+        if self.base is None:
+            return self.failing_findings()
+        return list(self.new_findings)
+
+
+def with_base(report: Report, base: str, new: Iterable[Finding]) -> Report:
+    """Narrow what a report shows to the findings a base doesn't have.
+
+    Args:
+        report: The report.
+        base: The ref the findings were compared with, as the user named it.
+        new: The findings of the failing rules that the base doesn't have.
+
+    Returns:
+        The same verdict, showing only the new findings.
+    """
+    return replace(report, base=base, new_findings=tuple(new))
 
 
 def rule_rows(
@@ -283,10 +318,7 @@ def render_text(report: Report) -> str:
     noun = "rule" if total == 1 else "rules"
     lines = [f"house-rules {report.version}: {total} {noun}, {on} on"]
     lines += [f"  {_row_text(row)}" for row in report.rules]
-    failing = report.failing_findings()
-    if failing:
-        lines.append("Findings of the rules above their ceilings:")
-        lines += [f"  {_finding_text(finding)}" for finding in failing]
+    lines += _shown_text(report)
     if report.suppressed:
         lines.append("Under an ignore comment (listed, not counted):")
         lines += [f"  {_finding_text(finding)}" for finding in report.suppressed]
@@ -295,6 +327,28 @@ def render_text(report: Report) -> str:
     lines += report.notes
     lines.append("house-rules: check " + ("passed" if report.ok else "failed"))
     return "\n".join(lines)
+
+
+def _shown_text(report: Report) -> list[str]:
+    """The lines that list the findings of the rules above their ceilings.
+
+    Args:
+        report: The report.
+
+    Returns:
+        A heading and one line per shown finding; with a base and nothing
+        new, one line that says so; nothing when no rule is over.
+    """
+    shown = report.shown_findings()
+    if shown:
+        heading = "Findings of the rules above their ceilings"
+        since = "" if report.base is None else f", new since {report.base}"
+        return [f"{heading}{since}:", *(f"  {_finding_text(f)}" for f in shown)]
+    if report.base is not None and report.failing_findings():
+        return [
+            f"No finding of the rules above their ceilings is new since {report.base}."
+        ]
+    return []
 
 
 def _row_text(row: RuleRow) -> str:
@@ -333,7 +387,7 @@ def render_github(report: Report) -> str:
         report: The report.
 
     Returns:
-        The annotations, each finding of a failing rule and each bare
+        The annotations, each shown finding of a failing rule and each bare
         comment marked on its line, followed by the text report.
     """
     error, notice = AnnotationLevel.ERROR, AnnotationLevel.NOTICE
@@ -344,7 +398,7 @@ def render_github(report: Report) -> str:
             finding.message,
             _location(finding.path, finding.line, finding.column, finding.end_line),
         )
-        for finding in report.failing_findings()
+        for finding in report.shown_findings()
     ]
     lines += [
         _annotation(

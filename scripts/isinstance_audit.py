@@ -3,8 +3,8 @@
 An `isinstance` on a value declared `Any` or `JsonValue` is a parse that
 nobody wrote down: raw JSON travels as dicts, and each reader re-checks
 the shape with `.get()` and `isinstance` instead of reading a model.
-mypy accepts it, `untyped_audit.py` skips `JsonValue` and can't see an
-inferred `Any`, so it grew to 338 calls without a gate noticing
+mypy accepts it, the `any-in-annotation` house rule skips `JsonValue` and
+can't see an inferred `Any`, so it grew to 338 calls without a gate noticing
 (docs/project/type-sweep/plan.md).
 
 This asks basedpyright for the declared type of every tested value. It

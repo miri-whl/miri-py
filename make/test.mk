@@ -142,13 +142,16 @@ setup-test-env: ## Set up test environment
 # was not being run at all, so "guards clean" locally meant something
 # weaker than green CI. If this list and the workflow ever disagree,
 # the workflow is right and this is the bug.
+#
+# `house-rules check` holds the ast-grep rules at the ceilings recorded in
+# house-rules.toml, so its line carries no number. CI runs it with
+# `--format github`, and on a pull request with `--base`, which changes
+# what it marks but not whether it passes.
 .PHONY: audits
 audits: ## Run the CI audit gates with CI's ceilings
-	poetry run python scripts/untyped_audit.py --ceiling 10
-	poetry run python scripts/raw_json_dict_audit.py --ceiling 0
+	poetry run house-rules check
 	poetry run basedpyright
-	poetry run python scripts/isinstance_audit.py --ceiling 216
-	poetry run python scripts/bare_generic_audit.py --ceiling 34
+	poetry run python scripts/isinstance_audit.py --ceiling 215
 	poetry run python scripts/index_literal_audit.py --ceiling 32
 	poetry run python scripts/dead_constant_audit.py --ceiling
 	poetry run python scripts/declarative_audit.py --floor 49

@@ -1,6 +1,6 @@
 # Type sweep: model the data, drop the isinstance checks
 
-**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (SDK manifest, migration guide, lifecycle, changelog and examples index built)
+**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (all six documents built; the probes remain)
 **Priority**: HIGH. It runs before the rest of J4, whose history rules would read more `--describe` JSON.
 **Estimated duration**: seven steps, one commit each
 **Branch**: `feat/shared-layout-j4-rules`, after the J4 lifecycle commit (the owner chose to keep one branch)
@@ -94,9 +94,11 @@ green, and lowers the loose ceiling to what it measures.
       typing `agent_metadata_json` as `tuple[JsonValue, str | None]` gave 71 mypy errors in its callers
       (T3), and `engine/rules.py` and `engine/policy.py` as `JsonObject` gave 35 (T5). So bare generics
       are a ceiling each step lowers, not a gate at 0.
-- [x] The two generated `_miri.py` copies are not counted: their `get_agent_metadata() -> dict` follows the
-      standard's own example (`def get_agent_metadata() -> Dict`), and the template writes it into every
-      producer's package. Changing it is the owner's call.
+- [x] The two generated `_miri.py` copies are not counted: the template writes them into every producer's
+      package, and a finding in a copy is a finding in the template. The template followed the standard's own
+      example (`def get_agent_metadata() -> Dict`) until December 24. It now returns `dict[str, JsonValue]`,
+      with a `JsonValue` of its own, since it can't import miri's. A test holds the module it writes to no
+      `Any`, mypy --strict and ruff.
 - [x] All three in `ci.yml` and `make audits`.
 - [x] `.pre-commit-config.yaml` runs CI's commands (ruff with pyproject's rules, mypy, `make audits`, fast
       tests) and is installed in this clone. Its ruff hook had carried its own ignore list, which switched
@@ -287,7 +289,28 @@ The owner decided two things on December 23:
         now key each example by its name where HEAD skipped it, keyed it `''` or keyed it `'5'`; the lookups
         give the same answers. The fourth is MIRI-PY-016's rung on an index whose every `file` is `""`,
         which the schema rejects: HEAD reported each file as not in the index, and now `path` names it.
-- [ ] Usage patterns.
+- [x] **Usage patterns.**
+      - `documents/usage_patterns.py` holds `ShippedUsagePatterns` and `ShippedPattern`, read through
+        `context.shipped.usage_patterns`. The score engine reads this document in one place: the substance
+        table's usage-patterns row (`patterns_lens`), which counts the patterns written and how many name a
+        symbol of the surface. Both counts are the reader's now, `written_count()` and `naming()`.
+      - A pattern that isn't an object is left out by index and still counts. Its value as written still
+        decides whether it names a symbol, as on HEAD. `patterns_lens` lost its basename argument, and
+        `substance_lenses.py` lost its `FIELD_PATTERNS`.
+      - Fixed: on HEAD, `patterns` written as a number or as `true` raised `TypeError` out of the whole
+        `miri score` run. Now the row counts no patterns, and MIRI-PY-008 fails the document on its schema,
+        as it did before.
+      - Measured: loose `isinstance` came down from 216 to 215; the lens held the only loose call on this
+        document. The probe scored 44 wheels with HEAD's code and with this commit's: miri 0.12.0, 23
+        copies of it with a different usage-patterns document each, the three consumption fixtures and the
+        17 arms of the standard's fixture pack. The copies cover the real document, an absent or unparsable
+        one, a document that is a list or a string, `patterns` empty, absent, `null`, `false` or `{}`, thin
+        and filler-only lists, bare strings, items that aren't objects, fields of the wrong type, a
+        non-ASCII entry, bad top-level fields, and four shapes the schema rejects. HEAD crashed on two of
+        the 44. The other 42 gave the same 1,806 outcomes and the same report.
+      - What reads differently, only for a document its schema rejects: `patterns` written as a string
+        counted each character as a pattern, and written as an object counted its keys. Both now count no
+        patterns.
 - [ ] Probes (`probes/discovery_apis.py`) read the installed package's manifest in a subprocess; they move
       onto the same reader when its commit comes.
 
@@ -318,7 +341,4 @@ The owner decided two things on December 23:
 
 ## Open
 
-- Whether the discovery-module template should declare `get_agent_metadata() -> dict[str, JsonValue]`
-  (or the standard's example should change first). Until then the two generated copies stay out of the
-  bare-container count.
 - A write-up for the other teams, once the hooks have held through a few steps here.

@@ -16,7 +16,11 @@ jobs:
     steps:
       # Third-party actions are pinned to commit SHAs (tag comments track
       # the human-readable version) so a moved tag cannot change what runs.
+      # Full history, so `house-rules check --base` below can read the
+      # pull request's target branch.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
@@ -228,38 +232,65 @@ jobs:
               print(f"mypy holds at {found}")
           EOF
 
+      # The ast-grep house rules (house-rules/, docs/project/house-rules/plan.md),
+      # each at the ceiling house-rules.toml records. On a pull request,
+      # `--base` marks only the findings the target branch lacks, which is
+      # why the checkout above fetches full history; the verdict is the
+      # same either way. On a push there is no target, so every finding
+      # of a failing rule is marked.
+      #
+      # raw-json-dict, pinned at zero: a `dict[str, JsonValue]` written out
+      # at a call site says only "some mapping". `JsonObject` /
+      # `JsonDocument` say which of the three boundaries it is, and
+      # `miri_framework/json_types.py` states them. Two files may declare
+      # an alias rather than import one (`[exempt]` in house-rules.toml):
+      # json_types.py, and the probe that can't import it because it runs
+      # with the analysed wheel on `sys.path`.
+      #
+      # any-in-annotation: `Any` and `object` in an annotation are not
+      # type errors, so mypy's ceiling never touches them and they
+      # accumulate while the type checker reports success. `JsonValue` is
+      # not counted: it is a real recursive union. 7 -> 10 on 2026-11-02,
+      # all three in the discovery_apis probe, whose forward clause
+      # resolves whatever an `api_index` entry names at runtime (a module,
+      # class, function or constant), so `object` is the honest type
+      # there.
+      #
+      # bare-container-annotation: a container annotation with no
+      # parameters (`-> dict`, `x: list`) means `Any` inside. From the
+      # type sweep (docs/project/type-sweep/plan.md), 39 at T0 on
+      # 2026-12-23, and each sweep step lowers it.
+      #
+      # isinstance-shape-test: an `isinstance(..., dict)` or `list` test,
+      # the sign of walking raw JSON instead of reading a model. Until H2
+      # only the Claude edit hook counted it, so nothing gated it. The
+      # modules where foreign JSON enters are `[exempt]`.
+      #
+      # enum-no-str-alias: a `str` constant set to an enum member
+      # (`DIR_DOCS: Final[str] = ProjectDirectory.DOCS`) drops the enum's
+      # type. New with the house rules; three of the seven are in
+      # `linter/`, which 0.14.0 deletes.
+      #
+      # nested-if-in-loop, a warning: an `if` three deep inside a loop,
+      # where inverting a condition and `continue` keeps the body flat
+      # (.claude/skills/engineering-standards/docs/arrow-anti-pattern.mdc).
+      # It can't tell a guard from real branching, so it holds a ceiling
+      # rather than zero.
+      #
+      # outcome-status-compare, miri-py's own rule in house-rules-local/:
+      # a check's outcome answers passed, failed and skipped, so code that
+      # compares its status with `OutcomeStatus` re-derives what it says.
+      # Type sweep T2 took the count to zero.
+      - name: House rules — every rule at or below its ceiling
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: poetry run house-rules check --format github ${BASE_REF:+--base "origin/$BASE_REF"}
+
       # pin — by a test being renamed, skipped, or deleted — while the
       # suite stays green and the README keeps citing the old number.
       #
       # Pinned counts, not thresholds. A number that only has to stay
       # above a floor lets coverage erode one check at a time.
-      # `Any` and `object` in an annotation are not type errors — mypy
-      # accepts both — so the ceiling above never touches them and they
-      # accumulate while the type checker reports success. This is their
-      # own measurement. `JsonValue` is not counted: it is a real
-      # recursive union that says what a subprocess result or a written
-      # document actually is.
-      # 238 -> 75. The ceiling is a ratchet, and at 238 against an
-      # actual 73 it had stopped being one: every conversion since the
-      # encapsulation audit was invisible to it, and a regression of a
-      # hundred and sixty annotations would have passed. Set just above
-      # the current count so the next regression is caught and the next
-      # conversion has to lower it again.
-      # 7 -> 10 on 2026-11-02, all three in
-      # `linter/checks/probes/discovery_apis.py`. MIRI-PY-036's forward
-      # clause resolves whatever an `api_index` entry names at runtime,
-      # and 0.8.0 opened that key space to dotted names, so the probe
-      # now imports a module prefix and walks the rest as attributes.
-      # What comes back is a module, a class, a function or a constant
-      # — the index is free to name any of them, and `object` is the
-      # honest type rather than a missing one. It is confined to
-      # `_attribute_path`, which is the single place the probe says so.
-      # The other half of the 0.8.0 work went the other way: the
-      # reverse clause walks `api_index` as JSON and is typed
-      # `JsonValue`, which this audit does not count.
-      - name: Untyped annotations — at or below their pinned ceiling
-        run: poetry run python scripts/untyped_audit.py --ceiling 10
-
       # A string literal in index position fails silently: the key is
       # absent, the comparison is false, the membership test never
       # matches, and nothing says a word. Every misspelling this project
@@ -281,24 +312,12 @@ jobs:
       - name: Index-position literals — at or below their pinned ceiling
         run: poetry run python scripts/index_literal_audit.py --ceiling 32
 
-      # A `dict[str, JsonValue]` written out at a call site says only
-      # "some mapping". `JsonObject` / `JsonDocument` say which of the
-      # three boundaries it is — serialised output, a foreign document,
-      # a protocol payload — and `core/json_types.py` states them. This
-      # does not forbid mappings; it makes choosing one show up in the
-      # diff, because the alias has to be imported. Pinned at zero.
-      #
-      # Two files may declare an alias rather than import one:
-      # `core/json_types.py`, and the probe that cannot import it
-      # because it runs with the analysed wheel on `sys.path`.
-      - name: Raw str-keyed mappings — none outside the alias modules
-        run: poetry run python scripts/raw_json_dict_audit.py --ceiling 0
-
-      # The three gates below came from the type sweep
-      # (docs/project/type-sweep/plan.md). The two above count
-      # annotations, so `dict[str, Any]` rewritten as `JsonObject` passed
-      # both while the data stayed unmodelled, and 338 isinstance calls
-      # re-tested the shape of values typed Any or JsonValue.
+      # The two gates below came from the type sweep
+      # (docs/project/type-sweep/plan.md), as did the bare-container
+      # house rule. The annotation rules above passed `dict[str, Any]`
+      # rewritten as `JsonObject` while the data stayed unmodelled, and
+      # 338 isinstance calls re-tested the shape of values typed Any or
+      # JsonValue.
       #
       # basedpyright runs with only its three "unnecessary test" rules on
       # (pyproject.toml, [tool.basedpyright]): an isinstance, comparison
@@ -308,9 +327,7 @@ jobs:
       # Ceilings that only fall. Each sweep step lowers them; 336 and 39
       # at T0 on 2026-12-23.
       - name: isinstance on Any or JsonValue — at or below the ceiling
-        run: poetry run python scripts/isinstance_audit.py --ceiling 216
-      - name: Bare container annotations — at or below the ceiling
-        run: poetry run python scripts/bare_generic_audit.py --ceiling 34
+        run: poetry run python scripts/isinstance_audit.py --ceiling 215
 
       # CLAUDE.md states the ~700-line cap and says to split by
       # responsibility before crossing it. Nothing enforced it, so two

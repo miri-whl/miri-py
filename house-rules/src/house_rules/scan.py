@@ -357,25 +357,70 @@ def scan_repo(settings: Settings, rule_set: RuleSet) -> ScanResult:
     )
 
 
-def scan_file(
-    settings: Settings, rule_set: RuleSet, cwd: Path, path: str
-) -> list[Finding]:
+@dataclass(frozen=True)
+class FileScan:
+    """What one scan of one file found, as the edit hook needs it.
+
+    Attributes:
+        findings: The file's findings that count, exempt paths left out.
+        scanned: False when ast-grep skipped the file, such as one in a
+            language no rule reads; `check` reads no ignore comment there.
+    """
+
+    findings: tuple[Finding, ...]
+    scanned: bool
+
+
+def scan_file(settings: Settings, rule_set: RuleSet, cwd: Path, path: str) -> FileScan:
     """Scan one file, as the edit hook needs, exempt paths left out.
 
     Args:
         settings: The repo's settings.
         rule_set: The rules.
-        cwd: The folder that holds the file at `path`: the repo root, or a
-            copy of HEAD's file under the same relative path.
+        cwd: The folder that holds the file at `path`, the repo root.
         path: The file, relative to `cwd`.
 
     Returns:
-        Its findings that count.
+        Its findings that count, and whether ast-grep read it.
 
     Raises:
         ScanError: ast-grep failed.
     """
-    found, _ = run_ast_grep(rule_set, cwd, [path])
+    found, files = run_ast_grep(rule_set, cwd, [path])
+    return FileScan(
+        findings=tuple(_counted(settings, found)), scanned=_relative(path) in files
+    )
+
+
+def scan_copies(
+    settings: Settings, rule_set: RuleSet, texts: Mapping[str, str]
+) -> list[Finding]:
+    """Scan other copies of repo files, such as a commit has them.
+
+    Each copy goes under its own relative path in a temporary folder, so a
+    local rule's path globs match it as they match the file, and all of
+    them are scanned in one run.
+
+    Args:
+        settings: The repo's settings.
+        rule_set: The rules.
+        texts: Each copy's text, by its path relative to the repo root.
+
+    Returns:
+        The copies' findings that count, with the same relative paths.
+
+    Raises:
+        ScanError: ast-grep failed.
+    """
+    if not texts:
+        return []
+    with tempfile.TemporaryDirectory() as folder:
+        copies = Path(folder)
+        for path, text in texts.items():
+            copy = copies / path
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_text(text, encoding=TEXT_ENCODING)
+        found, _ = run_ast_grep(rule_set, copies, sorted(texts))
     return _counted(settings, found)
 
 

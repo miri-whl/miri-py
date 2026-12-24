@@ -68,11 +68,20 @@ When a count falls, `check` still passes and says to lower the ceiling with `hou
 
 ## 4. Call it from CI and before each commit
 
-In CI, ask for GitHub annotations, which mark each finding on the PR's lines:
+In CI, ask for GitHub annotations, which mark each finding on the PR's lines. On a pull request, add `--base` with
+the target branch. A rule that goes over its ceiling then marks only the findings the pull request added. The verdict
+is the same with or without `--base`. It reads the target branch, so the checkout fetches the whole history:
 
-```bash
-house-rules check --format github
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- name: House rules
+  run: house-rules check --format github --base origin/${{ github.base_ref }}
 ```
+
+`github.base_ref` is set only on `pull_request` events. On a push, run `house-rules check --format github` without
+`--base`. [Commands](commands.md) says how `--base` decides which findings are new.
 
 Before each commit, from a local pre-commit hook:
 

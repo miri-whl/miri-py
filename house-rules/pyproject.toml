@@ -5,6 +5,8 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "house-rules"
 version = "0.1.0"
+# The adoption guide for other teams; it becomes the wheel's long description.
+readme = "README.md"
 description = "Shared ast-grep house rules for miri-py, arghos and wayfinder, and a runner that holds each rule at a per-repo ceiling."
 requires-python = ">=3.11"
 # The runner reads manifest.json and the consumer's TOML with the standard

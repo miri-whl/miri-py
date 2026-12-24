@@ -2,7 +2,7 @@
 
 Every command runs from anywhere inside the repo. It finds the root through `house-rules.toml`, or else `.git`.
 
-## `house-rules check [--format text|github|json]`
+## `house-rules check [--format text|github|json] [--base REF]`
 
 Scans the configured paths with the shipped and local rules, counts the findings of each rule, and judges each count
 against its ceiling.
@@ -24,6 +24,27 @@ finding under an ignore comment that names its rule is listed and not counted.
 | `json` | Scripts: the whole verdict, with every rule's row, every finding, and the problems that failed it |
 
 With no rule on, `check` runs no scan and passes.
+
+### Only the new findings: `--base REF`
+
+A rule that goes one over its ceiling fails with every one of its findings listed, and `--format github` marks each
+of them. On a pull request that marks dozens of old lines for one new finding. With `--base REF`, `check` reads each
+file that holds a finding of a failing rule as REF has it (`git show REF:./<path>`), scans that copy with the same
+rules, and lists and marks only the findings the copy lacks.
+
+To tell which findings the copy lacks, a line diff traces each unchanged line of REF's copy to its line now. A
+finding on a traced line is old when REF's copy has the same match there. A finding on a line the branch wrote is
+old only when REF's copy lost a match of the same rule and code somewhere else, as when a function moves. Every other
+finding is new, and so is every finding in a file REF doesn't have.
+
+The verdict doesn't change: `check` passes and fails on the same counts, and exits with the same code. `--base` only
+narrows which findings the report shows. When a rule is over its ceiling and nothing is new since REF, the report
+says so in a line of its own. In the JSON, `base` holds REF and `new_findings` the new findings, while `findings`
+still holds them all.
+
+REF is any branch, tag or commit git can find. In CI that is usually the pull request's target branch, which the
+checkout has to fetch: see [Getting started](getting-started.md). When git can't find REF, `check` stops with exit
+code 2.
 
 ## `house-rules baseline [RULE_ID ...]`
 

@@ -381,7 +381,7 @@ def measure_substance(
     surface = surface_lens(context, audit)
     examples = examples_lens(context, surface)
     docs = docs_lens(context, surface)
-    patterns = patterns_lens(context, surface, FILE_USAGE_PATTERNS)
+    patterns = patterns_lens(context, surface)
     package = context.package_import_name
     fixes = fix_texts()
     layout = layout_lens(context, package, len(examples.discoverable), fixes)

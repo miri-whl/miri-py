@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Final
@@ -16,6 +18,16 @@ PACKAGE: Final[Path] = Path(__file__).resolve().parent.parent
 RULES: Final[Path] = PACKAGE / "src" / "house_rules" / "rules"
 MANIFEST: Final[Path] = PACKAGE / "src" / "house_rules" / "manifest.json"
 RULE_TESTS: Final[Path] = PACKAGE / "rule-tests"
+README: Final[Path] = PACKAGE / "README.md"
+#: A relative link in the README, such as `(src/house_rules/docs/index.md)`.
+README_LINK: Final[re.Pattern[str]] = re.compile(r"\]\(((?!https?:)[^)#\s]+)\)")
+#: What the README must not name: other repos' names, and a real remote.
+README_UNSAID: Final[tuple[str, ...]] = (
+    "arghos",
+    "wayfinder",
+    "patitur",
+    "github.com/",
+)
 RULE_TEST: Final[str] = "id: no-print\nvalid: ['log(1)']\ninvalid: ['print(1)']\n"
 ENTRY: Final[dict[str, object]] = {
     "id": "no-print",
@@ -28,6 +40,18 @@ ENTRY: Final[dict[str, object]] = {
 def test_the_shipped_rules_keep_the_layout() -> None:
     """Every shipped rule is alone in its file, listed and tested."""
     assert rule_problems(RULES, MANIFEST, RULE_TESTS) == []
+
+
+def test_the_readme_is_the_long_description_and_its_links_lead_somewhere() -> None:
+    """pyproject ships the README, whose links reach files in the package."""
+    project = tomllib.loads((PACKAGE / "pyproject.toml").read_text("utf-8"))
+    text = README.read_text("utf-8")
+    links = README_LINK.findall(text)
+
+    assert project["project"]["readme"] == README.name
+    assert links
+    assert [link for link in links if not (PACKAGE / link).exists()] == []
+    assert [word for word in README_UNSAID if word in text.lower()] == []
 
 
 def test_the_shipped_configs_name_folders_that_exist() -> None:
