@@ -1,0 +1,7 @@
+# For development in this folder only: `ast-grep test` runs the rule tests,
+# and `ast-grep scan` runs the shipped rules. Consumers never read it.
+ruleDirs:
+  - src/house_rules/rules
+testConfigs:
+  - testDir: rule-tests
+    snapshotDir: __snapshots__

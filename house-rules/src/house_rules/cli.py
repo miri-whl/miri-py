@@ -1,0 +1,266 @@
+"""The `house-rules` command.
+
+- `check` scans, counts per rule, and fails above a ceiling, on a rule with
+  no ceiling or a stale one, or on a bare ignore comment.
+- `baseline [ID ...]` records today's count and revision as the ceiling.
+- `rules` lists every rule: origin, on or off, ceiling, count, revision.
+- `config` writes the merged sgconfig.yml into `.house-rules/` for the editor.
+- `hook edit` and `hook stop` are the Claude Code hooks (`house_rules.hooks`).
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Final
+
+from house_rules import package_version
+from house_rules.catalog import load_rule_set
+from house_rules.check import (
+    Report,
+    RuleRow,
+    evaluate,
+    render_github,
+    render_json,
+    render_text,
+    rule_rows,
+)
+from house_rules.config import (
+    Ceiling,
+    ConfigError,
+    find_root,
+    load_settings,
+    update_ceilings,
+)
+from house_rules.constants import (
+    AST_GREP,
+    CONFIG_DIR,
+    CONFIG_FILE,
+    DIST_NAME,
+    EXIT_ERROR,
+    EXIT_FAILED,
+    EXIT_OK,
+    GITIGNORE_EVERYTHING,
+    GITIGNORE_FILE,
+    NO_CEILING_TEXT,
+    NOT_COUNTED_TEXT,
+    TEXT_ENCODING,
+    Command,
+    HookMode,
+    OutputFormat,
+)
+from house_rules.hooks import run_hook
+from house_rules.scan import ScanError, scan_repo, write_sgconfig
+
+_RENDERERS: Final[Mapping[OutputFormat, Callable[[Report], str]]] = {
+    OutputFormat.TEXT: render_text,
+    OutputFormat.GITHUB: render_github,
+    OutputFormat.JSON: render_json,
+}
+_COLUMNS: Final[tuple[str, ...]] = (
+    "RULE",
+    "ORIGIN",
+    "STATE",
+    "CEILING",
+    "COUNT",
+    "REVISION",
+)
+_ON: Final[str] = "on"
+_OFF: Final[str] = "off"
+_COLUMN_GAP: Final[str] = "  "
+_CONFIG_HEADER: Final[str] = (
+    f"# Written by `{DIST_NAME} {Command.CONFIG}`; run it again instead of "
+    "editing.\n# Point the editor's ast-grep extension, or `"
+    f"{AST_GREP} run -c`, at this file.\n"
+)
+
+
+def _parser() -> argparse.ArgumentParser:
+    """Build the command line.
+
+    Returns:
+        The parser.
+    """
+    parser = argparse.ArgumentParser(
+        prog=DIST_NAME,
+        description="Hold a repo's ast-grep house rules at per-rule ceilings.",
+    )
+    parser.add_argument("--version", action="version", version=package_version())
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser(Command.CHECK, help="scan and judge the ceilings")
+    check.add_argument(
+        "--format",
+        choices=[str(choice) for choice in OutputFormat],
+        default=str(OutputFormat.TEXT),
+        help="text for people, github for CI annotations, json for scripts",
+    )
+    baseline = commands.add_parser(
+        Command.BASELINE, help=f"record today's counts as ceilings in {CONFIG_FILE}"
+    )
+    baseline.add_argument(
+        "ids", nargs="*", help="the rules to record (default: those with none)"
+    )
+    commands.add_parser(Command.RULES, help="list every rule and its standing")
+    commands.add_parser(
+        Command.CONFIG, help=f"write the merged sgconfig.yml into {CONFIG_DIR}/"
+    )
+    hook = commands.add_parser(Command.HOOK, help="a Claude Code hook")
+    hook.add_argument("mode", choices=[str(mode) for mode in HookMode])
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line.
+
+    Args:
+        argv: The arguments; the process's own when None.
+
+    Returns:
+        0 when it passed, 1 when `check` failed, 2 on an error the runner
+        could not get past. A hook returns 0 or 2 as Claude Code reads them.
+    """
+    arguments = _parser().parse_args(argv)
+    command = Command(arguments.command)
+    if command is Command.HOOK:
+        return _hook(HookMode(arguments.mode))
+    try:
+        if command is Command.CHECK:
+            return _check(OutputFormat(arguments.format))
+        if command is Command.BASELINE:
+            return _baseline([str(rule_id) for rule_id in arguments.ids])
+        if command is Command.RULES:
+            return _rules()
+        return _config()
+    except (ConfigError, ScanError) as error:
+        print(f"{DIST_NAME}: {error}", file=sys.stderr)
+        return EXIT_ERROR
+
+
+def _check(output: OutputFormat) -> int:
+    """Scan the repo and judge it against its ceilings.
+
+    Args:
+        output: How to print the report.
+
+    Returns:
+        0 when the check passed, 1 when it failed.
+    """
+    settings = load_settings(find_root(Path.cwd()))
+    rule_set = load_rule_set(settings)
+    report = evaluate(settings, rule_set, scan_repo(settings, rule_set))
+    print(_RENDERERS[output](report))
+    return EXIT_OK if report.ok else EXIT_FAILED
+
+
+def _baseline(ids: Sequence[str]) -> int:
+    """Record today's count and revision as the named rules' ceilings.
+
+    Args:
+        ids: The rules to record; every rule that is on and has no ceiling
+            when empty.
+
+    Returns:
+        0.
+
+    Raises:
+        ConfigError: An id names no rule that is on.
+    """
+    settings = load_settings(find_root(Path.cwd()))
+    rule_set = load_rule_set(settings)
+    active = {rule.id: rule for rule in rule_set.active}
+    unknown = [rule_id for rule_id in ids if rule_id not in active]
+    if unknown:
+        raise ConfigError(f"no rule that is on has the id {', '.join(unknown)}")
+    targets = list(ids) or [i for i in active if settings.ceiling(i) is None]
+    if not targets:
+        print(f"{DIST_NAME}: every rule that is on has a ceiling")
+        return EXIT_OK
+    counts = scan_repo(settings, rule_set).counts()
+    updates = {
+        i: Ceiling(count=counts[i], revision=active[i].revision) for i in targets
+    }
+    update_ceilings(settings.file, updates)
+    for rule_id, ceiling in updates.items():
+        print(f"{DIST_NAME}: {rule_id} = {ceiling.toml()}")
+    print(f"Commit {CONFIG_FILE} in its own PR.")
+    return EXIT_OK
+
+
+def _rules() -> int:
+    """List every rule with its origin, state, ceiling, count and revision.
+
+    Returns:
+        0.
+    """
+    settings = load_settings(find_root(Path.cwd()))
+    rule_set = load_rule_set(settings)
+    counts = scan_repo(settings, rule_set).counts() if rule_set.active else Counter()
+    rows = rule_rows(settings, rule_set, counts)
+    if not rows:
+        print(f"{DIST_NAME} {package_version()}: no rules")
+        return EXIT_OK
+    table = [list(_COLUMNS), *(_row_cells(row) for row in rows)]
+    widths = [max(len(line[index]) for line in table) for index in range(len(_COLUMNS))]
+    for line in table:
+        cells = (cell.ljust(width) for cell, width in zip(line, widths, strict=True))
+        print(_COLUMN_GAP.join(cells).rstrip())
+    return EXIT_OK
+
+
+def _row_cells(row: RuleRow) -> list[str]:
+    """One rule's cells in the `rules` table.
+
+    Args:
+        row: The rule's standing.
+
+    Returns:
+        Its cells, in the columns' order.
+    """
+    return [
+        row.rule.id,
+        str(row.rule.origin),
+        _ON if row.on else _OFF,
+        str(row.ceiling.count) if row.ceiling else NO_CEILING_TEXT,
+        NOT_COUNTED_TEXT if row.count is None else str(row.count),
+        str(row.rule.revision),
+    ]
+
+
+def _config() -> int:
+    """Write the merged sgconfig.yml for the editor and one-off runs.
+
+    The folder ignores itself, so the consumer's `.gitignore` needs no line.
+
+    Returns:
+        0.
+    """
+    settings = load_settings(find_root(Path.cwd()))
+    rule_set = load_rule_set(settings)
+    folder = settings.root / CONFIG_DIR
+    folder.mkdir(exist_ok=True)
+    (folder / GITIGNORE_FILE).write_text(GITIGNORE_EVERYTHING, encoding=TEXT_ENCODING)
+    written = write_sgconfig(folder, rule_set.rule_dirs, header=_CONFIG_HEADER)
+    print(f"{DIST_NAME}: wrote {written}")
+    if rule_set.off:
+        print(f"It lists every rule; off here: {', '.join(sorted(rule_set.off))}.")
+    return EXIT_OK
+
+
+def _hook(mode: HookMode) -> int:
+    """Run a Claude Code hook on the JSON on stdin.
+
+    Args:
+        mode: Which hook.
+
+    Returns:
+        0 to let the agent go on, 2 to hand the message back to it.
+    """
+    outcome = run_hook(mode, sys.stdin.read(), Path.cwd())
+    if outcome.stdout:
+        print(outcome.stdout)
+    if outcome.stderr:
+        print(outcome.stderr, file=sys.stderr)
+    return outcome.code

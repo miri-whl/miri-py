@@ -1,6 +1,6 @@
 # House rules: one ast-grep rule set for miri-py, arghos and wayfinder
 
-**Status**: 📝 planned December 23, open questions answered the same day; starts after type sweep T1
+**Status**: 🚧 H0 built on December 23 (package, runner and CI job); H1 is next
 **Priority**: MEDIUM. It replaces gates that already work, and they keep running until it lands.
 **Estimated duration**: six steps; H2 is one commit per rule
 **Branch**: `feat/shared-layout-j4-rules` (the owner keeps one branch)
@@ -301,17 +301,71 @@ Each step ends with `make qa-quick`, `make mypy-check`, `make test-ci` and `make
 
 ### H0. Package skeleton and its CI
 
-- [ ] `house-rules/` with `pyproject.toml` (setuptools, version 0.1.0, `ast-grep-cli==0.51.4`), the shipped and
+- [x] `house-rules/` with `pyproject.toml` (setuptools, version 0.1.0, `ast-grep-cli==0.51.4`), the shipped and
       the development sgconfig.yml, an empty `rules/` and `manifest.json`.
-- [ ] The runner: `check`, `baseline`, `rules`, `config`, and `hook edit` and `hook stop`, with pytest for each.
+- [x] The runner: `check`, `baseline`, `rules`, `config`, and `hook edit` and `hook stop`, with pytest for each.
       The tests run the real `ast-grep` on small fixture repos.
-- [ ] Package tests: one rule per file, file name equal to the id, manifest in step with the files, a test file per
+- [x] Package tests: one rule per file, file name equal to the id, manifest in step with the files, a test file per
       rule.
-- [ ] Its own CI job, in its own workflow file filtered on `house-rules/**`, so the folder and its workflow can move
+- [x] Its own CI job, in its own workflow file filtered on `house-rules/**`, so the folder and its workflow can move
       together: ruff, mypy, pytest, `ast-grep test`, then build the wheel, install it in a clean virtualenv and run
       `house-rules rules`.
-- [ ] miri-py adds it as a dev dependency by path. Nothing in `make audits`, CI, pre-commit or `.claude/` changes.
-- [ ] Done when: the job is green, and `poetry run house-rules rules` in miri-py lists no rules.
+- [x] miri-py adds it as a dev dependency by path. Nothing in `make audits`, CI, pre-commit or `.claude/` changes.
+- [x] Done when: the job is green, and `poetry run house-rules rules` in miri-py lists no rules. The job's steps
+      passed when replayed locally in a fresh Python 3.11 virtualenv. Its first run on GitHub waits for the push.
+
+#### What H0 built
+
+The package is `house-rules/`. Its `pyproject.toml` builds with setuptools, at version 0.1.0, and needs only
+`ast-grep-cli==0.51.4` at runtime; a `dev` extra holds its own checks. The runner is seven modules in
+`src/house_rules/`. Four are the plan's `cli.py`, `config.py`, `scan.py` and `hooks.py`. `catalog.py` reads the
+shipped and local rules, `check.py` judges a scan and prints it as text, GitHub annotations or JSON, and
+`constants.py` holds every literal. The package has 73 tests. The workflow is
+`.github/workflows/house-rules.yml`, and miri-py's dev group installs the package with
+`house-rules = {path = "house-rules", develop = true}`. The lock gains `ast-grep-cli` 0.51.4 and `house-rules`
+0.1.0 and changes nothing else.
+
+Building it settled these points, each smaller than the plan's wording or added to it:
+
+- `ast-grep test` exits 4 when it finds no test, so the CI step runs it only when `rule-tests/` holds a test file
+  and otherwise prints a line saying why. The package tests require a test file for every rule, so from H1 the
+  step always runs. A rule test with a wrong case also exits 4, so a wrong case still fails the job.
+- Each empty folder holds a `.gitkeep`, because git keeps no empty folder. `rules/.gitkeep` also ships in the
+  wheel, so the shipped `sgconfig.yml` names a folder that exists; ast-grep exits 6 on a rule folder it can't read.
+- ast-grep drops a finding under an ignore comment and reports nothing about it. To list such findings, the runner
+  copies each scanned file that holds the comment into a temporary folder, with the word `ast-grep-ignore`
+  replaced by `house-rules-off`. The two words are the same length, so lines and columns stay put. It scans the
+  copies with the same rules, and lists what the copies have and the real files lack.
+- The runner takes the list of files a scan read from ast-grep's `--inspect=entity` lines on stderr, so it judges the
+  same files ast-grep scanned. A file ast-grep skips, such as an empty one, is listed without a language and is
+  left out. That format belongs to the pinned 0.51.4. A new pin is a minor release anyway (Versioning), and the
+  tests would catch a changed format. With no rule on, `check` runs no scan at all.
+- The runner finds a bare `# ast-grep-ignore` line by line. A rule can't find it, because the bare comment
+  suppresses every rule on its line, the comment's own match included.
+- `--globs` skips files inside a folder ast-grep scans, but not a file named on the command line. The edit hook
+  scans one named file, so it applies `exclude` itself, with a matcher that reads globs as `.gitignore` does.
+  `[exempt]` takes a path or the same kind of glob.
+- The runner reads a local rule's `id`, `severity` and `metadata.revision` line by line, so it needs no YAML
+  library. A local rule keeps the shipped layout, one rule per file and the file named for its id, and `check`
+  exits 2 when one doesn't. A local rule with no revision is at revision 1.
+- `check` fails when a ceiling's recorded revision differs from the rule's, newer or older, and names
+  `house-rules baseline <id>` as the fix.
+- `off` naming no rule is an error. A `[ceilings]` or `[exempt]` entry naming no rule is a note, so a rule removed
+  in a release doesn't break a consumer's CI.
+- `check` exits 0 on a pass, 1 on a failure and 2 when it can't run (a bad `house-rules.toml`, or ast-grep
+  failing). The hooks exit 0 or 2, and 0 on anything they can't judge.
+- For a rule whose count rose, the edit hook lists the findings whose matched code HEAD's copy has fewer of. When
+  the code only moved, it lists every finding of the rule.
+- The stop hook counts a new untracked file under `paths` as a change. It skips a `stop-also` command that can't
+  start, because it can't judge that command.
+- `config` writes `.house-rules/.gitignore` holding `*`, so a consumer adds no `.gitignore` line.
+- The workflow's path filter also lists the workflow file, so a change to the job runs it.
+- One miri-py test changed. `tests/unit/test_every_source_root_is_gated.py` fails on any `*/src` folder that
+  `make` and `ci.yml` don't lint, and `house-rules/src` is one. The plan keeps the package out of both, so the
+  test now lists `house-rules` as a folder with its own workflow, and a new case checks that the workflow runs in
+  the folder with ruff over `src` and with mypy.
+- The fixture repos in the tests build HEAD with `git fast-import` and `git read-tree`, inside pytest's temporary
+  folder, so no test runs `git add` or `git commit`.
 
 ### H1. Draft the rules beside their scripts
 

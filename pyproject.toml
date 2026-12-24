@@ -122,6 +122,11 @@ httpx = "^0.28.1"
 # declared type already answers, and what type each tested value has.
 # mypy stays the type checker.
 basedpyright = "^1.40.3"
+# The shared ast-grep rules and their runner (docs/project/house-rules/plan.md).
+# Installed from the working copy, so this repo's gates run the rules as they
+# are on the branch. It is its own wheel and not one of the packages miri-py
+# ships ([tool.poetry] packages above).
+house-rules = {path = "house-rules", develop = true}
 
 [tool.poetry.group.docs.dependencies]
 mkdocs = "^1.6.0"

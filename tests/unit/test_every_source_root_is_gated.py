@@ -34,6 +34,11 @@ SOURCE_ROOTS: Final[tuple[str, ...]] = ("src", "miri-framework/src")
 NOT_SHIPPED: Final[frozenset[str]] = frozenset(
     {".generated", ".tmp", ".venv", "validation-frameworks"}
 )
+#: Folders built as their own wheel, each gated by its own workflow so the
+#: folder and its workflow can move to another repo together
+#: (docs/project/house-rules/plan.md). Each workflow must lint and
+#: type-check its folder's `src/`.
+OWN_WORKFLOW: Final[dict[str, str]] = {"house-rules": "house-rules.yml"}
 
 
 def _roots_on_disk() -> list[str]:
@@ -41,15 +46,18 @@ def _roots_on_disk() -> list[str]:
 
     Read from disk rather than from a list, because a list is the
     thing that goes stale. `SOURCE_ROOTS` above is a list, so one test
-    has to compare it against something that is not.
+    has to compare it against something that is not. A folder in
+    `OWN_WORKFLOW` is left out here and checked against its workflow.
 
     Returns:
         Repo-relative source roots, sorted.
     """
     found = {"src"} if (ROOT / "src").is_dir() else set()
     for candidate in ROOT.glob("*/src"):
-        if candidate.is_dir() and candidate.parent.name not in NOT_SHIPPED:
-            found.add(f"{candidate.parent.name}/src")
+        name = candidate.parent.name
+        if not candidate.is_dir() or name in NOT_SHIPPED or name in OWN_WORKFLOW:
+            continue
+        found.add(f"{name}/src")
     return sorted(found)
 
 
@@ -189,3 +197,27 @@ class TestCIGatesEverySourceRoot:
 
         assert ceiling is not None
         assert int(ceiling.group(1)) == 0
+
+
+@pytest.mark.unit
+class TestAFolderWithItsOwnWorkflowIsGatedThere:
+    """A `src/` kept out of `SOURCE_ROOTS` still has a gate: its own job."""
+
+    @pytest.mark.parametrize(("folder", "workflow"), sorted(OWN_WORKFLOW.items()))
+    def test_its_workflow_lints_and_type_checks_it(
+        self, folder: str, workflow: str
+    ) -> None:
+        """The folder's job runs in the folder, with ruff over `src` and mypy.
+
+        Args:
+            folder: The folder that holds the `src/`.
+            workflow: Its workflow file's name.
+        """
+        assert (ROOT / folder / "src").is_dir()
+        document = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))
+        job = next(iter(document["jobs"].values()))
+        scripts = " ".join(step.get("run", "") for step in job["steps"])
+
+        assert job["defaults"]["run"]["working-directory"] == folder
+        assert "ruff check src" in scripts
+        assert "mypy" in scripts

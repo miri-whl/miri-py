@@ -33,6 +33,24 @@ typing_extensions = {version = ">=4.16.0", markers = "python_version < \"3.15\""
 trio = ["trio (>=0.32.0)"]
 
 [[package]]
+name = "ast-grep-cli"
+version = "0.51.4"
+description = "Structural Search and Rewrite code at large scale using precise AST pattern."
+optional = false
+python-versions = "*"
+groups = ["dev"]
+files = [
+    {file = "ast_grep_cli-0.51.4-py3-none-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:098193446ef131615a59f08bdc1f354803785c6b1737f8c6c0fe90bf2e49a0e0"},
+    {file = "ast_grep_cli-0.51.4-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:681c43ab912324cd964546e1d2a8700358161996113a7e99ecf45814d27a2602"},
+    {file = "ast_grep_cli-0.51.4-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:1aca2612eab789613892e9c263457859c4881dc451fba570c2f1129dae019835"},
+    {file = "ast_grep_cli-0.51.4-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:1764ff4a19db1297a047b89c1718c993b2dd04e09b5502e618f886a77c36a50d"},
+    {file = "ast_grep_cli-0.51.4-py3-none-win32.whl", hash = "sha256:2521f1abe99eebbaa1d424431b6b20d46e7cf29679cd19dde47ba11272472e72"},
+    {file = "ast_grep_cli-0.51.4-py3-none-win_amd64.whl", hash = "sha256:375eae583598285cd102c6ccd61fe11515ffe148491c1e6eb98a1b4f17c77209"},
+    {file = "ast_grep_cli-0.51.4-py3-none-win_arm64.whl", hash = "sha256:a08ebf5105ea4d86e90db0ad6ad11e4a325f2c2e7da4bd44c212809f36f7127d"},
+    {file = "ast_grep_cli-0.51.4.tar.gz", hash = "sha256:2b45f5aee3da8ea7c7bac8e9660e2403adc96b0679c6490dd0852ac59cd15142"},
+]
+
+[[package]]
 name = "attrs"
 version = "25.3.0"
 description = "Classes Without Boilerplate"
@@ -682,6 +700,26 @@ files = [
     {file = "h11-0.16.0.tar.gz", hash = "sha256:4e35b956cf45792e4caa5885e69fba00bdbc6ffafbfa020300e549b208ee5ff1"},
 ]
 markers = {main = "extra == \"mcp\" and sys_platform != \"emscripten\""}
+
+[[package]]
+name = "house-rules"
+version = "0.1.0"
+description = "Shared ast-grep house rules for miri-py, arghos and wayfinder, and a runner that holds each rule at a per-repo ceiling."
+optional = false
+python-versions = ">=3.11"
+groups = ["dev"]
+files = []
+develop = true
+
+[package.dependencies]
+ast-grep-cli = "0.51.4"
+
+[package.extras]
+dev = ["PyYAML (>=6)", "build (>=1.2)", "mypy (>=1.10)", "pytest (>=7)", "ruff (==0.6.9)", "types-PyYAML (>=6)"]
+
+[package.source]
+type = "directory"
+url = "house-rules"
 
 [[package]]
 name = "httpcore"
@@ -2559,4 +2597,4 @@ mcp = ["mcp"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11"
-content-hash = "8d9839a899458534f39ceccbe419174712cafe142d10c64360b6d9b5fd901a48"
+content-hash = "655b5c38c6ace28a7b3ccfd41607ebaa44df69e6e5aff2c9cf18bfa0a81ea014"
