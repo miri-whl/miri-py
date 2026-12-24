@@ -260,6 +260,11 @@ jobs:
       # parameters (`-> dict`, `x: list`) means `Any` inside. From the
       # type sweep (docs/project/type-sweep/plan.md), 39 at T0 on
       # 2026-12-23, and each sweep step lowers it.
+      #
+      # isinstance-shape-test: an `isinstance(..., dict)` or `list` test,
+      # the sign of walking raw JSON instead of reading a model. Until H2
+      # only the Claude edit hook counted it, so nothing gated it. The
+      # modules where foreign JSON enters are `[exempt]`.
       - name: House rules — every rule at or below its ceiling
         env:
           BASE_REF: ${{ github.base_ref }}
