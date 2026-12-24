@@ -616,6 +616,7 @@ Before each script was deleted, `scripts/house_rules_parity.py` compared it with
 | Commit | Rule | Ceiling | Script removed | Parity |
 |---|---|---|---|---|
 | 1 | `raw-json-dict` | 0, revision 1 | `raw_json_dict_audit.py` | 0 and 0, equal |
+| 2 | `any-in-annotation` | 10, revision 1 | `untyped_audit.py` | 10 and 10, equal; one annotation on another line of the same signature, as H1 found |
 
 ### H3. Move the Claude hooks to the runner
 

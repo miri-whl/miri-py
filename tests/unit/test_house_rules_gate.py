@@ -35,7 +35,10 @@ FETCH_DEPTH: Final[str] = "fetch-depth"
 FULL_HISTORY: Final[int] = 0
 SCRIPT_PATH: Final[re.Pattern[str]] = re.compile(r"\bscripts/[\w/]+\.py\b")
 #: The scripts H2 replaced with a house rule, deleted in the rule's commit.
-REPLACED_SCRIPTS: Final[tuple[str, ...]] = ("scripts/raw_json_dict_audit.py",)
+REPLACED_SCRIPTS: Final[tuple[str, ...]] = (
+    "scripts/raw_json_dict_audit.py",
+    "scripts/untyped_audit.py",
+)
 
 
 def _audits_recipe() -> list[str]:

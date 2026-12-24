@@ -150,7 +150,6 @@ setup-test-env: ## Set up test environment
 .PHONY: audits
 audits: ## Run the CI audit gates with CI's ceilings
 	poetry run house-rules check
-	poetry run python scripts/untyped_audit.py --ceiling 10
 	poetry run basedpyright
 	poetry run python scripts/isinstance_audit.py --ceiling 215
 	poetry run python scripts/bare_generic_audit.py --ceiling 34
