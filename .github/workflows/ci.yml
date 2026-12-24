@@ -270,6 +270,12 @@ jobs:
       # (`DIR_DOCS: Final[str] = ProjectDirectory.DOCS`) drops the enum's
       # type. New with the house rules; three of the seven are in
       # `linter/`, which 0.14.0 deletes.
+      #
+      # nested-if-in-loop, a warning: an `if` three deep inside a loop,
+      # where inverting a condition and `continue` keeps the body flat
+      # (.claude/skills/engineering-standards/docs/arrow-anti-pattern.mdc).
+      # It can't tell a guard from real branching, so it holds a ceiling
+      # rather than zero.
       - name: House rules — every rule at or below its ceiling
         env:
           BASE_REF: ${{ github.base_ref }}
