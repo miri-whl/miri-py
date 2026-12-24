@@ -611,12 +611,19 @@ origin/<target>` when `github.base_ref` is set, which is only on a pull request.
 the target branch is there. `tests/unit/test_house_rules_gate.py` checks both lines, the checkout, and that no gate
 names a script that is gone.
 
+`scripts/claude_hooks.py` imports `bare_generic_audit.py`, and `.claude/settings.json` runs the hook on every edit
+until H3. Deleting the script in H2 would break the hook for the commits between, so commit 3 only takes the script
+out of `make audits` and CI, and H3 deletes it with the hook. From commit 3 until H3, the old Stop hook runs
+basedpyright and the isinstance audit but no longer the bare-container gate, because it reads its ceilings from the
+lines in `make/test.mk`. The edit hook still counts bare containers.
+
 Before each script was deleted, `scripts/house_rules_parity.py` compared it with its rule:
 
 | Commit | Rule | Ceiling | Script removed | Parity |
 |---|---|---|---|---|
 | 1 | `raw-json-dict` | 0, revision 1 | `raw_json_dict_audit.py` | 0 and 0, equal |
 | 2 | `any-in-annotation` | 10, revision 1 | `untyped_audit.py` | 10 and 10, equal; one annotation on another line of the same signature, as H1 found |
+| 3 | `bare-container-annotation` | 34, revision 1 | none yet: `bare_generic_audit.py` stays until H3 | 34 and 34, equal |
 
 ### H3. Move the Claude hooks to the runner
 

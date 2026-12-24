@@ -255,6 +255,11 @@ jobs:
       # resolves whatever an `api_index` entry names at runtime (a module,
       # class, function or constant), so `object` is the honest type
       # there.
+      #
+      # bare-container-annotation: a container annotation with no
+      # parameters (`-> dict`, `x: list`) means `Any` inside. From the
+      # type sweep (docs/project/type-sweep/plan.md), 39 at T0 on
+      # 2026-12-23, and each sweep step lowers it.
       - name: House rules — every rule at or below its ceiling
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -301,8 +306,6 @@ jobs:
       # at T0 on 2026-12-23.
       - name: isinstance on Any or JsonValue — at or below the ceiling
         run: poetry run python scripts/isinstance_audit.py --ceiling 215
-      - name: Bare container annotations — at or below the ceiling
-        run: poetry run python scripts/bare_generic_audit.py --ceiling 34
 
       # CLAUDE.md states the ~700-line cap and says to split by
       # responsibility before crossing it. Nothing enforced it, so two
