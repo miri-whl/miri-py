@@ -14,8 +14,10 @@ than trusting the source checkout.
 
 from __future__ import annotations
 
+import ast
 import shutil
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 from typing import Final
@@ -28,12 +30,54 @@ from miri_py.features.generate.engine.generation.templates import (
     discovery_marker,
     verify_all_present,
 )
+from miri_py.features.generate.engine.generator import MetadataGenerator
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 #: The build the test runs: Poetry's own, as the release does, into the
 #: test's folder rather than the checkout's shared `dist/`.
 POETRY: Final[str] = "poetry"
 BUILD_ARGS: Final[tuple[str, ...]] = ("build", "--format", "wheel", "--output")
+
+#: The package the generated discovery module is written into.
+GENERATED_PACKAGE: Final[str] = "consumer"
+GENERATED_MODULE: Final[str] = "_miri.py"
+METADATA_FUNCTION: Final[str] = "get_agent_metadata"
+#: What `get_agent_metadata` returns: documents keyed by filename.
+METADATA_ANNOTATION: Final[str] = "dict[str, Any]"
+#: mypy at its strictest, with no config file, so the project's own
+#: settings neither loosen nor break the check.
+MYPY_ARGS: Final[tuple[str, ...]] = (
+    "-m",
+    "mypy",
+    "--strict",
+    "--no-incremental",
+    "--config-file=",
+    "--python-version",
+    "3.11",
+)
+#: The rule set house-rules lints its own generated module with, without
+#: its ignores, and nothing read from the project's config.
+RUFF_CHECK_ARGS: Final[tuple[str, ...]] = (
+    "-m",
+    "ruff",
+    "check",
+    "--isolated",
+    "--no-cache",
+    "--select",
+    "E,W,F,UP,B,SIM,I,ANN,S,C4",
+    "--target-version",
+    "py311",
+    "--line-length",
+    "88",
+)
+RUFF_FORMAT_ARGS: Final[tuple[str, ...]] = (
+    "-m",
+    "ruff",
+    "format",
+    "--isolated",
+    "--no-cache",
+    "--check",
+)
 
 
 @pytest.mark.unit
@@ -103,6 +147,99 @@ def test_the_discovery_module_template_is_valid_python() -> None:
     import ast
 
     ast.parse(ArtifactTemplate.DISCOVERY_MODULE.read())
+
+
+@pytest.fixture
+def generated_module(tmp_path: Path) -> Path:
+    """The discovery module, written by the generator into a new package.
+
+    Args:
+        tmp_path: Where the package is made.
+
+    Returns:
+        The written `_miri.py`.
+    """
+    package = tmp_path / GENERATED_PACKAGE
+    package.mkdir()
+    (package / "__init__.py").write_text('"""A package."""\n', encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        f'[project]\nname = "{GENERATED_PACKAGE}"\nversion = "0.1.0"\n',
+        encoding="utf-8",
+    )
+    MetadataGenerator(tmp_path).generate_discovery_module()
+    return package / GENERATED_MODULE
+
+
+def _run(args: tuple[str, ...], module: Path) -> subprocess.CompletedProcess[str]:
+    """Run a checker from this interpreter's environment over one module.
+
+    Args:
+        args: The checker's module and arguments, after `python`.
+        module: The file to check.
+
+    Returns:
+        The finished process, output captured.
+    """
+    return subprocess.run(
+        [sys.executable, *args, module.name],
+        cwd=module.parent,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.unit
+class TestTheGeneratedDiscoveryModule:
+    """The module `miri generate` writes into a package must type-check.
+
+    The template annotated `get_agent_metadata() -> dict`, after the
+    standard's own example. A bare `dict` means `Any` inside to every
+    caller, and mypy's `--strict` refuses it, so each producer that runs
+    strict had to exempt the module miri wrote into its package.
+    """
+
+    def test_the_metadata_is_annotated_as_documents_by_filename(
+        self, generated_module: Path
+    ) -> None:
+        """`get_agent_metadata` returns `dict[str, Any]`, not a bare `dict`.
+
+        Args:
+            generated_module: The module the generator wrote.
+        """
+        tree = ast.parse(generated_module.read_text(encoding="utf-8"))
+        (function,) = (
+            node
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == METADATA_FUNCTION
+        )
+
+        assert function.returns is not None
+        assert ast.unparse(function.returns) == METADATA_ANNOTATION
+
+    @pytest.mark.slow
+    def test_it_passes_mypy_strict(self, generated_module: Path) -> None:
+        """A producer running `mypy --strict` needs no exemption for it.
+
+        Args:
+            generated_module: The module the generator wrote.
+        """
+        result = _run(MYPY_ARGS, generated_module)
+
+        assert result.returncode == 0, result.stdout + result.stderr
+
+    @pytest.mark.slow
+    def test_it_passes_ruff(self, generated_module: Path) -> None:
+        """Lint and format both pass on the module exactly as written.
+
+        Args:
+            generated_module: The module the generator wrote.
+        """
+        checked = _run(RUFF_CHECK_ARGS, generated_module)
+        formatted = _run(RUFF_FORMAT_ARGS, generated_module)
+
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+        assert formatted.returncode == 0, formatted.stdout + formatted.stderr
 
 
 @pytest.mark.slow

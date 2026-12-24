@@ -42,6 +42,15 @@ ALIAS_HOMES = frozenset(
 )
 RAW = ("dict[str, JsonValue]", "dict[str, Any]", "Dict[str, JsonValue]")
 
+# `_miri.py` is the discovery module generate writes into every producer's
+# package, from `templates/discovery_module.py.tmpl`; these two copies are
+# its output. It runs in packages that do not depend on miri, so it cannot
+# import an alias, and its `dict[str, Any]` is the template's, which has a
+# test of its own (tests/unit/core/generation/test_templates.py). So the
+# copies are not counted here, as in `bare_generic_audit.py`,
+# `untyped_audit.py` and `house-rules.toml`.
+GENERATED = frozenset({"_miri.py"})
+
 # The three spellings above are substring-matched, which is why a fourth
 # shape walked past this gate for as long as it existed: a str-keyed
 # dict whose value is a union of plain scalars. `dict[str, str | int]`
@@ -166,10 +175,10 @@ def _decorator_name(decorator: ast.expr) -> str:
 
 
 def _sites() -> list[Site]:
-    """Every raw mapping annotation outside the alias modules."""
+    """Every raw mapping annotation outside the alias and generated modules."""
     found: list[Site] = []
     for path in sorted([f for root in ROOTS for f in root.rglob("*.py")]):
-        if path in ALIAS_HOMES:
+        if path in ALIAS_HOMES or path.name in GENERATED:
             continue
         tree = ast.parse(path.read_text())
         serialising = _serializers(tree)

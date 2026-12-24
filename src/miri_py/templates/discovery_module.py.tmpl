@@ -6,6 +6,7 @@ when Miri metadata is stripped (conformance check MIRI-PY-040).
 
 import json
 from pathlib import Path
+from typing import Any
 
 _PACKAGE_ROOT = Path(__file__).parent
 
@@ -25,10 +26,10 @@ def get_templates_dir() -> Path:
     return _PACKAGE_ROOT / "templates"
 
 
-def get_agent_metadata() -> dict:
+def get_agent_metadata() -> dict[str, Any]:
     """All agent-metadata documents, keyed by filename (empty if stripped)."""
     metadata_dir = _PACKAGE_ROOT / "agent-metadata"
-    documents: dict = {}
+    documents: dict[str, Any] = {}
     if metadata_dir.is_dir():
         for path in sorted(metadata_dir.glob("*.json")):
             try:

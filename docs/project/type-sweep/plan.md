@@ -94,9 +94,10 @@ green, and lowers the loose ceiling to what it measures.
       typing `agent_metadata_json` as `tuple[JsonValue, str | None]` gave 71 mypy errors in its callers
       (T3), and `engine/rules.py` and `engine/policy.py` as `JsonObject` gave 35 (T5). So bare generics
       are a ceiling each step lowers, not a gate at 0.
-- [x] The two generated `_miri.py` copies are not counted: their `get_agent_metadata() -> dict` follows the
-      standard's own example (`def get_agent_metadata() -> Dict`), and the template writes it into every
-      producer's package. Changing it is the owner's call.
+- [x] The two generated `_miri.py` copies are not counted: the template writes them into every producer's
+      package, and a finding in a copy is a finding in the template. The template followed the standard's own
+      example (`def get_agent_metadata() -> Dict`) until the owner chose `dict[str, Any]` on December 23. A
+      test now holds the module it writes to mypy --strict and ruff.
 - [x] All three in `ci.yml` and `make audits`.
 - [x] `.pre-commit-config.yaml` runs CI's commands (ruff with pyproject's rules, mypy, `make audits`, fast
       tests) and is installed in this clone. Its ruff hook had carried its own ignore list, which switched
@@ -318,7 +319,4 @@ The owner decided two things on December 23:
 
 ## Open
 
-- Whether the discovery-module template should declare `get_agent_metadata() -> dict[str, JsonValue]`
-  (or the standard's example should change first). Until then the two generated copies stay out of the
-  bare-container count.
 - A write-up for the other teams, once the hooks have held through a few steps here.

@@ -6,6 +6,7 @@ when Miri metadata is stripped (conformance check MIRI-PY-040).
 
 import json
 from pathlib import Path
+from typing import Any
 
 _PACKAGE_ROOT = Path(__file__).parent
 
@@ -25,10 +26,10 @@ def get_templates_dir() -> Path:
     return _PACKAGE_ROOT / "templates"
 
 
-def get_agent_metadata() -> dict:
+def get_agent_metadata() -> dict[str, Any]:
     """All agent-metadata documents, keyed by filename (empty if stripped)."""
     metadata_dir = _PACKAGE_ROOT / "agent-metadata"
-    documents: dict = {}
+    documents: dict[str, Any] = {}
     if metadata_dir.is_dir():
         for path in sorted(metadata_dir.glob("*.json")):
             try:
@@ -43,18 +44,35 @@ def list_examples() -> list[str]:
     examples_dir = get_examples_dir()
     if not examples_dir.is_dir():
         return []
+    # `as_posix`, not `str`. A name is an identifier a consumer passes
+    # back to `get_example_content`, and `str()` on a relative path
+    # yields `getting_started\\quickstart` on Windows, so the names a
+    # Windows producer shipped would not match the names any other
+    # platform produced for the same tree (reported against 0.8.5).
     return sorted(
-        path.stem for path in examples_dir.glob("*.py") if path.name != "__init__.py"
+        path.relative_to(examples_dir).with_suffix("").as_posix()
+        for path in examples_dir.rglob("*.py")
+        if path.name != "__init__.py"
     )
 
 
 def show_quickstart() -> str:
-    """The quickstart example source (empty if stripped)."""
-    quickstart = get_examples_dir() / "quickstart.py"
+    """The quickstart example source (empty if stripped).
+
+    A top-level `quickstart.py` wins; otherwise the first at any depth,
+    so grouping examples by topic does not hide it.
+    """
+    examples_dir = get_examples_dir()
     try:
-        return quickstart.read_text()
+        return (examples_dir / "quickstart.py").read_text()
     except OSError:
-        return ""
+        pass
+    for found in sorted(examples_dir.rglob("quickstart.py")):
+        try:
+            return found.read_text()
+        except OSError:
+            continue
+    return ""
 
 
 def get_usage_guide() -> str:

@@ -55,10 +55,12 @@ CONTAINERS = frozenset(
 TOP_FILES = 15
 # `_miri.py` is the discovery module generate writes into every producer's
 # package, from `templates/discovery_module.py.tmpl`; these two copies are
-# its output. Its `get_agent_metadata() -> dict` follows the standard's own
-# example (miri-python-wheel-extensions.md, "def get_agent_metadata() ->
-# Dict"), and changing it changes every package miri generates. That is
-# the owner's call, so the generated copies are not counted.
+# its output. A finding in a copy is a finding in the template, and no audit
+# reads the template, because it is not a `.py` file. So the template has a
+# test of its own (tests/unit/core/generation/test_templates.py), which
+# holds the module it writes to `dict[str, Any]`, mypy --strict and ruff,
+# and the copies are not counted here, in `untyped_audit.py`,
+# `raw_json_dict_audit.py` or `house-rules.toml`.
 GENERATED = frozenset({"_miri.py"})
 
 

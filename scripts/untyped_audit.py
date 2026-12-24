@@ -31,6 +31,15 @@ SRCS = (
 
 # The names that carry no information about a value.
 UNTYPED_NAMES = frozenset({"Any", "object"})
+# `_miri.py` is the discovery module generate writes into every producer's
+# package, from `templates/discovery_module.py.tmpl`; these two copies are
+# its output. Its `get_agent_metadata() -> dict[str, Any]` returns JSON
+# documents read from disk, the boundary where `Any` is allowed, and a
+# finding in a copy is a finding in the template, which has a test of its
+# own (tests/unit/core/generation/test_templates.py). So the copies are not
+# counted here, as in `bare_generic_audit.py`, `raw_json_dict_audit.py`
+# and `house-rules.toml`.
+GENERATED = frozenset({"_miri.py"})
 
 
 @dataclass(frozen=True)
@@ -109,6 +118,8 @@ def _annotations(tree: ast.AST) -> list[tuple[int, ast.expr]]:
 def scan(root: Path) -> Report:
     """Find every uninformative annotation under a directory.
 
+    Generated discovery modules are left out (`GENERATED`).
+
     Args:
         root: Directory to walk.
 
@@ -117,6 +128,8 @@ def scan(root: Path) -> Report:
     """
     report = Report()
     for path in sorted(root.rglob("*.py")):
+        if path.name in GENERATED:
+            continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except (OSError, SyntaxError):
