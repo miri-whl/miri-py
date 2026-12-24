@@ -14,8 +14,11 @@ than trusting the source checkout.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import zipfile
 from pathlib import Path
+from typing import Final
 
 import pytest
 
@@ -27,6 +30,10 @@ from miri_py.features.generate.engine.generation.templates import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
+#: The build the test runs: Poetry's own, as the release does, into the
+#: test's folder rather than the checkout's shared `dist/`.
+POETRY: Final[str] = "poetry"
+BUILD_ARGS: Final[tuple[str, ...]] = ("build", "--format", "wheel", "--output")
 
 
 @pytest.mark.unit
@@ -100,19 +107,34 @@ def test_the_discovery_module_template_is_valid_python() -> None:
 
 @pytest.mark.slow
 @pytest.mark.integration
-def test_a_built_wheel_carries_every_template() -> None:
+def test_a_built_wheel_carries_every_template(tmp_path: Path) -> None:
     """The templates must be inside the wheel, not just the checkout.
 
     Reading them with `importlib.resources` means a path built from
     `__file__` would have worked in every test here and failed only for
     an installed user. This checks the artifact rather than the source
     tree.
-    """
-    wheels = sorted((REPO_ROOT / "dist").glob("*.whl"), key=lambda p: p.stat().st_mtime)
-    if not wheels:
-        pytest.skip("no wheel built; run `poetry build -f wheel` first")
 
-    names = set(zipfile.ZipFile(wheels[-1]).namelist())
+    The test builds its own wheel. It used to read the newest wheel in
+    the checkout's `dist/`, so in CI, where nothing had built one yet,
+    it always skipped, and locally it judged whatever wheel was there,
+    another project's included.
+
+    Args:
+        tmp_path: Where the wheel is built.
+    """
+    poetry = shutil.which(POETRY)
+    if poetry is None:
+        pytest.skip("poetry is not on PATH, so the wheel can't be built")
+    subprocess.run(
+        [poetry, *BUILD_ARGS, str(tmp_path)],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+    )
+    (wheel,) = tmp_path.glob("*.whl")
+
+    names = set(zipfile.ZipFile(wheel).namelist())
     package_path = TEMPLATE_PACKAGE.replace(".", "/")
     for template in ArtifactTemplate:
         assert f"{package_path}/{template}" in names, (

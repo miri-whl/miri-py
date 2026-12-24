@@ -213,23 +213,23 @@ class TestTheCacheExpiresWhenMiriChanges:
             tmp_path: Per-test directory.
             module: The module to perturb.
         """
-        here = Path(scan_cache.__file__).parent / module
-        scan_cache.producer_digest.cache_clear()
-        before = scan_cache.producer_digest()
-        original = here.read_bytes()
-        try:
-            here.write_bytes(original + b"\n# probe\n")
-            scan_cache.producer_digest.cache_clear()
-            after = scan_cache.producer_digest()
-        finally:
-            here.write_bytes(original)
-            scan_cache.producer_digest.cache_clear()
+        real = Path(scan_cache.__file__).parent
+        copy = tmp_path / "mcp"
+        copy.mkdir()
+        for source in real.glob(f"*{scan_cache.PRODUCER_SUFFIX}"):
+            (copy / source.name).write_bytes(source.read_bytes())
+        before = scan_cache.modules_digest(copy)
 
-        assert before and after != before
+        perturbed = copy / module
+        perturbed.write_bytes(perturbed.read_bytes() + b"\n# probe\n")
 
-    def test_the_digest_is_restored_by_the_test_above(self) -> None:
-        """A guard on the guard: those tests rewrite real files."""
-        assert scan_cache.producer_digest()
+        assert before and scan_cache.modules_digest(copy) != before
+
+    def test_the_key_digests_the_modules_beside_it(self) -> None:
+        """`producer_digest` reads the real folder the test above copies."""
+        real = Path(scan_cache.__file__).parent
+
+        assert scan_cache.producer_digest() == scan_cache.modules_digest(real)
 
 
 @pytest.mark.unit

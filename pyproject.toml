@@ -96,6 +96,10 @@ pytest = "^7.0.0"
 pytest-cov = "^4.0.0"
 pytest-mock = "^3.0.0"
 pytest-xdist = "^3.0.0"
+# Runs the tests in a new order each run, so a test that passes only after
+# another one has run fails. tests/conftest.py prints the seed at the end of
+# the run; `pytest --randomly-seed=N` replays that order.
+pytest-randomly = "^3.15"
 pytest-watch = "^4.2.0"
 ruff = "^0.6.9"
 mypy = "^1.0.0"

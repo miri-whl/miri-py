@@ -9,8 +9,13 @@ import os
 import warnings
 from collections.abc import Generator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    # Public as pytest.TerminalReporter only from pytest 8.
+    from _pytest.terminal import TerminalReporter
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -55,6 +60,36 @@ def suppress_rich_warnings() -> Generator[None, None, None]:
         os.environ.pop("RICH_NO_JUPYTER", None)
     else:
         os.environ["RICH_NO_JUPYTER"] = old_jupyter
+
+
+#: pytest-randomly's plugin name, and the option that holds its seed.
+RANDOMLY_PLUGIN = "randomly"
+RANDOMLY_SEED_OPTION = "randomly_seed"
+
+
+def pytest_terminal_summary(
+    terminalreporter: "TerminalReporter",
+    exitstatus: int,
+    config: pytest.Config,
+) -> None:
+    """Print the order's seed last, where `-q` still shows it.
+
+    pytest-randomly puts the seed in the report header, which `-q` hides,
+    and CI runs with `-q`. A failure that depends on test order can only
+    be replayed with the seed, so the summary repeats it. Under xdist the
+    controller prints it once; the workers have no terminal.
+
+    Args:
+        terminalreporter: The run's terminal reporter.
+        exitstatus: The run's exit status.
+        config: The pytest configuration object.
+    """
+    if hasattr(config, "workerinput"):
+        return
+    if not config.pluginmanager.hasplugin(RANDOMLY_PLUGIN):
+        return
+    seed = config.getoption(RANDOMLY_SEED_OPTION)
+    terminalreporter.write_line(f"test order: --randomly-seed={seed}")
 
 
 # ---------------------------------------------------------------------------

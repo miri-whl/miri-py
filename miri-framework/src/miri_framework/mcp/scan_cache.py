@@ -81,9 +81,25 @@ def producer_digest() -> str:
         which case the caller treats the cache as unusable rather than
         risking a stale answer.
     """
+    return modules_digest(Path(__file__).parent)
+
+
+def modules_digest(folder: Path) -> str:
+    """A digest of every module in one folder, by name and content.
+
+    Split from `producer_digest` so a test can prove that a change to
+    any module changes the key on a copy of the folder. The test used to
+    append to miri's own source files and restore them, which a
+    parallel test run reads mid-edit.
+
+    Args:
+        folder: The folder whose modules make up the key.
+
+    Returns:
+        A short hex digest, or "" when a module cannot be read.
+    """
     digest = hashlib.sha256()
-    here = Path(__file__).parent
-    for module in sorted(here.glob(f"*{PRODUCER_SUFFIX}")):
+    for module in sorted(folder.glob(f"*{PRODUCER_SUFFIX}")):
         try:
             digest.update(module.name.encode())
             digest.update(module.read_bytes())

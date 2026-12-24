@@ -65,7 +65,7 @@ jobs:
       - name: Install consumption fixture wheels
         run: poetry run python scripts/build_fixture_wheels.py --install
       - name: Test with coverage
-        run: poetry run pytest tests miri-framework/tests --cov=src/miri_py --cov-fail-under=65 --cov-report=term --tb=short -q
+        run: poetry run pytest tests miri-framework/tests -n auto --cov=src/miri_py --cov-fail-under=65 --cov-report=term --tb=short -q
 
       # Dogfood gate (round-3 A3): the DOCUMENTED pipeline — miri build,
       # miri score — must reproduce the cited numbers from a cold rebuild.
