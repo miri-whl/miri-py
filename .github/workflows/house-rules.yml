@@ -69,3 +69,58 @@ jobs:
           "$RUNNER_TEMP/clean/bin/pip" install dist/*.whl
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/clean/bin/house-rules" rules
+
+  # The wheel must be agent-ready: built the way miri documents, then
+  # scored with its examples run. It fails on any MUST failure, and on a
+  # score below the floor this commit reached, so it can't slide back
+  # unnoticed. miri comes from this repo's own Poetry environment, which is
+  # why this is a job of its own: the package job above needs nothing
+  # outside house-rules/.
+  #
+  # 98 and 99.8 match miri-py's own wheel. The single failure is
+  # MIRI-PY-045 (a SHOULD worth 1: no precomputed code index), which
+  # miri-py fails too. The skipped checks need --network, which this job
+  # does not pass, or a previous release, which house-rules doesn't have
+  # yet.
+  score:
+    name: Build with miri and score the wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install Poetry
+        run: pipx install poetry
+
+      # The same key as ci.yml, so the two workflows share one cache.
+      - name: Cache Poetry virtualenv
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-py3.11-${{ hashFiles('poetry.lock') }}
+
+      - name: Install miri
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry install --with dev --with docs --extras mcp
+
+      - name: Build the wheel with miri
+        run: poetry run miri build --project-path house-rules --output-dir dist-house-rules --verify
+
+      - name: Score the wheel, examples run
+        run: |
+          poetry run miri score dist-house-rules/*.whl --execute --yes --json > house-rules-score.json
+          python - <<'PY'
+          import json
+
+          with open("house-rules-score.json", encoding="utf-8") as handle:
+              report = json.load(handle)
+          scores = report["scores"]
+          print(f"conformance {scores['conformance']}, health {scores['health']}")
+          assert report["must_failures"] == [], report["must_failures"]
+          assert scores["conformance"] >= 98, scores["conformance"]
+          assert scores["health"] >= 99.8, scores["health"]
+          PY

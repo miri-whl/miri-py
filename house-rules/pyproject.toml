@@ -31,7 +31,9 @@ where = ["src"]
 
 # The rule tests and their snapshots stay in the repo: consumers never run
 # them. The empty rules/ folder ships through its placeholder, so the
-# shipped sgconfig.yml always names a folder that exists.
+# shipped sgconfig.yml always names a folder that exists. agent-metadata/
+# is what `miri build` generates (gitignored, as miri-py's own is), and
+# docs/ is the user guide, shipped so an agent can read it from the wheel.
 [tool.setuptools.package-data]
 house_rules = [
     "py.typed",
@@ -39,6 +41,9 @@ house_rules = [
     "manifest.json",
     "rules/*.yml",
     "rules/.gitkeep",
+    "agent-metadata/*.json",
+    "agent-metadata/*.md",
+    "docs/*.md",
 ]
 
 [tool.ruff]
@@ -54,6 +59,11 @@ ignore = [
     "S603",    # subprocess with arguments the runner builds itself
 ]
 
+# `miri build` re-exports the discovery functions as `from ._miri import (x as
+# x, ...)`, one block; combining keeps that block as it was generated.
+[tool.ruff.lint.isort]
+combine-as-imports = true
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = [
     "S101",  # pytest's assert
@@ -65,6 +75,14 @@ python_version = "3.11"
 strict = true
 mypy_path = "src"
 files = ["src", "tests"]
+
+# `miri build` writes _miri.py from miri-py's template, whose
+# `get_agent_metadata() -> dict` follows the MIRI Standard's own example.
+# The template moves to `dict[str, Any]` in a commit of its own (plan, step
+# H0b); until then the generated module is the one exception.
+[[tool.mypy.overrides]]
+module = "house_rules._miri"
+disallow_any_generics = false
 
 [tool.pytest.ini_options]
 minversion = "7.0"

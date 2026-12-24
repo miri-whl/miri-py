@@ -1,8 +1,9 @@
 # House rules: one ast-grep rule set for miri-py, arghos and wayfinder
 
-**Status**: 🚧 H0 built on December 23 (package, runner and CI job); H1 is next
+**Status**: 🚧 H0 built on December 23 (package, runner and CI job), and H0b (an agent-ready wheel and its user
+guide) after it; H1 is next
 **Priority**: MEDIUM. It replaces gates that already work, and they keep running until it lands.
-**Estimated duration**: six steps; H2 is one commit per rule
+**Estimated duration**: seven steps; H2 is one commit per rule
 **Branch**: `feat/shared-layout-j4-rules` (the owner keeps one branch)
 **Predecessor**: `docs/project/type-sweep/plan.md`, whose T0 built the gates and hooks this package generalises
 
@@ -110,10 +111,14 @@ between runs: bare containers went from 39 to 38, and the script and the rule mo
 ```
 house-rules/
   pyproject.toml              name house-rules, its own version, depends on ast-grep-cli==0.51.4
-  README.md                   the adoption guide (step H4)
+  README.md                   the adoption guide (step H4), pointing into docs/
   sgconfig.yml                for development only: ruleDirs and testConfigs below
   src/house_rules/
     sgconfig.yml              shipped: ruleDirs: [rules]
+    docs/                     the user guide, shipped in the wheel (step H0b)
+    examples/                 runnable examples, shipped in the wheel (step H0b)
+    _miri.py                  the MIRI discovery functions, written by `miri build`
+    agent-metadata/           written by `miri build`; gitignored, as miri-py's own is
     rules/<id>.yml            one rule per file, file name equal to the id
     manifest.json             id, revision, severity and what each rule replaced, for the runner
     cli.py                    the house-rules command
@@ -367,6 +372,54 @@ Building it settled these points, each smaller than the plan's wording or added 
 - The fixture repos in the tests build HEAD with `git fast-import` and `git read-tree`, inside pytest's temporary
   folder, so no test runs `git add` or `git commit`.
 
+### H0b. An agent-ready wheel, and its user guide
+
+Added on December 23, before H1. The H0 wheel scored conformance 19 and health 40.8 under `miri score`, with 11
+MUST failures: it shipped no agent-metadata, so most checks had nothing to read.
+
+- [x] `house-rules/src/house_rules/docs/`, ten pages: an index, getting started, configuration, commands, ignore
+      comments, local rules, Claude Code hooks, upgrading, troubleshooting and an API reference. Each passes the
+      arghos lint with `--ban-em-dash` and has no clarity finding.
+- [x] Three runnable examples in `house_rules.examples`: `quickstart`, `ignore_a_deliberate_site` and
+      `read_a_report_as_json`. `tests/test_examples.py` runs each as the guide says and checks the lines that make
+      its point. It also fails on an example with no expectation, a link to a missing page, or a page the index
+      doesn't list.
+- [x] `pyproject.toml` ships `docs/*.md` and `agent-metadata/*`. `miri build` writes `_miri.py` and the import
+      block in `__init__.py`, and both are committed, as in miri-py and miri-framework.
+- [x] A `score` job in `.github/workflows/house-rules.yml` builds with `miri build --verify`, scores with
+      `--execute`, and fails on a MUST failure, conformance under 98 or health under 99.8.
+- [x] Done when: the wheel scores as miri-py's does. It scores conformance 98 and health 99.8 on both arms,
+      with no MUST failure. The one failure is MIRI-PY-045 (no code index), which miri-py also fails.
+
+From here, each step updates the pages its change touches, and H4's README points into `docs/` instead of
+repeating it.
+
+#### What H0b settled, and what it found
+
+- MIRI-PY-037 looks for file names that start with `api_reference` and `troubleshooting`
+  (`src/miri_py/features/score/engine/implementations/discovery.py:66-80`), so those two names are written with `_`
+  where the other pages use `-`.
+- miri-py's discovery template, `src/miri_py/templates/discovery_module.py.tmpl`, annotates `get_agent_metadata`
+  with a bare `dict`, as the standard's own example does. Strict mypy rejects that in any package `miri build`
+  writes it into, house-rules included. `scripts/bare_generic_audit.py:55-61` leaves changing the template to the
+  owner, because it changes every package miri generates. The owner decided on December 23 to change it to
+  `dict[str, Any]` in a commit of its own, which also regenerates `src/miri_py/_miri.py` and settles how
+  `scripts/untyped_audit.py` counts the two new `Any`s. Until then, house-rules' mypy settings exempt
+  `house_rules._miri` from `disallow_any_generics`, and nothing else.
+- house-rules sets ruff's `combine-as-imports`, so the import block `miri build` writes passes ruff as written.
+  Without it, ruff splits the block into seven imports.
+- `check` printed "1 rules". It now says "1 rule".
+- Still to fix, in the step named:
+  - H2: when a rule goes one over its ceiling, `check` lists every finding of that rule, so `--format github`
+    marks every line, 84 on the miri-py trial, for one new finding. It should mark the new findings, as the edit
+    hook does.
+  - H3: the edit hook compares counts only, so an edit that adds a bare `# ast-grep-ignore` passes it (the
+    count falls). The stop hook and CI catch it. The edit hook could check the edited file's bare comments.
+  - H3: in a repo with no commit yet, the edit hook has no HEAD to compare with, and treats every finding in the
+    file as new.
+- In miri itself: after `miri build --output-dir dist`, the "next steps" panel named an older wheel already in
+  `dist/` instead of the one just built.
+
 ### H1. Draft the rules beside their scripts
 
 - [ ] The six shared rules in `house-rules/src/house_rules/rules/`, and `outcome-status-compare` in miri-py's
@@ -403,8 +456,9 @@ landed.
 
 ### H4. First release and the adoption guide
 
-- [ ] `house-rules/README.md` for other teams: install, `house-rules.toml`, the three places to call the runner,
-      how to add a local rule, how to propose a shared one, and the upgrade path in Versioning.
+- [ ] `house-rules/README.md` for other teams, short and pointing into `docs/` (H0b): install, `house-rules.toml`,
+      the three places to call the runner, how to add a local rule, how to propose a shared one, and the upgrade
+      path in Versioning.
 - [ ] Tag `house-rules-v0.1.0` on the commit where H3 is green.
 - [ ] Done when: a scratch repo outside miri-py installs the tag with Poetry and `house-rules check` runs in it.
 
@@ -454,6 +508,5 @@ What it costs:
   their checkers.
 - The folder could move to its own repo if arghos or wayfinder start changing rules often. `git subtree split`
   keeps its history. Until then, access to the rules comes with access to all of miri-py.
-- The house-rules wheel could ship MIRI agent-metadata, so agents in consumer repos
-  can read the rule set: each rule's id, message, what it replaced and how to fix a finding. This is an idea to
-  weigh; nothing is decided.
+- The wheel ships MIRI agent-metadata since H0b. It could also describe each rule (its id, message, what it
+  replaced and how to fix a finding) once H1 adds rules; nothing is decided on that part.

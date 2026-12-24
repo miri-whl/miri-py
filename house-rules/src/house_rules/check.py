@@ -279,7 +279,9 @@ def render_text(report: Report) -> str:
         The text.
     """
     on = sum(1 for row in report.rules if row.on)
-    lines = [f"house-rules {report.version}: {len(report.rules)} rules, {on} on"]
+    total = len(report.rules)
+    noun = "rule" if total == 1 else "rules"
+    lines = [f"house-rules {report.version}: {total} {noun}, {on} on"]
     lines += [f"  {_row_text(row)}" for row in report.rules]
     failing = report.failing_findings()
     if failing:
