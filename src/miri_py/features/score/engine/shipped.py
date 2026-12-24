@@ -4,27 +4,46 @@
 what it hands a check that wants a document as a model rather than as
 parsed JSON: one cached property per document, built from the context's
 own `document()`, so a check never re-parses a file or re-checks its
-shape.
+shape. The examples index is the one document read out of dist-info,
+through the context's `dist_info_text()`.
 """
 
 from __future__ import annotations
 
 from functools import cached_property
+from typing import Protocol
 
 from miri_framework.artifact import ArtifactContext
 from miri_framework.documents import (
     ShippedChangelog,
+    ShippedExampleIndex,
     ShippedLifecycle,
     ShippedManifest,
     ShippedMigrationGuide,
 )
 
 from .constants import (
+    FILE_AGENT_EXAMPLES,
     FILE_CHANGELOG,
     FILE_LIFECYCLE,
     FILE_MIGRATION_GUIDE,
     FILE_SDK_MANIFEST,
 )
+
+
+class ShippedWheel(ArtifactContext, Protocol):
+    """An artifact with a dist-info directory, as a wheel has."""
+
+    def dist_info_text(self, basename: str) -> str | None:
+        """One dist-info member, as text.
+
+        Args:
+            basename: The member's name inside the dist-info directory.
+
+        Returns:
+            Its text; None when it is absent.
+        """
+        ...
 
 
 class ShippedDocuments:
@@ -34,7 +53,7 @@ class ShippedDocuments:
     JSON object.
     """
 
-    def __init__(self, artifact: ArtifactContext) -> None:
+    def __init__(self, artifact: ShippedWheel) -> None:
         """Bind to the artifact; nothing is read until asked.
 
         Args:
@@ -65,3 +84,9 @@ class ShippedDocuments:
         """`changelog.json`."""
         document, _error = self._artifact.document(FILE_CHANGELOG)
         return ShippedChangelog.read(document)
+
+    @cached_property
+    def example_index(self) -> ShippedExampleIndex | None:
+        """`AGENT_EXAMPLES.json`, from dist-info."""
+        text = self._artifact.dist_info_text(FILE_AGENT_EXAMPLES)
+        return ShippedExampleIndex.parse(text) if text is not None else None

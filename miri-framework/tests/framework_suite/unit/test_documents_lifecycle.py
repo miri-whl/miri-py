@@ -12,9 +12,10 @@ from __future__ import annotations
 import pytest
 
 from miri_framework.documents import ShippedLifecycle
+from miri_framework.json_types import JsonObject
 
 
-def _lifecycle(document: dict[str, object]) -> ShippedLifecycle:
+def _lifecycle(document: JsonObject) -> ShippedLifecycle:
     """Read a document that must read.
 
     Args:

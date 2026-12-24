@@ -15,6 +15,7 @@ from .changelog import (
     ShippedChangelogEntry,
     ShippedChangelogRelease,
 )
+from .examples import ShippedExample, ShippedExampleIndex
 from .lifecycle import (
     ShippedAdvisorySource,
     ShippedIdentity,
@@ -44,6 +45,8 @@ __all__ = [
     "ShippedChangelogEntry",
     "ShippedChangelogRelease",
     "ShippedDeprecation",
+    "ShippedExample",
+    "ShippedExampleIndex",
     "ShippedIdentity",
     "ShippedLifecycle",
     "ShippedManifest",

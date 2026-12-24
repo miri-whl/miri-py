@@ -17,9 +17,10 @@ from miri_framework.documents import (
     ChangelogSection,
     ShippedChangelog,
 )
+from miri_framework.json_types import JsonValue
 
 
-def _changelog(document: object) -> ShippedChangelog:
+def _changelog(document: JsonValue) -> ShippedChangelog:
     """Read a document that must read.
 
     Args:
@@ -62,7 +63,7 @@ class TestTheNewestRelease:
         ids=["string", "null", "number"],
     )
     def test_a_version_that_is_not_a_string_is_kept_as_written(
-        self, version: object, written: object
+        self, version: JsonValue, written: JsonValue
     ) -> None:
         """Only a version given with the wrong type comes back.
 

@@ -12,9 +12,10 @@ from __future__ import annotations
 import pytest
 
 from miri_framework.documents import ShippedMigrationGuide
+from miri_framework.json_types import JsonObject
 
 
-def _guide(document: dict[str, object]) -> ShippedMigrationGuide:
+def _guide(document: JsonObject) -> ShippedMigrationGuide:
     """Read a document that must read.
 
     Args:

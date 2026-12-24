@@ -1,6 +1,6 @@
 # Type sweep: model the data, drop the isinstance checks
 
-**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (SDK manifest, migration guide, lifecycle and changelog built)
+**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (SDK manifest, migration guide, lifecycle, changelog and examples index built)
 **Priority**: HIGH. It runs before the rest of J4, whose history rules would read more `--describe` JSON.
 **Estimated duration**: seven steps, one commit each
 **Branch**: `feat/shared-layout-j4-rules`, after the J4 lifecycle commit (the owner chose to keep one branch)
@@ -266,7 +266,28 @@ The owner decided two things on December 23:
         release, unparsable JSON and five broken shapes) and ran every check with 0.11.2 as the previous
         release and without one. Of the 1,118 outcomes HEAD produced, 1,114 are the same and four are the messages above.
         HEAD crashed on the other four runs.
-- [ ] API index and usage patterns, one commit each.
+- [x] **Examples index** (the plan named this step "API index", which the SDK manifest commit had already
+      covered: `api_index` reads through `ShippedManifest`, and the score engine checks only that
+      `api-graph.json` is there. The owner chose the examples index for this slot on December 23.)
+      - `documents/examples.py` holds `ShippedExampleIndex` and `ShippedExample`, read through
+        `context.shipped.example_index`. It is the one document read out of dist-info, so `ShippedDocuments`
+        now takes a `ShippedWheel`: the artifact protocol plus `dist_info_text()`.
+      - It replaces three readers that each had their own idea of an entry: `ExampleIndexDocument` and
+        `_entry_basename` (MIRI-PY-016's coherence rung), the walk in `declared_dependencies` (MIRI-PY-015's
+        dependency clause) and `_entry_pointer` (the substance table's pointer row). An entry gives its
+        name from `file`, `path` or `filename` and its location from `path`, `file` or `filename`, the
+        first that isn't empty; a bare string reads as a `path`. `FIELD_FILE` and `FIELD_PATH` in
+        `constants/metadata.py` lost their last reader and are deleted.
+      - Measured: loose `isinstance` came down from 228 to 216. 20 copies of miri 0.12.0 with a different
+        index each (the schema shape, bare strings, only `filename`, only `path`, only `file`, declared
+        dependencies, stray pointers, entries missing either way, an empty list, `examples` as an object or
+        absent, a document that is a list, unparsable JSON, no index, and six broken shapes) gave the same
+        960 results as HEAD for every check and for the three readers called directly, apart from four.
+        Three are the dependency maps for bare strings, `filename`-only entries and a numeric `file`, which
+        now key each example by its name where HEAD skipped it, keyed it `''` or keyed it `'5'`; the lookups
+        give the same answers. The fourth is MIRI-PY-016's rung on an index whose every `file` is `""`,
+        which the schema rejects: HEAD reported each file as not in the index, and now `path` names it.
+- [ ] Usage patterns.
 - [ ] Probes (`probes/discovery_apis.py`) read the installed package's manifest in a subprocess; they move
       onto the same reader when its commit comes.
 
