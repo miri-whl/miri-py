@@ -265,6 +265,11 @@ jobs:
       # the sign of walking raw JSON instead of reading a model. Until H2
       # only the Claude edit hook counted it, so nothing gated it. The
       # modules where foreign JSON enters are `[exempt]`.
+      #
+      # enum-no-str-alias: a `str` constant set to an enum member
+      # (`DIR_DOCS: Final[str] = ProjectDirectory.DOCS`) drops the enum's
+      # type. New with the house rules; three of the seven are in
+      # `linter/`, which 0.14.0 deletes.
       - name: House rules — every rule at or below its ceiling
         env:
           BASE_REF: ${{ github.base_ref }}

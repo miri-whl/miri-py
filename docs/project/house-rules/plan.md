@@ -625,6 +625,7 @@ Before each script was deleted, `scripts/house_rules_parity.py` compared it with
 | 2 | `any-in-annotation` | 10, revision 1 | `untyped_audit.py` | 10 and 10, equal; one annotation on another line of the same signature, as H1 found |
 | 3 | `bare-container-annotation` | 34, revision 1 | none yet: `bare_generic_audit.py` stays until H3 | 34 and 34, equal |
 | 4 | `isinstance-shape-test` | 108, revision 1 | none; only the edit hook counted it | 108 and the hook's 108, equal in every file; 109 when the agent counted, before T3 removed one |
+| 5 | `enum-no-str-alias` | 7, revision 1 | none; no script counted it | no script; the same 7 lines H1 listed |
 
 ### H3. Move the Claude hooks to the runner
 
