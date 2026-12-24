@@ -23,7 +23,9 @@ to set inconsistently.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
+from typing import Final
 
 import jsonschema
 import pytest
@@ -43,6 +45,13 @@ from miri_py.features.generate.engine.builders.patterns_builder import (
     _in_declared_order,
 )
 from miri_py.features.generate.engine.parsers.example_annotations import metadata_in
+
+#: A fixture variant whose api_index holds more entries than the cap.
+VARIANT_ABOVE_THE_CAP: Final[str] = "adversarial"
+#: A fixture variant that ships an api_index.
+VARIANT_WITH_AN_INDEX: Final[str] = "miri"
+#: A filter that selects nothing from any index.
+NO_MATCH: Final[str] = "zz_no_such"
 
 #: The vendored envelope schema, which is the one the linter validates
 #: against and the one a consumer validates against.
@@ -157,22 +166,42 @@ class TestTheSurfaceSatisfiesTheSchema:
 
         jsonschema.validate(envelopes[operation]().to_wire(), envelope_schema)
 
-    def test_an_empty_filter_is_not_absence(self) -> None:
+    def test_an_empty_filter_is_not_absence(
+        self, install_variant: Callable[[str], str]
+    ) -> None:
         """`matched: 0` with `present: true` is the case §3.5.1 names.
 
         A filter that selected nothing from a document that exists used
         to be indistinguishable from the document being absent, and
         this operation never proves absence.
+
+        Read from an installed fixture variant. miri's own metadata is
+        generated at build time and untracked, so reading it made this
+        test pass or fail by test order in CI.
+
+        Args:
+            install_variant: Installs a standard fixture variant.
         """
-        wire = LocalMetadataProvider().api_index("miri_py", "zz_no_such").to_wire()
+        package = install_variant(VARIANT_WITH_AN_INDEX)
+        wire = LocalMetadataProvider().api_index(package, NO_MATCH).to_wire()
 
         assert wire["present"] is True
         assert wire["matched"] == 0
         assert wire["truncated"] is False
 
-    def test_the_count_is_the_whole_selection(self) -> None:
-        """Not the number shown, which is what `cap` already bounds."""
-        wire = LocalMetadataProvider().api_index("miri_py").to_wire()
+    def test_the_count_is_the_whole_selection(
+        self, install_variant: Callable[[str], str]
+    ) -> None:
+        """Not the number shown, which is what `cap` already bounds.
+
+        The adversarial variant's index is larger than the cap, and it
+        is tracked, unlike miri's own build-time metadata.
+
+        Args:
+            install_variant: Installs a standard fixture variant.
+        """
+        package = install_variant(VARIANT_ABOVE_THE_CAP)
+        wire = LocalMetadataProvider().api_index(package).to_wire()
 
         assert wire["truncated"] is True
         assert wire["matched"] > len(wire["entries"])
