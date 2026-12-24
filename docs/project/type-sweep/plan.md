@@ -1,6 +1,6 @@
 # Type sweep: model the data, drop the isinstance checks
 
-**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (SDK manifest, migration guide, lifecycle, changelog and examples index built)
+**Status**: 🚧 T0, T1 and T2 built on December 23; T3 under way (all six documents built; the probes remain)
 **Priority**: HIGH. It runs before the rest of J4, whose history rules would read more `--describe` JSON.
 **Estimated duration**: seven steps, one commit each
 **Branch**: `feat/shared-layout-j4-rules`, after the J4 lifecycle commit (the owner chose to keep one branch)
@@ -289,7 +289,28 @@ The owner decided two things on December 23:
         now key each example by its name where HEAD skipped it, keyed it `''` or keyed it `'5'`; the lookups
         give the same answers. The fourth is MIRI-PY-016's rung on an index whose every `file` is `""`,
         which the schema rejects: HEAD reported each file as not in the index, and now `path` names it.
-- [ ] Usage patterns.
+- [x] **Usage patterns.**
+      - `documents/usage_patterns.py` holds `ShippedUsagePatterns` and `ShippedPattern`, read through
+        `context.shipped.usage_patterns`. The score engine reads this document in one place: the substance
+        table's usage-patterns row (`patterns_lens`), which counts the patterns written and how many name a
+        symbol of the surface. Both counts are the reader's now, `written_count()` and `naming()`.
+      - A pattern that isn't an object is left out by index and still counts. Its value as written still
+        decides whether it names a symbol, as on HEAD. `patterns_lens` lost its basename argument, and
+        `substance_lenses.py` lost its `FIELD_PATTERNS`.
+      - Fixed: on HEAD, `patterns` written as a number or as `true` raised `TypeError` out of the whole
+        `miri score` run. Now the row counts no patterns, and MIRI-PY-008 fails the document on its schema,
+        as it did before.
+      - Measured: loose `isinstance` came down from 216 to 215; the lens held the only loose call on this
+        document. The probe scored 44 wheels with HEAD's code and with this commit's: miri 0.12.0, 23
+        copies of it with a different usage-patterns document each, the three consumption fixtures and the
+        17 arms of the standard's fixture pack. The copies cover the real document, an absent or unparsable
+        one, a document that is a list or a string, `patterns` empty, absent, `null`, `false` or `{}`, thin
+        and filler-only lists, bare strings, items that aren't objects, fields of the wrong type, a
+        non-ASCII entry, bad top-level fields, and four shapes the schema rejects. HEAD crashed on two of
+        the 44. The other 42 gave the same 1,806 outcomes and the same report.
+      - What reads differently, only for a document its schema rejects: `patterns` written as a string
+        counted each character as a pattern, and written as an object counted its keys. Both now count no
+        patterns.
 - [ ] Probes (`probes/discovery_apis.py`) read the installed package's manifest in a subprocess; they move
       onto the same reader when its commit comes.
 

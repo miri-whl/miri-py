@@ -308,7 +308,7 @@ jobs:
       # Ceilings that only fall. Each sweep step lowers them; 336 and 39
       # at T0 on 2026-12-23.
       - name: isinstance on Any or JsonValue — at or below the ceiling
-        run: poetry run python scripts/isinstance_audit.py --ceiling 216
+        run: poetry run python scripts/isinstance_audit.py --ceiling 215
       - name: Bare container annotations — at or below the ceiling
         run: poetry run python scripts/bare_generic_audit.py --ceiling 34
 

@@ -20,6 +20,7 @@ from miri_framework.documents import (
     ShippedLifecycle,
     ShippedManifest,
     ShippedMigrationGuide,
+    ShippedUsagePatterns,
 )
 
 from .constants import (
@@ -28,6 +29,7 @@ from .constants import (
     FILE_LIFECYCLE,
     FILE_MIGRATION_GUIDE,
     FILE_SDK_MANIFEST,
+    FILE_USAGE_PATTERNS,
 )
 
 
@@ -84,6 +86,12 @@ class ShippedDocuments:
         """`changelog.json`."""
         document, _error = self._artifact.document(FILE_CHANGELOG)
         return ShippedChangelog.read(document)
+
+    @cached_property
+    def usage_patterns(self) -> ShippedUsagePatterns | None:
+        """`usage-patterns.json`."""
+        document, _error = self._artifact.document(FILE_USAGE_PATTERNS)
+        return ShippedUsagePatterns.read(document)
 
     @cached_property
     def example_index(self) -> ShippedExampleIndex | None:
