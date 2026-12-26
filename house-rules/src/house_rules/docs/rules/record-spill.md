@@ -35,8 +35,10 @@ arguments. The owner is a lowercase name or a dotted path of them, and
 the fields are lowercase names. It skips owners that are rarely records
 (`self`, `cls`, `np`, `math`, `os`, `sys`, `logger`, `logging`,
 `settings`, `session`), calls that log, print or format, collection
-builders such as `dict`, `max` and `sorted`, and any call inside a
-function named `from_*`, where the one copy belongs.
+builders such as `dict`, `max` and `sorted`, a classmethod's call to
+`cls(...)` whatever the method is named (`from_offset`, `of`, `load`),
+and any call inside a function named `from_*`. Those last two are where
+the one copy belongs.
 
 Flagged:
 
@@ -48,6 +50,11 @@ tool = ReceiptTool(name=report.linter.name, version=report.linter.version)
 write_pdf(path, artifact.name, artifact.version)
 gap = distance_m(self.lat, self.lon, other.lat, other.lon)
 fail(errno.ENOENT, errno.EEXIST, span.start, span.end)
+
+class Anchor:
+    @classmethod
+    def of(cls, offset):
+        return Other(x_east_m=offset.east_m, y_north_m=offset.north_m)
 ```
 
 Left alone:
@@ -68,6 +75,11 @@ class Anchor:
     @classmethod
     def from_offset(cls, offset):
         return cls(x_east_m=offset.east_m, y_north_m=offset.north_m)
+
+class Anchor:
+    @classmethod
+    def of(cls, offset):
+        return cls(x_east_m=offset.east_m, y_north_m=offset.north_m)
 ```
 
 These examples are the cases the rule is tested on.
@@ -87,7 +99,9 @@ def from_offset(cls, offset: EnuOffset) -> "ProjectedAnchor":
 ```
 
 A call into code you don't own, such as a library's constructor, has to
-take the values apart. Mark it with an ignore comment that says so.
+take the values apart. Mark it with an ignore comment that says so, or, in
+a repo that allows no ignore comments, list the module whose job is that
+boundary under `[exempt]` in `house-rules.toml`.
 
 ## When a finding is deliberate
 

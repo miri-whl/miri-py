@@ -22,7 +22,9 @@ note: |
   ```
 
   A call into code you don't own, such as a library's constructor, has to
-  take the values apart. Mark it with an ignore comment that says so.
+  take the values apart. Mark it with an ignore comment that says so, or, in
+  a repo that allows no ignore comments, list the module whose job is that
+  boundary under `[exempt]` in `house-rules.toml`.
 metadata:
   revision: 1
   # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
@@ -40,8 +42,10 @@ metadata:
     the fields are lowercase names. It skips owners that are rarely records
     (`self`, `cls`, `np`, `math`, `os`, `sys`, `logger`, `logging`,
     `settings`, `session`), calls that log, print or format, collection
-    builders such as `dict`, `max` and `sorted`, and any call inside a
-    function named `from_*`, where the one copy belongs.
+    builders such as `dict`, `max` and `sorted`, a classmethod's call to
+    `cls(...)` whatever the method is named (`from_offset`, `of`, `load`),
+    and any call inside a function named `from_*`. Those last two are where
+    the one copy belongs.
   why: |
     A record keeps related values together under names. A call that takes
     it apart turns those names into positions, so two values of one type,
@@ -131,7 +135,11 @@ rule:
       follows: { matches: field-a, stopBy: end }
   not:
     any:
-      # The one place a copy belongs: a `from_<source>` constructor.
+      # A classmethod building its own class: that copy is the constructor,
+      # whatever the method is called (`from_offset`, `of`, `load`, `at`).
+      - has: { field: function, regex: '^cls$' }
+      # The other place a copy belongs: a `from_<source>` constructor, which
+      # may build another class or be a plain function.
       - inside:
           kind: function_definition
           has: { field: name, regex: ^from_ }

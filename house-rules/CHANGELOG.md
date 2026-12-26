@@ -11,8 +11,9 @@ ceiling.
 - New rule, `record-spill`, a warning at revision 1: a call that passes two or more fields of one object as separate
   arguments, such as `distance_m(a.lat, a.lon, b.lat, b.lon)` or `Anchor(x=offset.east_m, y=offset.north_m)`. The
   values a record kept together under names become positions, and two of one type can be swapped with no error. It
-  skips owners that are rarely records, logging, formatting and collection calls, and the copy inside a `from_*`
-  constructor, where its note says the copy belongs. It counts 99 on miri-py.
+  skips owners that are rarely records, logging, formatting and collection calls, a classmethod's `cls(...)` whatever
+  the method is named, and any call inside a `from_*` function, where its note says the copy belongs. A repo that
+  allows no ignore comments exempts a boundary module instead.
 - The bug box in each rule's drawing is white inside a red border. Its pale red fill read as pink.
 
 - `any-in-annotation` leaves a plain `object` alone where Python fixes the type: `*args` and `**kwargs` under any
