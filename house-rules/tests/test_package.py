@@ -22,13 +22,17 @@ README: Final[Path] = PACKAGE / "README.md"
 DOCS: Final[Path] = PACKAGE / "src" / "house_rules" / "docs"
 #: A relative link in the README, such as `(src/house_rules/docs/index.md)`.
 README_LINK: Final[re.Pattern[str]] = re.compile(r"\]\(((?!https?:)[^)#\s]+)\)")
-#: What the wheel's own text must not name: other repos' names, and a real remote.
+#: What the wheel's own text must not name: other repos' names, and any remote
+#: but the package's home.
 README_UNSAID: Final[tuple[str, ...]] = (
     "arghos",
     "wayfinder",
     "patitur",
     "github.com/",
 )
+#: The package's own home, public since December 25, 2026: the one remote the
+#: text may give.
+HOME_REMOTE: Final[str] = "github.com/miri-whl/miri-py"
 RULE_TEST: Final[str] = "id: no-print\nvalid: ['log(1)']\ninvalid: ['print(1)']\n"
 ENTRY: Final[dict[str, object]] = {
     "id": "no-print",
@@ -36,6 +40,19 @@ ENTRY: Final[dict[str, object]] = {
     "severity": "error",
     "replaces": "a test",
 }
+
+
+def unsaid_text(text: str) -> str:
+    """The text to search for unsaid words: lowercased, the home remote taken out.
+
+    Args:
+        text: A README, guide page or summary.
+
+    Returns:
+        The text in lower case without the package's home remote, so a link
+        to any other repository still shows up as `github.com/`.
+    """
+    return text.lower().replace(HOME_REMOTE, "")
 
 
 def test_the_shipped_rules_keep_the_layout() -> None:
@@ -52,7 +69,7 @@ def test_the_readme_is_the_long_description_and_its_links_lead_somewhere() -> No
     assert project["project"]["readme"] == README.name
     assert links
     assert [link for link in links if not (PACKAGE / link).exists()] == []
-    assert [word for word in README_UNSAID if word in text.lower()] == []
+    assert [word for word in README_UNSAID if word in unsaid_text(text)] == []
 
 
 def test_the_wheel_text_names_no_other_repo() -> None:
@@ -65,7 +82,7 @@ def test_the_wheel_text_names_no_other_repo() -> None:
         (where, word)
         for where, text in texts.items()
         for word in README_UNSAID
-        if word in text.lower()
+        if word in unsaid_text(text)
     ]
 
     assert len(texts) > 1

@@ -89,7 +89,7 @@ ENV_FLAG_ENABLED: Final[str] = "1"
 
 
 # Where miri is actually distributed (D6, D17): wheels attached to the
-# private repository's GitHub releases. Nothing is on PyPI, whose JSON
+# repository's GitHub releases. Nothing is on PyPI, whose JSON
 # page this pointed at and which answered 404.
 SOURCE_REPOSITORY_URL: Final[str] = "https://github.com/miri-whl/miri-py"
 #: The purl the describe schema names for direct distribution:

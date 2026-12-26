@@ -179,14 +179,14 @@ Item 5 treats that as not failing. J5 is MIRI-MCP, and J6 is the proposals to th
 
 ## 7 to 9. The three numbers, with commands
 
-Each one reran today with the same result. Run them from `/Users/bishop/work/patitur/code/miri/miri-py`.
+Each one reran today with the same result. Run them from the root of miri-py.
 
 **7. wayfinder passes 1 of 24 CLI rules.** The probe swaps the CLI family's subject in memory, since
 `--subject` arrives with J3:
 
 ```bash
-poetry run python scripts/probe_cli_subject.py /Users/bishop/work/patitur/code/wayfinder/.venv/bin/wayfinder
-poetry run python scripts/probe_cli_subject.py --core /Users/bishop/work/patitur/code/wayfinder/.venv/bin/wayfinder
+poetry run python scripts/probe_cli_subject.py <path to wayfinder>/.venv/bin/wayfinder
+poetry run python scripts/probe_cli_subject.py --core <path to wayfinder>/.venv/bin/wayfinder
 ```
 
 They print `PASS 1 of 24` and `PASS 1 of 21`. The one pass is 002. Eleven rules stop on exit code 2, because

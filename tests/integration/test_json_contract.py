@@ -56,6 +56,9 @@ VERSION_MASK: Final[str] = "<PACKAGE_VERSION>"
 #: and masking the first would fail its recording at miri's next bump.
 UNMASKED_KEYS: Final[frozenset[str]] = frozenset({"standard_version"})
 PYTHON_MASK: Final[str] = "<PYTHON>"
+#: How a shape recording writes a field that may also be null.
+NULLABLE_SHAPE: Final[str] = "{type_name}|NoneType"
+NULL_TYPE: Final[str] = "NoneType"
 #: The interpreter the build plan names to run the backend: this
 #: machine's, spelled every way it may appear.
 INTERPRETERS: Final[tuple[str, ...]] = tuple(
@@ -104,6 +107,9 @@ class Case(BaseModel):
         argv: The arguments after `miri --json`, with `{project}` and
             `{wheel}` standing for the fixtures.
         mode: Whether the whole answer or only its shape is recorded.
+        nullable: In shape mode, fields that may be null on a correct run,
+            each with the type it has when it is not. A field outside it
+            must keep its recorded type exactly.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -111,6 +117,7 @@ class Case(BaseModel):
     name: str
     argv: tuple[str, ...]
     mode: Mode = Field(default=Mode.EXACT)
+    nullable: dict[str, str] = Field(default_factory=dict)
 
     @property
     def command(self) -> str:
@@ -149,7 +156,16 @@ CASES: Final[tuple[Case, ...]] = (
     Case(name="conformance", argv=("conformance",)),
     Case(name="analyze-code", argv=("analyze-code", PROJECT_TOKEN), mode=Mode.SHAPE),
     Case(name="doctor", argv=("doctor",), mode=Mode.SHAPE),
-    Case(name="check-update", argv=("check-update",), mode=Mode.SHAPE),
+    # `latest` and `update_available` are null when the release manifest
+    # cannot be read (offline, or a runner over GitHub's rate limit), which
+    # MIRI-CLI-027 makes a successful answer. Both answers are correct, so
+    # the recording takes either and still fails any other type.
+    Case(
+        name="check-update",
+        argv=("check-update",),
+        mode=Mode.SHAPE,
+        nullable={"latest": "str", "update_available": "bool"},
+    ),
     # The plans Slice 2's confirm tokens will bind: what each writer
     # would touch, from the same setup as its run.
     Case(name="init--dry-run", argv=("init", PROJECT_TOKEN, "--dry-run")),
@@ -242,16 +258,28 @@ def normalized(value: object, roots: tuple[str, ...]) -> object:
     return value
 
 
-def shape(answer: dict[str, object]) -> dict[str, object]:
+def shape(
+    answer: dict[str, object], nullable: dict[str, str] | None = None
+) -> dict[str, object]:
     """The top-level fields of an answer and the type of each.
 
     Args:
         answer: A parsed answer.
+        nullable: Fields that may be null, each with its type when it is not.
+            Such a field records as `<type>|NoneType` when it holds either.
 
     Returns:
         Field name to JSON type name.
     """
-    return {key: type(value).__name__ for key, value in answer.items()}
+    allowed = nullable or {}
+    out: dict[str, object] = {}
+    for key, value in answer.items():
+        type_name = type(value).__name__
+        expected = allowed.get(key)
+        if expected is not None and type_name in (expected, NULL_TYPE):
+            type_name = NULLABLE_SHAPE.format(type_name=expected)
+        out[key] = type_name
+    return out
 
 
 @pytest.fixture(scope="module")
@@ -285,7 +313,11 @@ def answers(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Recording]:
             check=False,
         )
         answer = json.loads(completed.stdout)
-        output = shape(answer) if case.mode is Mode.SHAPE else normalized(answer, roots)
+        output = (
+            shape(answer, case.nullable)
+            if case.mode is Mode.SHAPE
+            else normalized(answer, roots)
+        )
         assert isinstance(output, dict)
         results[case.name] = Recording(
             argv=case.argv,

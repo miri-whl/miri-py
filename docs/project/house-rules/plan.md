@@ -12,7 +12,7 @@ The owner tags `house-rules-v0.1.0` once H3 is committed (decision 17).
 
 ## Why this phase exists
 
-A proposal written on December 23 for another Patitur repo, p_rolaguard_backend, suggests ast-grep
+A proposal written on December 23 for another Patitur repo suggests ast-grep
 (https://ast-grep.github.io) as the home for house rules about what code looks like. Each rule is one YAML file
 with its own test. The same rule files can run in the editor, in a Claude Code hook, in a commit hook, in CI and in
 one-off rewrites. ast-grep has no baselines. The proposal adds a small runner to hold them. Its trial rebuilt five
@@ -53,8 +53,9 @@ ast-grep can express into one package, so a rule is written, tested and fixed in
 2. **Delivery.** arghos and wayfinder add a git dependency on a tag. wayfinder uses Poetry, for example
    `house-rules = {git = "...", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}`. arghos installs
    with pip from a setuptools project, so it adds
-   `"house-rules @ git+<remote>@house-rules-v0.1.0#subdirectory=house-rules"` to its `dev` extra. miri-py's remote is
-   private, so each team needs read access to it.
+   `"house-rules @ git+<remote>@house-rules-v0.1.0#subdirectory=house-rules"` to its `dev` extra. miri-py was
+   private when this plan was written, so each team needed read access to it. It has been public since December 25,
+   2026, and the install needs no access.
 3. **Contents.** The YAML rules plus a small runner: a `house-rules` command that adds per-rule ceilings read from
    the consuming repo's own file, the per-edit comparison with HEAD for the Claude hook, and the end-of-turn gate. A
    repo calls that one command from pre-commit, CI and `.claude/settings.json`. The wheel depends on `ast-grep-cli`
@@ -298,7 +299,7 @@ Notes on each:
   15. `CheckOutcome` itself is in `miri-framework/src/miri_framework/engine/findings.py:267`. T2 has landed, and
   one comparison is left: `ConformanceCheck.failed()` in `cli/conformance.py`, a row model asking its own field.
   It takes a `# ast-grep-ignore: outcome-status-compare` when the rule lands, and the ceiling is 0.
-- `enum-no-str-alias` keeps the id the p_rolaguard_backend proposal gave the same rule. Its constraint `^[A-Z]\w*[a-z]\w*$` keeps `ALARM_STATUS` from matching as an enum name. With that
+- `enum-no-str-alias` keeps the id the December 23 proposal gave the same rule. Its constraint `^[A-Z]\w*[a-z]\w*$` keeps `ALARM_STATUS` from matching as an enum name. With that
   constraint, and with a looser one, it finds the same 7 here. It knows an enum only by its naming style, because
   ast-grep has no types.
 - `nested-if-in-loop` holds the rule from `.claude/skills/engineering-standards/docs/arrow-anti-pattern.mdc`:
@@ -698,19 +699,18 @@ teams start on a package miri-py already runs on.
 
 ## How another team adopts it
 
-1. Ask for read access to miri-py's remote.
-2. Add the dependency to the dev group. In a Poetry project (wayfinder):
-   `house-rules = {git = "<miri-py's remote>", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}`.
+1. Add the dependency to the dev group. miri-py is public, so no access is needed. In a Poetry project (wayfinder):
+   `house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}`.
    In a setuptools project installed with pip (arghos), in the `dev` extra:
-   `"house-rules @ git+<miri-py's remote>@house-rules-v0.1.0#subdirectory=house-rules"`.
+   `"house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.1.0#subdirectory=house-rules"`.
    Add it in its own PR at a quiet moment, because `poetry install` downgrades anything newer than the lock.
-3. Run `house-rules baseline` and commit `house-rules.toml`. Every shipped rule starts at today's count.
-4. Call `house-rules check` from a local pre-commit hook and from CI. In CI use `--format github`, and on a pull
+2. Run `house-rules baseline` and commit `house-rules.toml`. Every shipped rule starts at today's count.
+3. Call `house-rules check` from a local pre-commit hook and from CI. In CI use `--format github`, and on a pull
    request `--base origin/<target branch>`, with a checkout that fetches the target branch (`fetch-depth: 0`).
-5. Add `house-rules hook edit` (PostToolUse, matcher `Edit|Write|MultiEdit`) and `house-rules hook stop` (Stop) to
+4. Add `house-rules hook edit` (PostToolUse, matcher `Edit|Write|MultiEdit`) and `house-rules hook stop` (Stop) to
    `.claude/settings.json`.
-6. Optionally run `house-rules config` and point the editor's ast-grep extension at `.house-rules/sgconfig.yml`.
-7. Put rules that only make sense in this repo in a local directory listed under `local-rules`.
+5. Optionally run `house-rules config` and point the editor's ast-grep extension at `.house-rules/sgconfig.yml`.
+6. Put rules that only make sense in this repo in a local directory listed under `local-rules`.
 
 What it costs:
 
@@ -732,7 +732,7 @@ What it costs:
 
 ## Open
 
-- Some of the p_rolaguard_backend trial's 16 rules could join the shared set, starting with the five that matched
+- Some of the December 23 trial's 16 rules could join the shared set, starting with the five that matched
   their checkers.
 - The folder could move to its own repo if arghos or wayfinder start changing rules often. `git subtree split`
   keeps its history. Until then, access to the rules comes with access to all of miri-py.

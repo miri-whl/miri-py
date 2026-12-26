@@ -298,7 +298,7 @@ The runner and its rules ship as one wheel, `house_rules-0.1.0-py3-none-any.whl`
 steps, and each is its own small change:
 
 1. **Install it**, pinned to the release tag:
-   `house-rules @ git+ssh://git@<miri-py's remote>@house-rules-v0.1.0#subdirectory=house-rules`.
+   `house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.1.0#subdirectory=house-rules`.
 2. **Write `house-rules.toml`** with the repo's `paths`, and `exclude` for generated code.
 3. **Record today's counts** with `house-rules baseline`. Commit `house-rules.toml` alone. The reviewer then
    sees the starting point.

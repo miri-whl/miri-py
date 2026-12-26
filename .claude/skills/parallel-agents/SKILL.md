@@ -47,7 +47,7 @@ While they run:
 
 ```
 You are working unattended in your own git worktree of miri-py (main checkout:
-/Users/bishop/work/patitur/code/miri/miri-py). Read CLAUDE.md first; its conventions apply (no magic values,
+<the main checkout's path>). Read CLAUDE.md first; its conventions apply (no magic values,
 Final constants, frozen pydantic models, no `Any` anywhere (tests included: use a model or the JSON aliases
 in `miri_framework.json_types`), Google docstrings with Args/Returns/Raises on everything
 including tests, files under ~700 lines, Python >=3.11 so no PEP 695, a FEATURE_OF entry in
