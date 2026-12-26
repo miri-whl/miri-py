@@ -60,7 +60,9 @@ metadata:
 """
 #: The repo's settings: scan `src`, read the rule from `rules`. The shipped
 #: rules are turned off, so this one is the only rule on.
-SETTINGS_TOML: Final[str] = 'paths = ["src"]\nlocal-rules = ["rules"]\n'
+#: Where the repo keeps its own rules, as the guide lays a repo out.
+LOCAL_RULES: Final[str] = ".house-rules/rules"
+SETTINGS_TOML: Final[str] = f'paths = ["src"]\nlocal-rules = ["{LOCAL_RULES}"]\n'
 #: The source file, which already breaks the rule twice.
 SOURCE: Final[str] = """\
 def greet(name):
@@ -86,8 +88,8 @@ def write_repo(root: Path) -> None:
     Args:
         root: An empty folder to write it in.
     """
-    (root / "rules").mkdir()
-    (root / "rules" / f"{RULE_ID}.yml").write_text(RULE_YAML, encoding="utf-8")
+    (root / LOCAL_RULES).mkdir(parents=True, exist_ok=True)
+    (root / LOCAL_RULES / f"{RULE_ID}.yml").write_text(RULE_YAML, encoding="utf-8")
     (root / "src").mkdir()
     (root / SOURCE_PATH).write_text(SOURCE, encoding="utf-8")
     settings = SETTINGS_TOML + shipped_rules_off()

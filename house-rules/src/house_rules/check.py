@@ -17,19 +17,23 @@ import json
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 from typing import Final
 
 from house_rules import package_version
 from house_rules.catalog import Rule, RuleSet
-from house_rules.config import Ceiling, Settings
+from house_rules.config import Ceiling, Settings, leftover_files
 from house_rules.constants import (
     ANNOTATION_TITLE,
     BASELINE_COMMAND,
+    DIST_NAME,
     IGNORE_TOKEN,
     NO_CEILING_TEXT,
     NOT_COUNTED_TEXT,
+    RULE_PAGE_COMMAND,
     AnnotationKey,
     AnnotationLevel,
+    Command,
     ConfigKey,
     Origin,
     Verdict,
@@ -198,6 +202,9 @@ def evaluate(settings: Settings, rule_set: RuleSet, result: ScanResult) -> Repor
     known = {rule.id for rule in rule_set.rules}
     notes += _stale_keys(ConfigKey.CEILINGS, settings.ceilings, known)
     notes += _stale_keys(ConfigKey.EXEMPT, settings.exempt, known)
+    notes += [
+        _leftover_note(settings.root, path) for path in leftover_files(settings.root)
+    ]
     return Report(
         version=version,
         ok=not problems and not result.bare_ignores,
@@ -242,7 +249,9 @@ def _problem(row: RuleRow, version: str) -> str:
     if row.verdict is Verdict.OVER and row.ceiling is not None:
         return (
             f"{rule_id}: {row.count} findings, above the ceiling of "
-            f"{row.ceiling.count}. Fix the new ones; the list is above."
+            f"{row.ceiling.count}. Fix the new ones; the list is above. "
+            f"`{RULE_PAGE_COMMAND} {rule_id}` says why the rule exists and how "
+            "to fix a finding."
         )
     if row.verdict is Verdict.STALE and row.ceiling is not None:
         where = (
@@ -285,6 +294,23 @@ def _lower_note(row: RuleRow) -> str:
     return (
         f"{row.rule.id}: {row.count} findings, under the ceiling of {ceiling}. "
         f"Lower it: `{BASELINE_COMMAND} {row.rule.id}`."
+    )
+
+
+def _leftover_note(root: Path, path: Path) -> str:
+    """Say that house-rules 0.1.0 left a file that 0.1.1 no longer writes.
+
+    Args:
+        root: The repo root.
+        path: The leftover.
+
+    Returns:
+        The note, naming the command that removes it.
+    """
+    return (
+        f"{path.relative_to(root).as_posix()} was left by house-rules 0.1.0's "
+        f"`config`, and can hide this folder's rules from git. Run "
+        f"`{DIST_NAME} {Command.CONFIG}` to remove it."
     )
 
 

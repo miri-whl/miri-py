@@ -59,7 +59,9 @@ metadata:
 """
 #: Scan `src` and read the rule from `rules`. The shipped rules are turned
 #: off after these keys, so this one is the only rule on.
-SETTINGS_TOML: Final[str] = 'paths = ["src"]\nlocal-rules = ["rules"]\n'
+#: Where the repo keeps its own rules, as the guide lays a repo out.
+LOCAL_RULES: Final[str] = ".house-rules/rules"
+SETTINGS_TOML: Final[str] = f'paths = ["src"]\nlocal-rules = ["{LOCAL_RULES}"]\n'
 #: Allow one assert.
 CEILINGS_TOML: Final[str] = "\n[ceilings]\nno-assert = { count = 1, revision = 1 }\n"
 #: A settings file with a key the runner doesn't know.
@@ -79,8 +81,8 @@ def write_repo(root: Path, settings: str) -> None:
         root: An empty folder to write it in.
         settings: The text of its `house-rules.toml`.
     """
-    (root / "rules").mkdir()
-    (root / "rules" / f"{RULE_ID}.yml").write_text(RULE_YAML, encoding="utf-8")
+    (root / LOCAL_RULES).mkdir(parents=True, exist_ok=True)
+    (root / LOCAL_RULES / f"{RULE_ID}.yml").write_text(RULE_YAML, encoding="utf-8")
     (root / "src").mkdir()
     (root / "src" / "maths.py").write_text(SOURCE, encoding="utf-8")
     (root / "house-rules.toml").write_text(settings, encoding="utf-8")

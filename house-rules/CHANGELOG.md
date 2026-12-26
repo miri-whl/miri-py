@@ -17,6 +17,13 @@ stays at 1 and no ceiling goes stale. A count can fall, and `check` then says to
   checks that each drawing's flagged code is flagged and its fix isn't. Each rule's `note` holds the fix its page
   shows.
 - New: `house-rules check --all` lists every finding that counts, sorted by file and line.
+- A repo's own rules go in `.house-rules/rules/`, committed, with their tests in `.house-rules/rule-tests/`, and
+  `house-rules.toml` stays at the root with `local-rules = [".house-rules/rules"]`. `config` now writes into
+  `.house-rules/build/`, which ignores itself with a header naming house-rules. It removes the bare `*` `.gitignore`
+  and the merged `sgconfig.yml` that 0.1.0 wrote into `.house-rules/` itself, matching their exact text, and `check`
+  notes them while they remain. A repo that keeps its local rules elsewhere changes nothing.
+- New: `house-rules rules <id>` prints a rule's page from the guide in the wheel, or a local rule's own file. The
+  listing ends with a line that names it, and a failing `check` names it for each rule above its ceiling.
 
 **0.1.0**, tagged `house-rules-v0.1.0` on December 24, 2026. The first release, with ast-grep 0.51.4 pinned.
 

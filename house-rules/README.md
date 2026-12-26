@@ -87,8 +87,8 @@ In a Poetry project, prefix each command with `poetry run`.
 
 ## Add a rule of your own
 
-A rule that only makes sense in your repo goes in a folder you list under `local-rules`. Each file holds one ast-grep
-rule and is named for its id, such as `house-rules-local/rules/no-print.yml`. A local rule needs a ceiling like any
+A rule that only makes sense in your repo goes in `.house-rules/rules/`, a folder you commit and list under
+`local-rules`. Each file holds one ast-grep rule and is named for its id, such as `.house-rules/rules/no-print.yml`. A local rule needs a ceiling like any
 other: run `house-rules baseline <id>` after adding it. [Local rules](src/house_rules/docs/local-rules.md) shows the
 layout and how to test a rule.
 

@@ -196,7 +196,7 @@ for item in items:              # the same logic, flat
 A check's outcome in miri answers `passed`, `failed` and `skipped` itself. Code that compares the status with
 `OutcomeStatus` instead builds a second answer to the same question. When the outcome's meaning changes (a new
 status, or a skipped check that should count as passed), the copy goes on answering the old way. The rule lives in
-miri-py's `house-rules-local/rules/`. It also shows how a repo adds a rule only it needs: same format, same runner,
+miri-py's `.house-rules/rules/`. It also shows how a repo adds a rule only it needs: same format, same runner,
 same ceiling.
 
 ## 5. The life cycle: from an edit to a merge

@@ -17,8 +17,11 @@ from typing import Final
 from house_rules.config import ConfigError, Settings
 from house_rules.constants import (
     DEFAULT_SEVERITY,
+    DOCS_DIR,
     FIRST_REVISION,
     MANIFEST_FILE,
+    PAGE_SUFFIX,
+    RULE_ID_PATTERN,
     RULE_SUFFIXES,
     RULES_DIR,
     TEXT_ENCODING,
@@ -97,6 +100,56 @@ def shipped_dir() -> Path:
         The `house_rules` package folder.
     """
     return Path(__file__).resolve().parent
+
+
+def rule_page(rule_id: str) -> Path | None:
+    """The guide page the wheel ships for a rule.
+
+    Args:
+        rule_id: The rule's id, as `require_rule_id` accepts it.
+
+    Returns:
+        `docs/rules/<id>.md` in the installed package, or None when the rule
+        has no page there, as a local rule hasn't.
+    """
+    page = shipped_dir() / DOCS_DIR / RULES_DIR / f"{rule_id}{PAGE_SUFFIX}"
+    return page if page.is_file() else None
+
+
+def rule_file(rule_set: RuleSet, rule_id: str) -> Path | None:
+    """The YAML file a rule is read from.
+
+    Args:
+        rule_set: The rules the repo sees.
+        rule_id: The rule's id, as `require_rule_id` accepts it.
+
+    Returns:
+        The first `<id>.yml` or `<id>.yaml` in the rule folders, shipped first;
+        None when no folder holds one.
+    """
+    for folder in rule_set.rule_dirs:
+        for suffix in sorted(RULE_SUFFIXES):
+            path = folder / f"{rule_id}{suffix}"
+            if path.is_file():
+                return path
+    return None
+
+
+def require_rule_id(rule_id: str) -> str:
+    """Accept a rule id only if it can't name a path of its own.
+
+    Args:
+        rule_id: The id a person typed.
+
+    Returns:
+        The id.
+
+    Raises:
+        ConfigError: The id holds a character no rule id has, such as `/`.
+    """
+    if re.fullmatch(RULE_ID_PATTERN, rule_id) is None:
+        raise ConfigError(f"{rule_id!r} isn't a rule id")
+    return rule_id
 
 
 def load_rule_set(settings: Settings) -> RuleSet:

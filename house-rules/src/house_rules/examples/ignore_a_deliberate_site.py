@@ -55,7 +55,9 @@ metadata:
 """
 #: The repo's settings: scan `src`, read the rule from `rules`. The shipped
 #: rules are turned off, so this one is the only rule on.
-SETTINGS_TOML: Final[str] = 'paths = ["src"]\nlocal-rules = ["rules"]\n'
+#: Where the repo keeps its own rules, as the guide lays a repo out.
+LOCAL_RULES: Final[str] = ".house-rules/rules"
+SETTINGS_TOML: Final[str] = f'paths = ["src"]\nlocal-rules = ["{LOCAL_RULES}"]\n'
 #: A command-line entry point, where printing is the job.
 SOURCE_TEMPLATE: Final[str] = """\
 def main():
@@ -77,8 +79,8 @@ def write_repo(root: Path, comment: str) -> None:
         root: The folder to write it in.
         comment: The ignore comment above the `print`.
     """
-    (root / "rules").mkdir(exist_ok=True)
-    (root / "rules" / f"{RULE_ID}.yml").write_text(RULE_YAML, encoding="utf-8")
+    (root / LOCAL_RULES).mkdir(parents=True, exist_ok=True)
+    (root / LOCAL_RULES / f"{RULE_ID}.yml").write_text(RULE_YAML, encoding="utf-8")
     (root / "src").mkdir(exist_ok=True)
     source = SOURCE_TEMPLATE.format(comment=comment)
     (root / SOURCE_PATH).write_text(source, encoding="utf-8")

@@ -202,7 +202,7 @@ A repo keeps its settings in `house-rules.toml` at its root. Ceilings change by 
 ```toml
 paths = ["src/miri_py", "miri-framework/src/miri_framework"]
 exclude = ["**/_miri.py"]            # generated discovery modules, as bare_generic_audit.py:62
-local-rules = ["house-rules-local/rules"]  # this repo's own rule directory (H1)
+local-rules = [".house-rules/rules"]  # this repo's own rule directory (H1; moved in H4c)
 off = []
 
 [ceilings]                           # written by `house-rules baseline`
@@ -294,7 +294,8 @@ Notes on each:
   substring match would also catch `OrderedDict[str, JsonValue]`, and the rule would not.
 - `isinstance-shape-test` is today only an edit-time ratchet. With a ceiling of 174 it becomes a gate as
   well, and T3 to T5 lower it.
-- `outcome-status-compare` lives in miri-py's `house-rules-local/`, because `OutcomeStatus` is miri's own type.
+- `outcome-status-compare` lives in miri-py's `.house-rules/` (`house-rules-local/` until H4c), because `OutcomeStatus`
+  is miri's own type.
   The pattern takes any `X is OutcomeStatus.Y` (and `is not`, `==`, `!=`). It catches the two `status is ...`
   comparisons in `reporting/lint_report.py:76-78`, and they bring the count outside `engine/findings.py` to T2's
   15. `CheckOutcome` itself is in `miri-framework/src/miri_framework/engine/findings.py:267`. T2 has landed, and
@@ -780,9 +781,11 @@ all from the rule file as the one source. Same release, no tag yet.
       lands, and each drawing's amber code is flagged by its rule while its green code isn't.
 - [x] The wheel ships `docs/rules/*.md` and `*.svg`, and the neutral-text test reads them.
 - [x] miri-py's site serves the folder through the symlink `docs/house-rules/rules`, with one nav entry per rule.
-- [ ] `house-rules rules <id>` prints the rule's page from the installed wheel, and a failing `check` points there.
-- [ ] miri-py's own rules move from `house-rules-local/` to `.house-rules/`, which doesn't read as uncommitted. The
-      config key `local-rules` stays, since 0.1.0 shipped it.
+- [x] `house-rules rules <id>` prints the rule's page from the installed wheel, and a failing `check` points there.
+- [x] A repo's own rules go in a committed `.house-rules/` (`rules/`, `rule-tests/`, `sgconfig.yml`), and
+      `house-rules.toml` stays at the root with an explicit `local-rules = [".house-rules/rules"]`. `config` writes
+      into `.house-rules/build/`, which ignores itself, and removes what 0.1.0 wrote into `.house-rules/` itself;
+      `check` notes those files while they remain. miri-py's rules moved there from `house-rules-local/`.
 
 #### What H4c built
 
@@ -797,6 +800,27 @@ function widened to `str`, and a line added one indent too far out.
 On the site, the stub pages include the wheel's guide, but a rule's page needs its drawing beside it, so
 `docs/house-rules/rules` is a link to the wheel's `docs/rules/` folder. The site then serves the pages and drawings
 from the one source, and `mkdocs build --strict` resolves every link in them.
+
+`house-rules rules <id>` prints a shipped rule's page from `docs/rules/<id>.md` in the installed package, without its
+generated comment, then the paths of the page and its drawing. It reads no settings for a shipped rule, so an agent
+can run it outside a repo. A local rule has no page, so the command prints its YAML file, found in the rule folders.
+An id must be a plain name (`RULE_ID_PATTERN`), so `../x` is refused before any file is read. The rule listing ends
+with a line that names the command, and the message for a rule above its ceiling names it too, which reaches the text
+report, the JSON's `problems` and the Stop hook alike.
+
+The layout went through a fresh-agent falsify pass before it was built. The first plan moved `house-rules.toml` into
+`.house-rules/config.toml`, defaulted `local-rules` to `.house-rules/rules/`, and called itself a copy of arghos's
+`.panel/`. The pass refuted the last claim: consuming repos ignore `.panel/` whole, and arghos lets its root settings
+file win. It also showed that an implicit default turns a missing rules folder from exit 2 into a pass, and that
+0.1.0 left a generated `sgconfig.yml` with absolute paths exactly where the plan put a committed one. So the config
+stays at the root, as ruff, ast-grep and pre-commit keep theirs, and the `local-rules` line stays explicit. The
+leftovers are removed only on their exact 0.1.0 text, and the new `build/.gitignore` opens with a header naming
+house-rules, as ruff's, pytest's and mypy's caches do, so a later version can recognise it.
+
+Reviewed: 2026-12-25, fresh-agent /falsify. Confirmed claims 1, 3 and 6 (with gaps); 2, 4, 5 and 7 partly correct;
+refuted 8 (.panel is ignored, root settings win). Added: stale 0.1.0 sgconfig.yml cleanup, explicit local-rules,
+keeping house-rules.toml at the root. Left for a later fix: rules in subfolders of a rule folder, and ast-grep's
+`utils/`, which house-rules' merged config doesn't list.
 
 ### H5. Pilot in one other repo
 

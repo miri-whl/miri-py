@@ -1,4 +1,4 @@
-"""miri-py's own house rules, in `house-rules-local/`, pass their own cases.
+"""miri-py's own house rules, in `.house-rules/`, pass their own cases.
 
 The shared rules' cases run in house-rules' own CI job. A local rule is
 miri-py's alone, so its cases run here, with the ast-grep that the dev group
@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Final
 
 ROOT: Final[Path] = Path(__file__).resolve().parents[2]
-LOCAL: Final[Path] = ROOT / "house-rules-local"
+LOCAL: Final[Path] = ROOT / ".house-rules"
 SETTINGS: Final[Path] = ROOT / "house-rules.toml"
 AST_GREP: Final[Path] = Path(sysconfig.get_path("scripts")) / "ast-grep"
 TEST_SUFFIX: Final[str] = "-test.yml"
@@ -49,8 +49,8 @@ def test_the_settings_read_the_local_rules_folder() -> None:
     """`house-rules.toml` names the folder that holds the rules, and only it.
 
     ast-grep reads every YAML file under a rule folder as a rule, so naming
-    `house-rules-local` itself would load the test files as rules.
+    `.house-rules` itself would load the test files as rules.
     """
     settings = tomllib.loads(SETTINGS.read_text(encoding="utf-8"))
 
-    assert settings["local-rules"] == ["house-rules-local/rules"]
+    assert settings["local-rules"] == [".house-rules/rules"]

@@ -100,6 +100,7 @@ In a Poetry project, prefix each command with `poetry run`.
 ## 5. Optional extras
 
 - [Claude Code hooks](claude-code-hooks.md) check each edit as Claude Code makes it.
-- `house-rules config` writes the merged rule config to `.house-rules/sgconfig.yml` for an editor's ast-grep
+- `house-rules config` writes the merged rule config to `.house-rules/build/sgconfig.yml` for an editor's ast-grep
   extension. See [Commands](commands.md).
-- Rules that only make sense in one repo go in a folder listed under `local-rules`. See [Local rules](local-rules.md).
+- Rules that only make sense in one repo go in `.house-rules/rules/`, which the repo commits and names under
+  `local-rules`. See [Local rules](local-rules.md).
