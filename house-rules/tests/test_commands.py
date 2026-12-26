@@ -270,6 +270,22 @@ def test_rules_with_an_unknown_id_says_so(
     assert "`house-rules rules` lists them" in err
 
 
+def test_rules_doesnt_take_the_folder_readme_for_a_rule(
+    repo: FixtureRepo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`docs/rules/README.md` ships beside the pages, and README is no rule's id.
+
+    Args:
+        repo: The fixture repo.
+        capsys: pytest's output capture.
+    """
+    code, out, err = run(capsys, "rules", "README")
+
+    assert code == 2
+    assert out == ""
+    assert "no rule has the id README" in err
+
+
 @pytest.mark.parametrize("rule_id", ["../no-print", "rules/x", ".hidden", "a b"])
 def test_rules_refuses_an_id_that_names_a_path(
     repo: FixtureRepo, capsys: pytest.CaptureFixture[str], rule_id: str

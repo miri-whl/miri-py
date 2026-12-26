@@ -5,7 +5,10 @@ a count rises above the ceiling the repo recorded in `house-rules.toml`. A repo 
 breaks: today's count becomes the ceiling, and from then on the count may fall but never rise.
 
 This page is for engineers adopting the package in another repo. The full user guide ships inside the wheel, in
-[`src/house_rules/docs/`](src/house_rules/docs/index.md), and each section below points to its page there.
+[`src/house_rules/docs/`](src/house_rules/docs/README.md), and each section below points to its page there. It lives
+inside the package rather than in a top-level `docs/` folder because the wheel has to carry it: `house-rules rules <id>`
+prints a page from the installed package, and the MIRI Standard's check MIRI-PY-037 wants `docs/` inside the import
+package.
 
 ## Documentation
 

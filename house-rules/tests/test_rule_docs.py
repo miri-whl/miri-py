@@ -30,7 +30,14 @@ from rule_docs import (
     main,
     stale_files,
 )
-from rule_pages import INDEX, REGENERATE, image_path, page_path, render_files
+from rule_pages import (
+    FOLDER_README,
+    INDEX,
+    REGENERATE,
+    image_path,
+    page_path,
+    render_files,
+)
 
 PACKAGE: Final[Path] = Path(__file__).resolve().parent.parent
 #: The files the pages are rendered from, copied for a test that edits them.
@@ -48,6 +55,8 @@ HEADING: Final[re.Pattern[str]] = re.compile(r"^#+ (.+)$", re.MULTILINE)
 RELATIVE_LINK: Final[re.Pattern[str]] = re.compile(r"\]\(((?!https?:)[^)#\s]+)\)")
 #: The index's link to each rule's page.
 RULE_LINK: Final[re.Pattern[str]] = re.compile(r"\]\(rules/([\w-]+)\.md\)")
+#: A link from the rule folder's README to a page beside it: ``](record-spill.md)``.
+FOLDER_LINK: Final[re.Pattern[str]] = re.compile(r"\]\(([\w-]+)\.md\)")
 
 
 def _copy_package(folder: Path) -> Path:
@@ -118,6 +127,14 @@ def test_the_index_links_every_rule_to_its_page() -> None:
     assert "When a rule changes" in HEADING.findall(index)
     for rule_id in _manifest_ids():
         assert (PACKAGE / DOCS / page_path(rule_id)).is_file()
+
+
+def test_the_rule_folder_readme_links_every_rule_to_its_page() -> None:
+    """GitHub shows docs/rules/README.md, so it lists every rule in manifest order."""
+    readme = (PACKAGE / DOCS / FOLDER_README).read_text("utf-8")
+
+    assert FOLDER_LINK.findall(readme) == _manifest_ids()
+    assert "(../rules.md)" in readme
 
 
 @pytest.mark.parametrize("rule_id", _manifest_ids())

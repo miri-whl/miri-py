@@ -28,10 +28,12 @@ NAV_PAGE: Final[re.Pattern[str]] = re.compile(
 def _guide_pages() -> list[str]:
     """The wheel's guide pages, by file name.
 
+    The guide's README is for GitHub's folder view, so it has no site page.
+
     Returns:
-        Each Markdown file name in the wheel's docs folder, sorted.
+        Each Markdown file name in the wheel's docs folder but its README, sorted.
     """
-    return sorted(page.name for page in GUIDE.glob("*.md"))
+    return sorted(page.name for page in GUIDE.glob("*.md") if page.name != README)
 
 
 def test_each_guide_page_has_a_site_page_that_links_to_it() -> None:
