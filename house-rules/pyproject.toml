@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "house-rules"
-version = "0.1.0"
+version = "0.1.1"
 # The adoption guide for other teams; it becomes the wheel's long description.
 readme = "README.md"
 description = "House rules for Python as ast-grep rules, and a runner that holds each rule at a per-repo ceiling."
@@ -35,7 +35,8 @@ where = ["src"]
 # them. The rules ship one per file in rules/, which the shipped
 # sgconfig.yml names. agent-metadata/
 # is what `miri build` generates (gitignored, as miri-py's own is), and
-# docs/ is the user guide, shipped so an agent can read it from the wheel.
+# docs/ is the user guide, shipped so an agent can read it from the wheel;
+# docs/rules/ holds a page and a drawing per rule.
 [tool.setuptools.package-data]
 house_rules = [
     "py.typed",
@@ -45,12 +46,14 @@ house_rules = [
     "agent-metadata/*.json",
     "agent-metadata/*.md",
     "docs/*.md",
+    "docs/rules/*.md",
+    "docs/rules/*.svg",
 ]
 
 [tool.ruff]
 line-length = 88
 target-version = "py311"
-src = ["src", "tests"]
+src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "UP", "B", "SIM", "I", "ANN", "S", "C4"]
@@ -75,17 +78,12 @@ combine-as-imports = true
 python_version = "3.11"
 strict = true
 mypy_path = "src"
-files = ["src", "tests"]
-
-# `miri build` writes _miri.py from miri-py's template, whose
-# `get_agent_metadata() -> dict` follows the MIRI Standard's own example.
-# The template moves to `dict[str, Any]` in a commit of its own (plan, step
-# H0b); until then the generated module is the one exception.
-[[tool.mypy.overrides]]
-module = "house_rules._miri"
-disallow_any_generics = false
+files = ["src", "tests", "scripts"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"
 testpaths = ["tests"]
 addopts = "-ra -q --strict-markers --strict-config"
+# scripts/ holds the development tools, such as the rules page's renderer,
+# which the tests import by module name.
+pythonpath = ["scripts"]

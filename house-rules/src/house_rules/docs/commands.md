@@ -2,7 +2,7 @@
 
 Every command runs from anywhere inside the repo. It finds the root through `house-rules.toml`, or else `.git`.
 
-## `house-rules check [--format text|github|json] [--base REF]`
+## `house-rules check [--format text|github|json] [--base REF | --all]`
 
 Scans the configured paths with the shipped and local rules, counts the findings of each rule, and judges each count
 against its ceiling.
@@ -15,7 +15,8 @@ It fails when:
 - a bare `# ast-grep-ignore` comment names no rule.
 
 It passes when every count is at or under its ceiling. A count under its ceiling also prints how to lower it. A
-finding under an ignore comment that names its rule is listed and not counted.
+finding under an ignore comment that names its rule is listed and not counted. The text lists the findings of the
+rules that failed, and `--all` lists every finding that counts.
 
 | Format | For |
 |---|---|
@@ -46,28 +47,68 @@ REF is any branch, tag or commit git can find. In CI that is usually the pull re
 checkout has to fetch: see [Getting started](getting-started.md). When git can't find REF, `check` stops with exit
 code 2.
 
+### Every finding: `--all`
+
+A check that passes lists none of its findings, and one that fails lists only those of the rules that failed. With
+`--all`, the text lists every finding that counts, one line each, sorted by file and line:
+
+```
+Every finding that counts:
+  src/app/models.py:12:18: [any-in-annotation] An annotation with Any or object in it says nothing about the value; give it a real type.
+  src/app/models.py:40:5: [isinstance-shape-test] An isinstance test on dict or list walks raw data by hand; read it into a model where it enters.
+```
+
+These are the findings `--format json` holds under `findings`: an exempt file, an excluded file and a finding under
+an ignore comment are left out. The verdict and the exit code stay the same. With `--format github`, the text after
+the annotations lists every finding, and the annotations still mark only the failing rules' findings. The JSON holds
+every finding already, so `--all` doesn't change it. `--all` and `--base` can't be combined: one lists every finding,
+the other only the new ones.
+
 ## `house-rules baseline [RULE_ID ...]`
 
 Writes the current count and revision of each named rule into `[ceilings]`. With no ids, it writes every rule that
 has no ceiling yet. Commit the change in its own PR.
 
-## `house-rules rules`
+## `house-rules rules [RULE_ID]`
 
 Lists every rule the repo sees:
 
 ```
 RULE                ORIGIN  STATE  CEILING  COUNT  REVISION
 no-isinstance-dict  local   on     83       83     1
+
+For a rule's page, why it exists and how to fix a finding: house-rules rules <id>
 ```
 
 `ORIGIN` is `shipped` for a rule in the wheel and `local` for one of the repo's own.
 
+With a rule id, `rules` prints that rule's page instead: why it exists, a drawing of the bug it stops, what it finds,
+how to fix a finding, and what to do when a finding is deliberate. A shipped rule's page comes from the guide in the
+wheel, the same page as [The shipped rules](rules.md) links, so it runs outside a repo too. The last lines give the
+page's path and its drawing's, for a reader that can open them:
+
+```
+$ house-rules rules enum-no-str-alias
+# enum-no-str-alias
+...
+This page: .../house_rules/docs/rules/enum-no-str-alias.md
+Its drawing: .../house_rules/docs/rules/enum-no-str-alias.svg
+```
+
+A local rule has no page, so `rules` prints its YAML file, which holds its message and its note on how to fix a
+finding. An id no rule has exits with 2. A failing `check` names the command for each rule above its ceiling.
+
 ## `house-rules config`
 
-Writes `.house-rules/sgconfig.yml`, the merged config that lists the shipped rule folder and each local one. Point an
-editor's ast-grep extension at it, or run one-off searches and rewrites with `ast-grep run -c .house-rules/sgconfig.yml`.
-The folder carries its own `.gitignore`, so it needs no line in the repo's. Run the command again after an upgrade
-instead of editing the file.
+Writes `.house-rules/build/sgconfig.yml`, the merged config that lists the shipped rule folder and each local one.
+Point an editor's ast-grep extension at it, or run one-off searches and rewrites with
+`ast-grep run -c .house-rules/build/sgconfig.yml`. `build/` carries its own `.gitignore`, so it needs no line in the
+repo's, and the rest of `.house-rules/` stays committed. Run the command again after an upgrade instead of editing the
+file.
+
+house-rules 0.1.0 wrote these files into `.house-rules/` itself, including a `.gitignore` that hides the whole folder
+from git. `config` removes the two files 0.1.0 wrote, matching their exact text, so a file a person wrote stays, and
+`check` notes them until it does.
 
 ## `house-rules hook edit` and `house-rules hook stop`
 

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 760 575" width="760" height="575" xmlns="http://www.w3.org/2000/svg" role="img" font-family="-apple-system,Helvetica,Arial,sans-serif">
+  <rect width="760" height="575" fill="#ffffff"/>
+  <defs><marker id="call" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7080"/></marker></defs>
+  <title>The call path isinstance-shape-test stops. The finding: port_of decides the document&#x27;s shape again, by hand, where it reads it. The document nests port under server, and port_of&#x27;s own walk misses it. It gets 8080 instead of 9000. No error is raised, and the server listens on the wrong port. Validate once where the document enters. A wrong shape fails there, naming the field.</title>
+  <path d="M380,123 L380,171" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#call)"/>
+  <text x="392" y="151" font-size="11.5" font-weight="400" fill="#6b7080" text-anchor="start" font-family="Menlo,Consolas,monospace">8080</text>
+  <path d="M380,248 L380,296" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#call)"/>
+  <text x="392" y="276" font-size="11.5" font-weight="400" fill="#6b7080" text-anchor="start" font-family="Menlo,Consolas,monospace">port: 8080</text>
+  <rect x="16" y="16" width="728" height="107" rx="7" fill="#fbf6ec" stroke="#b9852a" stroke-width="1.3"/>
+  <text x="27" y="38" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">def port_of(config: JsonValue) -&gt; int:</text>
+  <text x="27" y="54" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    if isinstance(config, dict):</text>
+  <text x="27" y="70" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">        return int(config.get(&quot;port&quot;, 8080))</text>
+  <text x="27" y="86" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    return 8080</text>
+  <text x="27" y="108" font-size="12" font-weight="400" fill="#7a5410" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">The finding: port_of decides the document&#x27;s shape again, by hand, where it reads it.</text>
+  <rect x="16" y="173" width="728" height="75" rx="7" fill="#f5f5f7" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="27" y="195" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">config = json.loads(text)  # {&quot;server&quot;: {&quot;port&quot;: 9000}}</text>
+  <text x="27" y="211" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">serve(port_of(config))</text>
+  <text x="27" y="233" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">The document nests port under server, and port_of&#x27;s own walk misses it.</text>
+  <rect x="16" y="298" width="728" height="59" rx="7" fill="#fdf1f3" stroke="#c8102e" stroke-width="1.3"/>
+  <text x="27" y="320" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">def serve(port: int) -&gt; None: ...</text>
+  <text x="27" y="342" font-size="12" font-weight="400" fill="#c8102e" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">It gets 8080 instead of 9000. No error is raised, and the server listens on the wrong port.</text>
+  <text x="16" y="396" font-size="13" font-weight="700" fill="#2d7a4f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">The fix</text>
+  <rect x="16" y="404" width="728" height="155" rx="7" fill="#eef7f1" stroke="#2d7a4f" stroke-width="1.3"/>
+  <text x="27" y="426" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">class Server(BaseModel):</text>
+  <text x="27" y="442" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    port: int</text>
+  <text x="27" y="458" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace"></text>
+  <text x="27" y="474" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">class Config(BaseModel):</text>
+  <text x="27" y="490" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    server: Server</text>
+  <text x="27" y="506" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace"></text>
+  <text x="27" y="522" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">config = Config.model_validate_json(text)</text>
+  <text x="27" y="544" font-size="12" font-weight="400" fill="#2d7a4f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Validate once where the document enters. A wrong shape fails there, naming the field.</text>
+</svg>

@@ -16,13 +16,33 @@ UNKNOWN_VERSION: Final[str] = "unknown"
 
 #: Files and folders.
 CONFIG_FILE: Final[str] = "house-rules.toml"
+#: The repo's house-rules folder. A repo with rules of its own commits them
+#: here, in `rules/` beside their tests in `rule-tests/`; `config` writes its
+#: output into `build/`, which ignores itself.
 CONFIG_DIR: Final[str] = ".house-rules"
+BUILD_DIR: Final[str] = "build"
 SGCONFIG_FILE: Final[str] = "sgconfig.yml"
 MANIFEST_FILE: Final[str] = "manifest.json"
 RULES_DIR: Final[str] = "rules"
+#: The guide the wheel ships, and in it each shipped rule's page and drawing:
+#: `docs/rules/<id>.md` and `docs/rules/<id>.svg`.
+DOCS_DIR: Final[str] = "docs"
+PAGE_SUFFIX: Final[str] = ".md"
+DRAWING_SUFFIX: Final[str] = ".svg"
+#: What a rule id may hold, so an id can't name a path outside the folders.
+RULE_ID_PATTERN: Final[str] = r"[A-Za-z0-9][A-Za-z0-9_-]*"
 GIT_DIR: Final[str] = ".git"
 GITIGNORE_FILE: Final[str] = ".gitignore"
-GITIGNORE_EVERYTHING: Final[str] = "*\n"
+#: The `.gitignore` that keeps `build/` out of git, named so a later version
+#: can tell it wrote the file.
+BUILD_GITIGNORE: Final[str] = (
+    "# Written by house-rules config. This folder ignores itself.\n*\n"
+)
+#: What house-rules 0.1.0's `config` left in `.house-rules/` itself: a bare
+#: `*` that hides the whole folder from git, and a merged config that opens
+#: with this line. 0.1.1 writes into `build/`, and `config` removes these.
+LEGACY_GITIGNORE: Final[str] = "*\n"
+LEGACY_SGCONFIG_HEADER: Final[str] = "# Written by `house-rules config`;"
 RULE_SUFFIXES: Final[frozenset[str]] = frozenset({".yml", ".yaml"})
 TEXT_ENCODING: Final[str] = "utf-8"
 
@@ -63,6 +83,8 @@ STOP_TAIL_LINES: Final[int] = 6
 
 #: The command a missing or stale ceiling names.
 BASELINE_COMMAND: Final[str] = "house-rules baseline"
+#: The command that prints a rule's page, which a failing check names.
+RULE_PAGE_COMMAND: Final[str] = "house-rules rules"
 #: How a report writes a rule with no ceiling, and the count of one that is
 #: off.
 NO_CEILING_TEXT: Final[str] = "none"

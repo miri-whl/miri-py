@@ -64,8 +64,9 @@ lower. `Report.failing_findings()` gives the findings of the rules that failed.
 lists and marks. Without a base, `shown_findings()` is `failing_findings()`.
 
 Three functions print a report, one per `--format` of `check`: `render_text`, `render_github` and `render_json`. The
-JSON is the `Report` itself, so its keys are the field names above. `bare_problem(ignore)` gives the message `check`
-prints for one bare ignore comment.
+JSON is the `Report` itself, so its keys are the field names above. `render_text(report, every=True)` and
+`render_github(report, every=True)` list every finding that counts, as `check --all` prints them.
+`bare_problem(ignore)` gives the message `check` prints for one bare ignore comment.
 
 ## Comparing with a commit: `house_rules.history`
 

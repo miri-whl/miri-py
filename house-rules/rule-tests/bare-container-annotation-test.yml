@@ -15,6 +15,7 @@ valid:
   - "def f(x: MyDict, y: dictionary, z: ListOfThings) -> None: ..."
   # A TypeAlias value is an expression, not an annotation.
   - "Raw: TypeAlias = dict"
+  # A container named in an expression: a call, or a call's argument.
   - "values = list()"
   - "ok = isinstance(value, dict)"
   - "y = cast(dict, x)"

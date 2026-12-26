@@ -11,10 +11,41 @@ valid:
     class Version:
         def __eq__(self, other: object) -> bool: ...
         def __ne__(self, other: object) -> bool: ...
+  # Python passes `*args` and `**kwargs` on unread, so `object` is the honest
+  # type of each, whatever the parameter is called.
+  - "def f(*args: object, **kwargs: object) -> None: ..."
+  - "def f(*_: object, **__: object) -> None: ..."
+  # An enum's `_missing_` is handed whatever the caller passed.
+  - |
+    class Color(Enum):
+        @classmethod
+        def _missing_(cls, value: object) -> Color | None: ...
+  # A Pydantic validator that runs before validation is handed the raw input,
+  # whatever it is, and returns what Pydantic then validates.
+  - |
+    class Model(BaseModel):
+        @field_validator("name", mode="before")
+        @classmethod
+        def coerce(cls, value: object) -> object: ...
+  - |
+    class Model(BaseModel):
+        @pydantic.field_validator(
+            "first",
+            "second",
+            mode='before',
+        )
+        @classmethod
+        def coerce(cls, value: object, info: ValidationInfo) -> object: ...
+  - |
+    class Model(BaseModel):
+        @model_validator(mode="before")
+        @classmethod
+        def coerce(cls, data: object) -> object: ...
   # A TypeAlias value is an expression, not an annotation.
   - "Record: TypeAlias = dict[str, Any]"
+  # A call's argument is not an annotation either.
   - "y = cast(Any, x)"
-  # Neither the audit nor the rule parses a quoted annotation.
+  # A quoted annotation isn't read.
   - 'def f(x: "Any") -> None: ...'
 invalid:
   - "def f(x: Any) -> None: ..."
@@ -26,10 +57,67 @@ invalid:
   # Once per annotation: one finding for each of these.
   - "def f(x: dict[Any, Any]) -> None: ..."
   - "def f(*args: Any, **kwargs: Any) -> None: ..."
-  # The audit reads only the bare name; the rule also reads typing.Any.
+  # `typing.Any` counts as `Any`.
   - "def f(x: typing.Any) -> None: ..."
   # Only __eq__ and __ne__ keep `other: object`, and only as written.
   - |
     class Box:
         def __contains__(self, item: object) -> bool: ...
         def __eq__(self, other: object | None) -> bool: ...
+  # `*args` and `**kwargs` keep `object` only: `Any` is still a finding, and
+  # so is anything wider than `object` itself.
+  - "def f(*args: Any) -> None: ..."
+  - "def f(**kwargs: Any) -> None: ..."
+  - "def f(*args: object | None) -> None: ..."
+  # `value: object` in any method but `_missing_`, and `Any` in `_missing_`.
+  - |
+    class Color(Enum):
+        @classmethod
+        def _lookup_(cls, value: object) -> Color | None: ...
+  - |
+    class Color(Enum):
+        @classmethod
+        def _missing_(cls, value: Any) -> Color | None: ...
+  # A validator that runs after, around or instead of Pydantic's own, or that
+  # names no mode, which means after.
+  - |
+    class Model(BaseModel):
+        @field_validator("name", mode="after")
+        @classmethod
+        def coerce(cls, value: object) -> object: ...
+  - |
+    class Model(BaseModel):
+        @field_validator("name", mode="wrap")
+        @classmethod
+        def coerce(cls, value: object, handler: Handler) -> object: ...
+  - |
+    class Model(BaseModel):
+        @field_validator("name", mode="plain")
+        @classmethod
+        def coerce(cls, value: object) -> str: ...
+  - |
+    class Model(BaseModel):
+        @field_validator("before")
+        @classmethod
+        def coerce(cls, value: object) -> object: ...
+  - |
+    class Model(BaseModel):
+        @model_validator(mode="after")
+        def check(self) -> object: ...
+  # `Any` in a validator that runs before, another decorator's mode, and a
+  # function defined inside the validator.
+  - |
+    class Model(BaseModel):
+        @field_validator("name", mode="before")
+        @classmethod
+        def coerce(cls, value: Any) -> object: ...
+  - |
+    @retry(mode="before")
+    def fetch(value: object) -> object: ...
+  - |
+    class Model(BaseModel):
+        @model_validator(mode="before")
+        @classmethod
+        def coerce(cls, data: dict[str, int]) -> dict[str, int]:
+            def pick(value: object) -> int: ...
+            return data

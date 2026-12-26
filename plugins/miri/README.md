@@ -7,16 +7,15 @@ dependency change is one the package's own author flagged.
 ## Install
 
 ```bash
-claude plugin marketplace add /path/to/miri-py
+claude plugin marketplace add miri-whl/miri-py
 claude plugin install miri@miri
 ```
 
-Once the plugin reaches the default branch, `miri-whl/miri-py` works in
-place of the path and clones from GitHub instead.
+The first line adds this repository as a marketplace, straight from GitHub. To try a change from a clone, give the
+clone's path in place of `miri-whl/miri-py`.
 
-The plugin needs `miri` on PATH or in the project's virtualenv. miri-py is
-not on PyPI during incubation, so install it from the repository: see
-[install](../../docs/install.md). Without it every binding stays silent — that is
+The plugin needs `miri` on PATH or in the project's virtualenv. miri is not on PyPI: install the release wheel, or
+install from a clone, as [install](../../docs/install.md) shows. Without it every binding stays silent — that is
 the designed behaviour, not a failure, so the plugin is safe to install
 globally and leave on in projects that have never heard of MIRI.
 

@@ -8,12 +8,77 @@ severity: error
 message: An annotation with Any or object in it says nothing about the value; give it a real type.
 note: |
   Name the type the value has: a model, a protocol, or a union of the types
-  it can be. For a JSON document, use the project's JSON alias, which says
-  why the value is untyped. `__eq__(self, other: object)` and
-  `__ne__(self, other: object)` are left alone, because typeshed requires
-  that signature.
+  it can be. A JSON document that really is untyped takes the repo's named
+  JSON alias, which says why the value is untyped.
 metadata:
   revision: 1
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
+  # from these fields, the message and note above, and the rule's tests:
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
+  finds: "An annotation that names `Any` or `object`"
+  why-short: "Type checking is off for that value and everything it reaches, and no error says so"
+  details: |
+    It finds an annotation that names `Any` or `object` anywhere inside it,
+    as in `Any`, `dict[str, Any]`, `Callable[..., object]` or `typing.Any`.
+    Each annotation is one finding, however many times it names either, so
+    `dict[Any, Any]` counts once.
+
+    Where Python fixes the type at `object`, the rule leaves a plain `object`
+    alone:
+
+    - `other` in `__eq__` and `__ne__`, which typeshed requires;
+    - `*args` and `**kwargs` under any name, which a function hands on
+      unread;
+    - the value an enum's `_missing_` is handed;
+    - the input and return of a Pydantic `field_validator` or
+      `model_validator` with `mode="before"`, which is handed the raw input.
+      A validator with any other mode, or none, is still read.
+
+    `Any` in those places is still a finding, and so is `object | None`. A
+    quoted annotation such as `"Any"` isn't read.
+  why: |
+    `Any` turns type checking off for one value and for everything that value
+    flows into. Because it raises no type error, the type checker's error
+    count never moves while `Any` spreads, and a ceiling on type errors can't
+    catch it. `object` fails in the opposite direction: as a parameter it
+    accepts anything a caller passes, and as a return it forces every caller
+    to narrow it with `isinstance` or a cast. Either way the author didn't
+    decide what the value is.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          def load(path: Path) -> Any:
+              return json.loads(path.read_text())
+        note: "The finding: load returns Any, so the checker stops looking at whatever it hands out."
+      caller:
+        row: 1
+        code: |
+          config = load(CONFIG)
+          serve(port=config["prot"])
+        note: A misspelled key type-checks, because anything goes on a value typed Any.
+      bug:
+        row: 2
+        tone: bug
+        code: |
+          def serve(port: int) -> None: ...
+        note: A KeyError at startup, or a str where an int was promised. No checker saw either.
+      fix:
+        row: 3
+        tone: fix
+        code: |
+          class Config(BaseModel):
+              port: int
+
+          def load(path: Path) -> Config: ...
+        note: Parse once into a model. config.prot is then a type error, and a bad file fails at load.
+    calls:
+      - {from: finding, to: caller, passes: "config: Any"}
+      - {from: caller, to: bug, passes: 'config["prot"]'}
 utils:
   # The annotation itself: a parameter's, a return's, or an annotated
   # assignment's. Nested `type` nodes inside it are not annotations.
@@ -42,7 +107,57 @@ utils:
         inside:
           kind: function_definition
           has: { field: name, regex: '^__(eq|ne)__$' }
+  # `*args: object` and `**kwargs: object`, under any name: Python hands
+  # them on unread, so `object` is all a signature can say.
+  splat-object:
+    regex: ^object$
+    inside:
+      kind: typed_parameter
+      has:
+        any:
+          - kind: list_splat_pattern
+          - kind: dictionary_splat_pattern
+  # The value an enum's `_missing_` is handed, which is whatever the caller
+  # passed to the enum.
+  missing-value:
+    regex: ^object$
+    inside:
+      kind: typed_parameter
+      inside:
+        kind: parameters
+        inside:
+          kind: function_definition
+          has: { field: name, regex: '^_missing_$' }
+  # A Pydantic `field_validator` or `model_validator` with `mode="before"`,
+  # by name or with its module. It is handed the raw input, whatever it is.
+  before-validator:
+    kind: function_definition
+    inside:
+      kind: decorated_definition
+      has:
+        kind: decorator
+        regex: ^@\s*(\w+\.)*(field_validator|model_validator)\s*\([\s\S]*\bmode\s*=\s*["']before["']
+  # The input and the return of such a validator.
+  before-validator-object:
+    regex: ^object$
+    any:
+      - inside:
+          kind: function_definition
+          field: return_type
+          matches: before-validator
+      - inside:
+          kind: typed_parameter
+          inside:
+            kind: parameters
+            inside: { matches: before-validator }
+  # Where Python fixes the type at `object`.
+  fixed-object:
+    any:
+      - matches: comparison-other
+      - matches: splat-object
+      - matches: missing-value
+      - matches: before-validator-object
 rule:
   matches: annotation
   has: { matches: untyped-name, stopBy: end }
-  not: { matches: comparison-other }
+  not: { matches: fixed-object }

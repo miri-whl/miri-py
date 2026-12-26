@@ -2,7 +2,7 @@ id: enum-no-str-alias
 valid:
   # An all-caps name is a constant, not an enum.
   - "OPEN: Final[str] = ALARM_STATUS.OPEN"
-  # The member, typed as the enum.
+  # The member itself, typed as the enum or not typed at all.
   - "DEFAULT: Final[Color] = Color.RED"
   - "DEFAULT = Color.RED"
   # Not a member: a lowercase attribute.

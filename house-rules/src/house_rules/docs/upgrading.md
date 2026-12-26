@@ -24,7 +24,8 @@ An upgrade goes in its own PR:
 1. Change the tag in the dependency line.
 2. Install, and run `house-rules check`.
 3. Run `house-rules baseline` for each rule it names, or fix the new findings, or turn the rule off with `off`.
-4. Run `house-rules config` again if the repo uses `.house-rules/sgconfig.yml`.
+4. Run `house-rules config` again if the repo uses its merged config. It also removes the files an older version
+   wrote where they no longer belong.
 5. Commit `house-rules.toml` with the version change, so the reviewer sees each new count beside the version that
    caused it.
 

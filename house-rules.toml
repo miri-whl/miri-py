@@ -12,9 +12,11 @@ paths = ["src/miri_py", "miri-framework/src/miri_framework"]
 # a change to the template changes every package miri generates.
 exclude = ["**/_miri.py"]
 
-# miri-py's own rules. The folder's sgconfig.yml and rule-tests/ sit beside
-# rules/, because ast-grep reads every YAML file under a rule folder as a rule.
-local-rules = ["house-rules-local/rules"]
+# miri-py's own rules, committed in .house-rules/. The folder's sgconfig.yml
+# and rule-tests/ sit beside rules/, because ast-grep reads every YAML file
+# under a rule folder as a rule. `house-rules config` writes into
+# .house-rules/build/, which ignores itself.
+local-rules = [".house-rules/rules"]
 
 off = []
 

@@ -9,10 +9,71 @@ message: An isinstance test on dict or list walks raw data by hand; read it into
 note: |
   Validate the data into a model where it enters the program, for example
   with Pydantic's `model_validate`, and read the model's fields after that.
-  The modules where foreign data enters can be exempted in
-  house-rules.toml, because testing a raw value's shape is their job.
+  Testing a raw value's shape is the job of the modules where foreign data
+  enters, so exempt those in `house-rules.toml`:
+
+  ```toml
+  [exempt]
+  isinstance-shape-test = ["src/app/foreign.py", "src/app/documents/**"]
+  ```
 metadata:
   revision: 1
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
+  # from these fields, the message and note above, and the rule's tests:
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
+  finds: "`isinstance(x, dict)` or `isinstance(x, list)`"
+  why-short: "Raw data walked by hand, so a malformed document fails deep inside or gives a wrong answer"
+  details: |
+    It finds `isinstance(value, dict)` and `isinstance(value, list)`, and a
+    second argument that names either, such as `(str, list)` or
+    `dict | None`. It counts only a call to `isinstance` by that name.
+  why: |
+    Such a test is the sign of code that walks raw data by hand, deciding the
+    data's shape again at each place it reads it. Every such reader handles
+    a malformed document in its own way: one raises a `KeyError` deep in a
+    call stack, and another takes the `else` branch and returns the wrong
+    answer without a word. Validating once where the data enters leaves one
+    place that fails with a clear message.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          def port_of(config: JsonValue) -> int:
+              if isinstance(config, dict):
+                  return int(config.get("port", 8080))
+              return 8080
+        note: "The finding: port_of decides the document's shape again, by hand, where it reads it."
+      caller:
+        row: 1
+        code: |
+          config = json.loads(text)  # {"server": {"port": 9000}}
+          serve(port_of(config))
+        note: The document nests port under server, and port_of's own walk misses it.
+      bug:
+        row: 2
+        tone: bug
+        code: |
+          def serve(port: int) -> None: ...
+        note: It gets 8080 instead of 9000. No error is raised, and the server listens on the wrong port.
+      fix:
+        row: 3
+        tone: fix
+        code: |
+          class Server(BaseModel):
+              port: int
+
+          class Config(BaseModel):
+              server: Server
+
+          config = Config.model_validate_json(text)
+        note: Validate once where the document enters. A wrong shape fails there, naming the field.
+    calls:
+      - {from: finding, to: caller, passes: "8080"}
+      - {from: caller, to: bug, passes: "port: 8080"}
 rule:
   pattern: isinstance($VALUE, $CLASSES)
 constraints:

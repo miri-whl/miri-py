@@ -8,10 +8,78 @@ language: python
 severity: error
 message: A str constant set to an enum member drops the enum's type; use the member itself.
 note: |
-  Import the enum and use `ProjectDirectory.DOCS` where the constant was
-  used. If a plain string is needed at a boundary, convert it there.
+  Import the enum and use the member, such as `ProjectDirectory.DOCS`,
+  where the constant was used. Where a plain string is needed at a
+  boundary, such as a file name or a JSON field, convert it there.
 metadata:
   revision: 1
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
+  # from these fields, the message and note above, and the rule's tests:
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
+  finds: "A `str` constant set to an enum member"
+  why-short: "The enum's value spills out as a plain string, and any string is then accepted in its place"
+  details: |
+    It finds a constant typed `str` or `Final[str]` whose value is an enum
+    member, such as `DIR_DOCS: Final[str] = ProjectDirectory.DOCS`.
+
+    ast-grep has no types. The rule therefore knows an enum only by its name:
+    CamelCase, with at least one lowercase letter. `ALARM_STATUS.OPEN` is
+    therefore left alone, and so is `Color.RED.value`.
+  why: |
+    The constant keeps the enum's value and drops its type. To the type
+    checker it is now a string like any other, and the enum's value has
+    spilled out into plain-string code:
+
+    - A function that should take the enum gets widened to `str` so it can
+      take the constant. From then on it accepts any string, including a
+      misspelled one, with no error.
+    - A comparison such as `name == DIR_DOCS` is a string comparison. A wrong
+      literal on the other side compares `False` and raises nothing.
+    - A `match` over the value can't be checked for missing cases, because
+      the checker no longer knows the set of values.
+    - A search for `ProjectDirectory.DOCS` misses every use of the copy, so a
+      rename or a removal leaves them behind.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          DIR_DOCS: Final[str] = ProjectDirectory.DOCS
+        note: "The finding: the constant keeps the enum's value and drops its type."
+      build:
+        row: 1
+        code: |
+          def build_site() -> None:
+              render(docs_path(DIR_DOCS))
+        note: A caller passes the constant, so docs_path has to take a str.
+      typo:
+        row: 1
+        code: |
+          def preview() -> None:
+              render(docs_path("dosc"))
+        note: Another caller passes a misspelled name.
+      bug:
+        row: 2
+        tone: bug
+        code: |
+          def docs_path(name: str) -> Path:
+              return ROOT / name
+        note: Both calls type-check. The typo becomes a path that doesn't exist, found only at runtime.
+      fix:
+        row: 3
+        tone: fix
+        code: |
+          def docs_path(name: ProjectDirectory) -> Path: ...
+
+          docs_path(ProjectDirectory.DOCS)
+        note: Pass the member. docs_path keeps the enum's type, and docs_path("dosc") is a type error.
+    calls:
+      - {from: finding, to: build, passes: DIR_DOCS}
+      - {from: build, to: bug, passes: "name: str"}
+      - {from: typo, to: bug, passes: '"dosc"'}
 rule:
   pattern: '$NAME: $TYPE = $ENUM.$MEMBER'
 constraints:

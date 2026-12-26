@@ -5,7 +5,7 @@ A repo keeps its settings in `house-rules.toml` at its root:
 ```toml
 paths = ["src"]                      # what `check` scans
 exclude = ["**/_generated.py"]       # passed to ast-grep as --globs '!<glob>'
-local-rules = ["house-rules-local"]  # this repo's own rule directories
+local-rules = [".house-rules/rules"]  # this repo's own rule directories
 off = []                             # shipped rules this repo turns off
 
 [ceilings]                           # written by `house-rules baseline`
@@ -34,11 +34,16 @@ from pathlib import Path
 from typing import Final
 
 from house_rules.constants import (
+    CONFIG_DIR,
     CONFIG_FILE,
     CURRENT_DIR,
     DEFAULT_PATHS,
     GIT_DIR,
+    GITIGNORE_FILE,
+    LEGACY_GITIGNORE,
+    LEGACY_SGCONFIG_HEADER,
     PATH_SEPARATOR,
+    SGCONFIG_FILE,
     TEXT_ENCODING,
     CeilingKey,
     ConfigKey,
@@ -463,3 +468,29 @@ def _rewrite_table(
     added = [f"{rule_id} = {pending[rule_id].toml()}" for rule_id in sorted(pending)]
     body[last_entry + 1 : last_entry + 1] = added
     return [*lines[: header + 1], *body, *lines[end:]]
+
+
+def leftover_files(root: Path) -> tuple[Path, ...]:
+    """The files house-rules 0.1.0's `config` left in `.house-rules/`.
+
+    0.1.0 wrote a `.gitignore` holding only `*`, which hides the whole folder
+    from git, including rules a repo commits there, and a merged
+    `sgconfig.yml` where a repo now keeps its own. A file is a leftover only
+    when its text is exactly what 0.1.0 wrote, so one a person wrote stays.
+
+    Args:
+        root: The repo root.
+
+    Returns:
+        The leftovers that exist, the `.gitignore` first.
+    """
+    folder = root / CONFIG_DIR
+    ignore, sgconfig = folder / GITIGNORE_FILE, folder / SGCONFIG_FILE
+    found: list[Path] = []
+    if ignore.is_file() and ignore.read_text(TEXT_ENCODING) == LEGACY_GITIGNORE:
+        found.append(ignore)
+    if sgconfig.is_file() and sgconfig.read_text(TEXT_ENCODING).startswith(
+        LEGACY_SGCONFIG_HEADER
+    ):
+        found.append(sgconfig)
+    return tuple(found)

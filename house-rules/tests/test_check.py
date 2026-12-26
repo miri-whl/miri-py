@@ -78,6 +78,7 @@ def test_fails_above_the_ceiling_and_lists_the_findings(
     assert code == 1
     assert "src/app.py:3:1: [no-print] Call the logger, not print." in out
     assert "no-print: 3 findings, above the ceiling of 2" in out
+    assert "`house-rules rules no-print` says why the rule exists" in out
 
 
 def test_says_to_lower_a_ceiling_the_count_is_under(
@@ -365,3 +366,23 @@ def test_a_local_rule_keeps_the_layout(
 
     assert code == 2
     assert message in err
+
+
+def test_notes_what_0_1_0_left_without_failing(
+    repo: FixtureRepo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A bare `*` left in `.house-rules/` is noted, naming `config`, and passes.
+
+    Args:
+        repo: The fixture repo.
+        capsys: pytest's output capture.
+    """
+    repo.write(SOURCE, PRINTS)
+    repo.write("house-rules.toml", CEILING_TWO)
+    repo.write(".house-rules/.gitignore", "*\n")
+
+    code, out, _ = run_check(capsys)
+
+    assert code == 0
+    assert ".house-rules/.gitignore was left by house-rules 0.1.0" in out
+    assert "Run `house-rules config` to remove it." in out

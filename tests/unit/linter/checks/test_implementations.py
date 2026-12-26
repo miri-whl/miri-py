@@ -12,6 +12,14 @@ from miri_py.features.score.engine.runner import run_checks
 
 WHEEL_NAME = "example_pkg-1.2.0-py3-none-any.whl"
 DIST_INFO = "example_pkg-1.2.0.dist-info"
+# Every fixture member carries this one stamp, the moment the metadata says it
+# was generated. A stamp read from the clock made the archive depend on when
+# it was written: a write that crossed a zip time step (two seconds) gave
+# members two stamps, MIRI-PY-011 then took the build as dated today rather
+# than reproducible, and failed the August generated_at as stale.
+FIXTURE_DATE_TIME: tuple[int, int, int, int, int, int] = (2026, 8, 18, 12, 0, 0)
+# The permission bits ZipFile.writestr gives a member named by a plain string.
+FIXTURE_FILE_MODE = 0o600 << 16
 
 VALID_MANIFEST = {
     "sdk_version": "1.2.0",
@@ -94,7 +102,9 @@ def build_wheel(tmp_path: Path, overrides: dict | None = None) -> Path:
     wheel_path = tmp_path / WHEEL_NAME
     with zipfile.ZipFile(wheel_path, "w") as archive:
         for member, content in members.items():
-            archive.writestr(member, content)
+            info = zipfile.ZipInfo(member, date_time=FIXTURE_DATE_TIME)
+            info.external_attr = FIXTURE_FILE_MODE
+            archive.writestr(info, content)
     return wheel_path
 
 
@@ -369,7 +379,7 @@ class TestTwoComponentVersion:
 
 
 def _rewrite_member_times(
-    wheel_path: Path, times: dict, default: tuple = (2026, 8, 18, 12, 0, 0)
+    wheel_path: Path, times: dict, default: tuple = FIXTURE_DATE_TIME
 ) -> None:
     """Rewrite a wheel so members carry explicit (non-reproducible) timestamps."""
     with zipfile.ZipFile(wheel_path) as source:
@@ -388,6 +398,23 @@ class TestBuildWindow:
 
     MANIFEST_MEMBER = "example_pkg/agent-metadata/sdk-manifest.json"
     PATTERNS_MEMBER = "example_pkg/agent-metadata/usage-patterns.json"
+
+    def test_the_fixture_wheel_does_not_depend_on_the_clock(
+        self, tmp_path: Path
+    ) -> None:
+        """Two builds are byte-identical, so the time of a run can't change a score.
+
+        Args:
+            tmp_path: Where to build the two wheels.
+        """
+        (tmp_path / "first").mkdir()
+        (tmp_path / "second").mkdir()
+        first = build_wheel(tmp_path / "first")
+        second = build_wheel(tmp_path / "second")
+        assert first.read_bytes() == second.read_bytes()
+        with zipfile.ZipFile(first) as archive:
+            stamps = {info.date_time for info in archive.infolist()}
+        assert stamps == {FIXTURE_DATE_TIME}
 
     def test_absent_generated_at_fires(self, tmp_path: Path, registry: CheckRegistry):
         """Clause 1: a metadata document without generated_at is a violation."""

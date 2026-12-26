@@ -2,10 +2,14 @@
 
 - `check` scans, counts per rule, and fails above a ceiling, on a rule with
   no ceiling or a stale one, or on a bare ignore comment. `--base REF` lists
-  and marks only the findings REF doesn't have, for CI on a pull request.
+  and marks only the findings REF doesn't have, for CI on a pull request, and
+  `--all` lists every finding that counts.
 - `baseline [ID ...]` records today's count and revision as the ceiling.
 - `rules` lists every rule: origin, on or off, ceiling, count, revision.
-- `config` writes the merged sgconfig.yml into `.house-rules/` for the editor.
+  `rules ID` prints one rule's page: why it exists, what it finds and how to
+  fix a finding, from the guide the wheel ships, or a local rule's own file.
+- `config` writes the merged sgconfig.yml into `.house-rules/build/` for the
+  editor, and removes what 0.1.0's `config` left in `.house-rules/`.
 - `hook edit` and `hook stop` are the Claude Code hooks (`house_rules.hooks`).
 """
 
@@ -19,7 +23,7 @@ from pathlib import Path
 from typing import Final
 
 from house_rules import package_version
-from house_rules.catalog import load_rule_set
+from house_rules.catalog import load_rule_set, require_rule_id, rule_file, rule_page
 from house_rules.check import (
     Report,
     RuleRow,
@@ -34,21 +38,25 @@ from house_rules.config import (
     Ceiling,
     ConfigError,
     find_root,
+    leftover_files,
     load_settings,
     update_ceilings,
 )
 from house_rules.constants import (
     AST_GREP,
+    BUILD_DIR,
+    BUILD_GITIGNORE,
     CONFIG_DIR,
     CONFIG_FILE,
     DIST_NAME,
+    DRAWING_SUFFIX,
     EXIT_ERROR,
     EXIT_FAILED,
     EXIT_OK,
-    GITIGNORE_EVERYTHING,
     GITIGNORE_FILE,
     NO_CEILING_TEXT,
     NOT_COUNTED_TEXT,
+    RULE_PAGE_COMMAND,
     TEXT_ENCODING,
     Command,
     HookMode,
@@ -58,10 +66,12 @@ from house_rules.history import GitError, new_since, require_commit
 from house_rules.hooks import run_hook
 from house_rules.scan import ScanError, scan_repo, write_sgconfig
 
-_RENDERERS: Final[Mapping[OutputFormat, Callable[[Report], str]]] = {
-    OutputFormat.TEXT: render_text,
-    OutputFormat.GITHUB: render_github,
-    OutputFormat.JSON: render_json,
+#: Each format's printer, given the report and whether `--all` was passed.
+#: The JSON holds every finding already, so it ignores `--all`.
+_RENDERERS: Final[Mapping[OutputFormat, Callable[[Report, bool], str]]] = {
+    OutputFormat.TEXT: lambda report, every: render_text(report, every=every),
+    OutputFormat.GITHUB: lambda report, every: render_github(report, every=every),
+    OutputFormat.JSON: lambda report, _every: render_json(report),
 }
 _COLUMNS: Final[tuple[str, ...]] = (
     "RULE",
@@ -74,6 +84,12 @@ _COLUMNS: Final[tuple[str, ...]] = (
 _ON: Final[str] = "on"
 _OFF: Final[str] = "off"
 _COLUMN_GAP: Final[str] = "  "
+_RULES_FOOTER: Final[str] = (
+    f"For a rule's page, why it exists and how to fix a finding: "
+    f"{RULE_PAGE_COMMAND} <id>"
+)
+_COMMENT_OPEN: Final[str] = "<!--"
+_COMMENT_CLOSE: Final[str] = "-->"
 _CONFIG_HEADER: Final[str] = (
     f"# Written by `{DIST_NAME} {Command.CONFIG}`; run it again instead of "
     "editing.\n# Point the editor's ast-grep extension, or `"
@@ -100,11 +116,19 @@ def _parser() -> argparse.ArgumentParser:
         default=str(OutputFormat.TEXT),
         help="text for people, github for CI annotations, json for scripts",
     )
-    check.add_argument(
+    listing = check.add_mutually_exclusive_group()
+    listing.add_argument(
         "--base",
         metavar="REF",
         help="list and mark only the findings REF's copy of their file lacks; "
         "the verdict stays the same (for CI on a pull request)",
+    )
+    listing.add_argument(
+        "--all",
+        action="store_true",
+        dest="every",
+        help="list every finding that counts, by file and line, not only those "
+        "of the rules above their ceilings; the verdict stays the same",
     )
     baseline = commands.add_parser(
         Command.BASELINE, help=f"record today's counts as ceilings in {CONFIG_FILE}"
@@ -112,9 +136,19 @@ def _parser() -> argparse.ArgumentParser:
     baseline.add_argument(
         "ids", nargs="*", help="the rules to record (default: those with none)"
     )
-    commands.add_parser(Command.RULES, help="list every rule and its standing")
+    rules = commands.add_parser(
+        Command.RULES,
+        help="list every rule and its standing, or print one rule's page",
+    )
+    rules.add_argument(
+        "id",
+        nargs="?",
+        help="print this rule's page: why it exists, what it finds and how to "
+        "fix a finding",
+    )
     commands.add_parser(
-        Command.CONFIG, help=f"write the merged sgconfig.yml into {CONFIG_DIR}/"
+        Command.CONFIG,
+        help=f"write the merged sgconfig.yml into {CONFIG_DIR}/{BUILD_DIR}/",
     )
     hook = commands.add_parser(Command.HOOK, help="a Claude Code hook")
     hook.add_argument("mode", choices=[str(mode) for mode in HookMode])
@@ -137,10 +171,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _hook(HookMode(arguments.mode))
     try:
         if command is Command.CHECK:
-            return _check(OutputFormat(arguments.format), arguments.base)
+            return _check(
+                OutputFormat(arguments.format), arguments.base, bool(arguments.every)
+            )
         if command is Command.BASELINE:
             return _baseline([str(rule_id) for rule_id in arguments.ids])
         if command is Command.RULES:
+            if arguments.id is not None:
+                return _rule_page(require_rule_id(str(arguments.id)))
             return _rules()
         return _config()
     except (ConfigError, GitError, ScanError) as error:
@@ -148,13 +186,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_ERROR
 
 
-def _check(output: OutputFormat, base: str | None) -> int:
+def _check(output: OutputFormat, base: str | None, every: bool) -> int:
     """Scan the repo and judge it against its ceilings.
 
     Args:
         output: How to print the report.
         base: A ref to compare the failing rules' findings with, so the
             report shows only the new ones; None to show them all.
+        every: List every finding that counts, not only those of the rules
+            above their ceilings.
 
     Returns:
         0 when the check passed, 1 when it failed.
@@ -169,7 +209,7 @@ def _check(output: OutputFormat, base: str | None) -> int:
     if base is not None and commit is not None:
         new = new_since(settings, rule_set, commit, report.failing_findings())
         report = with_base(report, base, new)
-    print(_RENDERERS[output](report))
+    print(_RENDERERS[output](report, every))
     return EXIT_OK if report.ok else EXIT_FAILED
 
 
@@ -225,7 +265,72 @@ def _rules() -> int:
     for line in table:
         cells = (cell.ljust(width) for cell, width in zip(line, widths, strict=True))
         print(_COLUMN_GAP.join(cells).rstrip())
+    print(f"\n{_RULES_FOOTER}")
     return EXIT_OK
+
+
+def _rule_page(rule_id: str) -> int:
+    """Print one rule's page.
+
+    A shipped rule's page comes from the guide in the installed wheel, so it
+    needs no repo. A rule without one, such as a local rule, is printed as its
+    own YAML file, which holds its message and its note on how to fix a
+    finding.
+
+    Args:
+        rule_id: The rule's id.
+
+    Returns:
+        0.
+
+    Raises:
+        ConfigError: No rule has the id.
+    """
+    page = rule_page(rule_id)
+    if page is not None:
+        print(_without_comment(page.read_text(encoding=TEXT_ENCODING)))
+        drawing = page.with_suffix(DRAWING_SUFFIX)
+        print(f"\nThis page: {page}")
+        if drawing.is_file():
+            print(f"Its drawing: {drawing}")
+        return EXIT_OK
+    settings = load_settings(find_root(Path.cwd()))
+    rule_set = load_rule_set(settings)
+    path = rule_file(rule_set, rule_id) if rule_set.get(rule_id) else None
+    if path is None:
+        raise ConfigError(
+            f"no rule has the id {rule_id}; `{DIST_NAME} {Command.RULES}` lists them"
+        )
+    print(f"{rule_id} has no page in the guide. Its rule file, {path}:\n")
+    print(path.read_text(encoding=TEXT_ENCODING).rstrip())
+    return EXIT_OK
+
+
+def _without_comment(text: str) -> str:
+    """A page without its first HTML comment, which a terminal shows as noise.
+
+    The generated pages open with a comment that says how they are made.
+
+    Args:
+        text: The page.
+
+    Returns:
+        The page from its title on, with the comment's lines gone.
+    """
+    lines = text.splitlines()
+    start = next(
+        (i for i, line in enumerate(lines) if line.lstrip().startswith(_COMMENT_OPEN)),
+        None,
+    )
+    if start is None:
+        return text
+    end = next(
+        (i for i in range(start, len(lines)) if _COMMENT_CLOSE in lines[i]), start
+    )
+    kept = lines[:start] + lines[end + 1 :]
+    while start < len(kept) and start > 0 and not kept[start] and not kept[start - 1]:
+        del kept[start]
+    return "\n".join(kept)
 
 
 def _row_cells(row: RuleRow) -> list[str]:
@@ -250,16 +355,21 @@ def _row_cells(row: RuleRow) -> list[str]:
 def _config() -> int:
     """Write the merged sgconfig.yml for the editor and one-off runs.
 
-    The folder ignores itself, so the consumer's `.gitignore` needs no line.
+    It goes into `.house-rules/build/`, which ignores itself, so the
+    consumer's `.gitignore` needs no line and the rest of `.house-rules/`
+    stays committed. What 0.1.0 left in `.house-rules/` itself is removed.
 
     Returns:
         0.
     """
     settings = load_settings(find_root(Path.cwd()))
     rule_set = load_rule_set(settings)
-    folder = settings.root / CONFIG_DIR
-    folder.mkdir(exist_ok=True)
-    (folder / GITIGNORE_FILE).write_text(GITIGNORE_EVERYTHING, encoding=TEXT_ENCODING)
+    for leftover in leftover_files(settings.root):
+        leftover.unlink()
+        print(f"{DIST_NAME}: removed {leftover}, left by house-rules 0.1.0")
+    folder = settings.root / CONFIG_DIR / BUILD_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / GITIGNORE_FILE).write_text(BUILD_GITIGNORE, encoding=TEXT_ENCODING)
     written = write_sgconfig(folder, rule_set.rule_dirs, header=_CONFIG_HEADER)
     print(f"{DIST_NAME}: wrote {written}")
     if rule_set.off:

@@ -11,6 +11,7 @@ valid:
   - "def f(x: dict[str, FileAnalysis | FailedAnalysis]) -> None: ..."
   # A union that holds anything but scalars.
   - "def f(x: dict[str, JsonValue | None]) -> None: ..."
+  # Optional isn't read, and a Union of one member isn't a union.
   - "def f(x: dict[str, Optional[str]]) -> None: ..."
   - "def f(x: dict[str, Union[str]]) -> None: ..."
   # Serialised output is one of the honest boundaries.
@@ -30,21 +31,21 @@ valid:
         def when(self, value: datetime) -> dict[str, int | str]: ...
   # The value of an annotated assignment that is not a TypeAlias.
   - "x: Settings = cast(dict[str, Any], raw)"
-  # Several targets, as the audit reads them.
+  # Several targets in one assignment.
   - "first, second = dict[str, Any], 1"
-  # OrderedDict and defaultdict are not dict. The audit's substring match
-  # would count them.
+  # OrderedDict and defaultdict are not dict to this rule.
   - "def f(x: OrderedDict[str, JsonValue]) -> defaultdict[str, Any]: ..."
 invalid:
   - "def f(x: dict[str, Any]) -> None: ..."
   - "def f() -> dict[str, JsonValue]: ..."
   - "x: Dict[str, JsonValue] = {}"
   - "def f(x: typing.Dict[str, JsonValue]) -> None: ..."
-  # The audit misses Dict[str, Any]; the rule counts it.
+  # typing's Dict counts as dict.
   - "x: Dict[str, Any] = {}"
+  # At any depth, and inside a union.
   - "def f(x: list[dict[str, Any]]) -> None: ..."
   - "def f(x: dict[str, Any] | None = None) -> None: ..."
-  # A TypeAlias value, and a bare alias assignment.
+  # A TypeAlias value, and the value of a plain assignment.
   - "Record: TypeAlias = dict[str, Any]"
   - "Record: typing.TypeAlias = dict[str, JsonValue]"
   - "Record = dict[str, Any]"

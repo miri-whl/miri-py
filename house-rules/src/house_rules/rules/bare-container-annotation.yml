@@ -10,6 +10,64 @@ note: |
   `tuple[Path, str | None]`, or annotate a model instead.
 metadata:
   revision: 1
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
+  # from these fields, the message and note above, and the rule's tests:
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
+  finds: "A container in an annotation with no parameters, such as `-> dict`"
+  why-short: "Its contents are typed `Any` while the annotation looks typed"
+  details: |
+    It finds a container named without its parameters: `dict`, `list`,
+    `tuple`, `set`, `frozenset`, `type`, their `typing` capitals (`Dict`,
+    `List` and so on), and `Mapping`, `MutableMapping`, `Sequence`,
+    `MutableSequence`, `Iterable`, `Iterator`, `Collection` and `Callable`.
+    A written module counts too, as in `typing.Dict` or
+    `collections.abc.Iterable`. It looks inside the annotation, so
+    `dict[str, list]` is a finding for `list`, and it reads a quoted
+    annotation as text, so `"Mapping[str, list]"` is one too. Each bare name
+    is one finding.
+  why: |
+    A bare `dict` or `list` means its contents are `Any`. With contents typed
+    `Any`, mypy and basedpyright accept any key, any value and any call on
+    what comes out, and they report success. The mistake they let through, a
+    misspelled key or a wrong element type, surfaces at run time, often in a
+    caller far from the cause. All the while the annotation looks typed in
+    review. That is what makes it worse than none.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          def read_scores(path: Path) -> dict:
+              return json.loads(path.read_text())
+        note: "The finding: -> dict looks typed, but its keys and values are Any."
+      caller:
+        row: 1
+        code: |
+          scores = read_scores(SCORES_FILE)
+          report(scores["ada"])
+        note: Any key and any value pass the checker. The file holds "41", a string.
+      bug:
+        row: 2
+        tone: bug
+        code: |
+          def report(score: int) -> None:
+              print(score + 1)
+        note: A TypeError here at runtime, far from read_scores, where the wrong type came in.
+      fix:
+        row: 3
+        tone: fix
+        code: |
+          SCORES = TypeAdapter(dict[str, int])
+
+          def read_scores(path: Path) -> dict[str, int]:
+              return SCORES.validate_json(path.read_bytes())
+        note: Say what it holds, and check it where it enters. A value that isn't a number fails at load, with the file named.
+    calls:
+      - {from: finding, to: caller, passes: "scores: dict"}
+      - {from: caller, to: bug, passes: 'scores["ada"]'}
 utils:
   # The annotation itself: a parameter's, a return's, or an annotated
   # assignment's. Nested `type` nodes inside it are not annotations.

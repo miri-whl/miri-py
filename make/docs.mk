@@ -33,6 +33,13 @@ docs-linkcheck: ## Check documentation for broken links (placeholder)
 	@echo "Link checking not yet implemented for MkDocs..."
 	@echo "Consider using tools like linkchecker or htmlproofer"
 
+# house-rules' rules page is rendered from its rule files and their tests
+# (house-rules/scripts/rule_docs.py), and a house-rules test fails when the
+# committed page differs. The docs site includes the page as it is.
+.PHONY: house-rules-docs
+house-rules-docs: ## Render house-rules' rules page from its rule files and tests
+	$(POETRY) run python house-rules/scripts/rule_docs.py
+
 # API documentation generation
 .PHONY: docs-api
 docs-api: ## Generate API documentation from docstrings

@@ -4,7 +4,7 @@ This directory contains integrations with industry-standard Python packaging val
 
 ## Overview
 
-The MIRI linter integrates with four external validation tools to provide comprehensive package validation. Each tool has its own strengths and focuses on different aspects of package quality and compliance.
+`miri analyze-code` runs four external packaging tools through these integrations, each behind the `ExternalTool` protocol in `protocol.py`. A tool that is not installed is reported as unavailable, and the rest still run. The old layered linter (`linter/validators/`) also calls them; it is deprecated in 0.12.0 and removed in 0.14.0, and `analyze-code` keeps the integrations.
 
 ## Tool Descriptions
 
@@ -137,14 +137,11 @@ All integrations return a standardized result dictionary:
 | `pydistcheck` | ✅ | ✅ | ❌ | ❌ |
 | `pyroma` | ❌ | ✅ | ❌ | ✅ |
 
-## Usage in MIRI Linter
+## Where the results show up
 
-These tools are integrated into the **Standard WHL Compliance** validation layer:
-
-1. **External Tools Section**: Shows results from each available tool
-2. **Status Indicators**: ✅ passed, ❌ failed, ⚠️ not available, 📥 missing
-3. **Issue Reporting**: Displays specific issues found by each tool
-4. **Installation Guidance**: Shows `pip install` commands for missing tools
+`miri analyze-code PATH` runs every installed tool through `run_tool` and reports one row per tool: whether it ran, the
+issues it found, and the `pip install` line for a tool that is missing. `--dry-run` lists what would run, and `--json`
+gives the same rows as a document.
 
 ## Installation
 
@@ -175,7 +172,7 @@ pip install pyroma             # Metadata quality rating
 - Agent-readiness and discoverability
 - MIRI Standard compliance levels
 
-These MIRI-specific validations are handled by other layers in the MIRI linter system.
+`miri score` checks those, against the MIRI Standard's checklist.
 
 ## Contributing
 
@@ -202,7 +199,3 @@ If a tool fails during validation:
 2. Verify input file format is supported
 3. Check tool-specific configuration requirements
 4. Review tool output for specific error messages
-
----
-
-*This integration system ensures comprehensive validation while maintaining clear separation of concerns between different aspects of package quality.*

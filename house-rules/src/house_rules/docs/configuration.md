@@ -7,7 +7,7 @@ scanned, with no local rules and no ceilings.
 ```toml
 paths = ["src"]                      # what `check` scans
 exclude = ["**/_generated.py"]       # files no scan reads
-local-rules = ["house-rules-local"]  # this repo's own rule folders
+local-rules = [".house-rules/rules"]  # this repo's own rule folders
 off = []                             # shipped rules this repo turns off
 
 [ceilings]                           # written by `house-rules baseline`

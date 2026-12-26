@@ -37,8 +37,8 @@ jobs:
 
       - name: Lint (ruff)
         run: |
-          ruff format --check src tests
-          ruff check src tests
+          ruff format --check src tests scripts
+          ruff check src tests scripts
 
       - name: Types (mypy)
         run: mypy

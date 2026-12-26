@@ -1,5 +1,19 @@
 id: any-in-annotation
 snapshots:
+  "@retry(mode=\"before\")\ndef fetch(value: object) -> object: ...\n":
+    labels:
+    - source: object
+      style: primary
+      start: 39
+      end: 45
+    - source: "value: object"
+      style: secondary
+      start: 32
+      end: 45
+    - source: object
+      style: secondary
+      start: 39
+      end: 45
   "class Box:\n    def __contains__(self, item: object) -> bool: ...\n    def __eq__(self, other: object | None) -> bool: ...\n":
     labels:
     - source: object
@@ -14,6 +28,132 @@ snapshots:
       style: secondary
       start: 44
       end: 50
+  "class Color(Enum):\n    @classmethod\n    def _lookup_(cls, value: object) -> Color | None: ...\n":
+    labels:
+    - source: object
+      style: primary
+      start: 65
+      end: 71
+    - source: "value: object"
+      style: secondary
+      start: 58
+      end: 71
+    - source: object
+      style: secondary
+      start: 65
+      end: 71
+  "class Color(Enum):\n    @classmethod\n    def _missing_(cls, value: Any) -> Color | None: ...\n":
+    labels:
+    - source: Any
+      style: primary
+      start: 66
+      end: 69
+    - source: "value: Any"
+      style: secondary
+      start: 59
+      end: 69
+    - source: Any
+      style: secondary
+      start: 66
+      end: 69
+  "class Model(BaseModel):\n    @field_validator(\"before\")\n    @classmethod\n    def coerce(cls, value: object) -> object: ...\n":
+    labels:
+    - source: object
+      style: primary
+      start: 99
+      end: 105
+    - source: "value: object"
+      style: secondary
+      start: 92
+      end: 105
+    - source: object
+      style: secondary
+      start: 99
+      end: 105
+  "class Model(BaseModel):\n    @field_validator(\"name\", mode=\"after\")\n    @classmethod\n    def coerce(cls, value: object) -> object: ...\n":
+    labels:
+    - source: object
+      style: primary
+      start: 111
+      end: 117
+    - source: "value: object"
+      style: secondary
+      start: 104
+      end: 117
+    - source: object
+      style: secondary
+      start: 111
+      end: 117
+  "class Model(BaseModel):\n    @field_validator(\"name\", mode=\"before\")\n    @classmethod\n    def coerce(cls, value: Any) -> object: ...\n":
+    labels:
+    - source: Any
+      style: primary
+      start: 112
+      end: 115
+    - source: "value: Any"
+      style: secondary
+      start: 105
+      end: 115
+    - source: Any
+      style: secondary
+      start: 112
+      end: 115
+  "class Model(BaseModel):\n    @field_validator(\"name\", mode=\"plain\")\n    @classmethod\n    def coerce(cls, value: object) -> str: ...\n":
+    labels:
+    - source: object
+      style: primary
+      start: 111
+      end: 117
+    - source: "value: object"
+      style: secondary
+      start: 104
+      end: 117
+    - source: object
+      style: secondary
+      start: 111
+      end: 117
+  "class Model(BaseModel):\n    @field_validator(\"name\", mode=\"wrap\")\n    @classmethod\n    def coerce(cls, value: object, handler: Handler) -> object: ...\n":
+    labels:
+    - source: object
+      style: primary
+      start: 110
+      end: 116
+    - source: "value: object"
+      style: secondary
+      start: 103
+      end: 116
+    - source: object
+      style: secondary
+      start: 110
+      end: 116
+  "class Model(BaseModel):\n    @model_validator(mode=\"after\")\n    def check(self) -> object: ...\n":
+    labels:
+    - source: object
+      style: primary
+      start: 82
+      end: 88
+    - source: "def check(self) -> object: ..."
+      style: secondary
+      start: 63
+      end: 93
+    - source: object
+      style: secondary
+      start: 82
+      end: 88
+  "class Model(BaseModel):\n    @model_validator(mode=\"before\")\n    @classmethod\n    def coerce(cls, data: dict[str, int]) -> dict[str, int]:\n        def pick(value: object) -> int: ...\n        return data\n":
+    labels:
+    - source: object
+      style: primary
+      start: 162
+      end: 168
+    - source: "value: object"
+      style: secondary
+      start: 155
+      end: 168
+    - source: object
+      style: secondary
+      start: 162
+      end: 168
   "def f() -> object: ...":
     labels:
     - source: object
@@ -28,6 +168,34 @@ snapshots:
       style: secondary
       start: 11
       end: 17
+  "def f(**kwargs: Any) -> None: ...":
+    labels:
+    - source: Any
+      style: primary
+      start: 16
+      end: 19
+    - source: "**kwargs: Any"
+      style: secondary
+      start: 6
+      end: 19
+    - source: Any
+      style: secondary
+      start: 16
+      end: 19
+  "def f(*args: Any) -> None: ...":
+    labels:
+    - source: Any
+      style: primary
+      start: 13
+      end: 16
+    - source: "*args: Any"
+      style: secondary
+      start: 6
+      end: 16
+    - source: Any
+      style: secondary
+      start: 13
+      end: 16
   "def f(*args: Any, **kwargs: Any) -> None: ...":
     labels:
     - source: Any
@@ -42,6 +210,20 @@ snapshots:
       style: secondary
       start: 13
       end: 16
+  "def f(*args: object | None) -> None: ...":
+    labels:
+    - source: object | None
+      style: primary
+      start: 13
+      end: 26
+    - source: "*args: object | None"
+      style: secondary
+      start: 6
+      end: 26
+    - source: object
+      style: secondary
+      start: 13
+      end: 19
   "def f(x: Any) -> None: ...":
     labels:
     - source: Any
