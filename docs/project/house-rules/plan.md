@@ -12,7 +12,7 @@ The owner tags `house-rules-v0.1.0` once H3 is committed (decision 17).
 
 ## Why this phase exists
 
-A proposal written on December 23 for another Patitur repo, p_rolaguard_backend, suggests ast-grep
+A proposal written on December 23 for another Patitur repo suggests ast-grep
 (https://ast-grep.github.io) as the home for house rules about what code looks like. Each rule is one YAML file
 with its own test. The same rule files can run in the editor, in a Claude Code hook, in a commit hook, in CI and in
 one-off rewrites. ast-grep has no baselines. The proposal adds a small runner to hold them. Its trial rebuilt five
@@ -298,7 +298,7 @@ Notes on each:
   15. `CheckOutcome` itself is in `miri-framework/src/miri_framework/engine/findings.py:267`. T2 has landed, and
   one comparison is left: `ConformanceCheck.failed()` in `cli/conformance.py`, a row model asking its own field.
   It takes a `# ast-grep-ignore: outcome-status-compare` when the rule lands, and the ceiling is 0.
-- `enum-no-str-alias` keeps the id the p_rolaguard_backend proposal gave the same rule. Its constraint `^[A-Z]\w*[a-z]\w*$` keeps `ALARM_STATUS` from matching as an enum name. With that
+- `enum-no-str-alias` keeps the id the December 23 proposal gave the same rule. Its constraint `^[A-Z]\w*[a-z]\w*$` keeps `ALARM_STATUS` from matching as an enum name. With that
   constraint, and with a looser one, it finds the same 7 here. It knows an enum only by its naming style, because
   ast-grep has no types.
 - `nested-if-in-loop` holds the rule from `.claude/skills/engineering-standards/docs/arrow-anti-pattern.mdc`:
@@ -732,7 +732,7 @@ What it costs:
 
 ## Open
 
-- Some of the p_rolaguard_backend trial's 16 rules could join the shared set, starting with the five that matched
+- Some of the December 23 trial's 16 rules could join the shared set, starting with the five that matched
   their checkers.
 - The folder could move to its own repo if arghos or wayfinder start changing rules often. `git subtree split`
   keeps its history. Until then, access to the rules comes with access to all of miri-py.

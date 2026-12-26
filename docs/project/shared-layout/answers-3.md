@@ -72,7 +72,7 @@ of a MIRI-MCP run. Today only explore says so (`server.py:215`).
 ## 3. The reserved describe tool's name
 
 **Fact.** `miri_describe`. arghos's step T1 proposed it
-(`/Users/bishop/work/patitur/code/arghos/docs/plans/shared-layout/shared-layout-plan.md:246`), and the
+(arghos: `docs/plans/shared-layout/shared-layout-plan.md:246`), and the
 standard accepted it on December 21. It collides with none of the eight names in the Discovery Contract
 (`miri-standard/standards/consumption/discovery-contract.md:957-966`). MIRI-MCP ships in 0.11.0.
 
