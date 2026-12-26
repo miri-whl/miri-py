@@ -1,0 +1,395 @@
+id: state-compare
+snapshots:
+  "if job.status is Status.PENDING:\n    job.start()\n":
+    labels:
+    - source: job.status is Status.PENDING
+      style: primary
+      start: 3
+      end: 31
+    - source: status
+      style: secondary
+      start: 7
+      end: 13
+    - source: job
+      style: secondary
+      start: 3
+      end: 6
+    - source: job.status
+      style: secondary
+      start: 3
+      end: 13
+    - source: Status
+      style: secondary
+      start: 17
+      end: 23
+    - source: PENDING
+      style: secondary
+      start: 24
+      end: 31
+    - source: Status.PENDING
+      style: secondary
+      start: 17
+      end: 31
+  "match job.status:\n    case Status.DONE:\n        pass\n":
+    labels:
+    - source: |-
+        match job.status:
+            case Status.DONE:
+                pass
+      style: primary
+      start: 0
+      end: 52
+    - source: status
+      style: secondary
+      start: 10
+      end: 16
+    - source: job
+      style: secondary
+      start: 6
+      end: 9
+    - source: job.status
+      style: secondary
+      start: 6
+      end: 16
+  ok = Status.DONE != job.status:
+    labels:
+    - source: Status.DONE != job.status
+      style: primary
+      start: 5
+      end: 30
+    - source: status
+      style: secondary
+      start: 24
+      end: 30
+    - source: job
+      style: secondary
+      start: 20
+      end: 23
+    - source: job.status
+      style: secondary
+      start: 20
+      end: 30
+    - source: Status
+      style: secondary
+      start: 5
+      end: 11
+    - source: DONE
+      style: secondary
+      start: 12
+      end: 16
+    - source: Status.DONE
+      style: secondary
+      start: 5
+      end: 16
+  ok = Status.DONE is job.status:
+    labels:
+    - source: Status.DONE is job.status
+      style: primary
+      start: 5
+      end: 30
+    - source: status
+      style: secondary
+      start: 24
+      end: 30
+    - source: job
+      style: secondary
+      start: 20
+      end: 23
+    - source: job.status
+      style: secondary
+      start: 20
+      end: 30
+    - source: Status
+      style: secondary
+      start: 5
+      end: 11
+    - source: DONE
+      style: secondary
+      start: 12
+      end: 16
+    - source: Status.DONE
+      style: secondary
+      start: 5
+      end: 16
+  ok = job.phase == models.Phase.RUN:
+    labels:
+    - source: job.phase == models.Phase.RUN
+      style: primary
+      start: 5
+      end: 34
+    - source: phase
+      style: secondary
+      start: 9
+      end: 14
+    - source: job
+      style: secondary
+      start: 5
+      end: 8
+    - source: job.phase
+      style: secondary
+      start: 5
+      end: 14
+    - source: models.Phase
+      style: secondary
+      start: 18
+      end: 30
+    - source: RUN
+      style: secondary
+      start: 31
+      end: 34
+    - source: models.Phase.RUN
+      style: secondary
+      start: 18
+      end: 34
+  ok = job.status != Status.DONE:
+    labels:
+    - source: job.status != Status.DONE
+      style: primary
+      start: 5
+      end: 30
+    - source: status
+      style: secondary
+      start: 9
+      end: 15
+    - source: job
+      style: secondary
+      start: 5
+      end: 8
+    - source: job.status
+      style: secondary
+      start: 5
+      end: 15
+    - source: Status
+      style: secondary
+      start: 19
+      end: 25
+    - source: DONE
+      style: secondary
+      start: 26
+      end: 30
+    - source: Status.DONE
+      style: secondary
+      start: 19
+      end: 30
+  ok = job.status == Status.DONE:
+    labels:
+    - source: job.status == Status.DONE
+      style: primary
+      start: 5
+      end: 30
+    - source: status
+      style: secondary
+      start: 9
+      end: 15
+    - source: job
+      style: secondary
+      start: 5
+      end: 8
+    - source: job.status
+      style: secondary
+      start: 5
+      end: 15
+    - source: Status
+      style: secondary
+      start: 19
+      end: 25
+    - source: DONE
+      style: secondary
+      start: 26
+      end: 30
+    - source: Status.DONE
+      style: secondary
+      start: 19
+      end: 30
+  "ok = job.status in [Status.DONE]":
+    labels:
+    - source: job.status in [Status.DONE]
+      style: primary
+      start: 5
+      end: 32
+    - source: status
+      style: secondary
+      start: 9
+      end: 15
+    - source: job
+      style: secondary
+      start: 5
+      end: 8
+    - source: job.status
+      style: secondary
+      start: 5
+      end: 15
+    - source: Status
+      style: secondary
+      start: 20
+      end: 26
+    - source: DONE
+      style: secondary
+      start: 27
+      end: 31
+    - source: Status.DONE
+      style: secondary
+      start: 20
+      end: 31
+    - source: "[Status.DONE]"
+      style: secondary
+      start: 19
+      end: 32
+  "ok = job.status in {Status.DONE, Status.FAILED}":
+    labels:
+    - source: job.status in {Status.DONE, Status.FAILED}
+      style: primary
+      start: 5
+      end: 47
+    - source: status
+      style: secondary
+      start: 9
+      end: 15
+    - source: job
+      style: secondary
+      start: 5
+      end: 8
+    - source: job.status
+      style: secondary
+      start: 5
+      end: 15
+    - source: Status
+      style: secondary
+      start: 20
+      end: 26
+    - source: DONE
+      style: secondary
+      start: 27
+      end: 31
+    - source: Status.DONE
+      style: secondary
+      start: 20
+      end: 31
+    - source: "{Status.DONE, Status.FAILED}"
+      style: secondary
+      start: 19
+      end: 47
+  ok = job.status is Status.DONE:
+    labels:
+    - source: job.status is Status.DONE
+      style: primary
+      start: 5
+      end: 30
+    - source: status
+      style: secondary
+      start: 9
+      end: 15
+    - source: job
+      style: secondary
+      start: 5
+      end: 8
+    - source: job.status
+      style: secondary
+      start: 5
+      end: 15
+    - source: Status
+      style: secondary
+      start: 19
+      end: 25
+    - source: DONE
+      style: secondary
+      start: 26
+      end: 30
+    - source: Status.DONE
+      style: secondary
+      start: 19
+      end: 30
+  ok = job.status is not Status.DONE:
+    labels:
+    - source: job.status is not Status.DONE
+      style: primary
+      start: 5
+      end: 34
+    - source: status
+      style: secondary
+      start: 9
+      end: 15
+    - source: job
+      style: secondary
+      start: 5
+      end: 8
+    - source: job.status
+      style: secondary
+      start: 5
+      end: 15
+    - source: Status
+      style: secondary
+      start: 23
+      end: 29
+    - source: DONE
+      style: secondary
+      start: 30
+      end: 34
+    - source: Status.DONE
+      style: secondary
+      start: 23
+      end: 34
+  "ok = job.status not in (Status.DONE, Status.FAILED)":
+    labels:
+    - source: job.status not in (Status.DONE, Status.FAILED)
+      style: primary
+      start: 5
+      end: 51
+    - source: status
+      style: secondary
+      start: 9
+      end: 15
+    - source: job
+      style: secondary
+      start: 5
+      end: 8
+    - source: job.status
+      style: secondary
+      start: 5
+      end: 15
+    - source: Status
+      style: secondary
+      start: 24
+      end: 30
+    - source: DONE
+      style: secondary
+      start: 31
+      end: 35
+    - source: Status.DONE
+      style: secondary
+      start: 24
+      end: 35
+    - source: (Status.DONE, Status.FAILED)
+      style: secondary
+      start: 23
+      end: 51
+  ok = self.job.state is Phase.RUN:
+    labels:
+    - source: self.job.state is Phase.RUN
+      style: primary
+      start: 5
+      end: 32
+    - source: state
+      style: secondary
+      start: 14
+      end: 19
+    - source: self.job
+      style: secondary
+      start: 5
+      end: 13
+    - source: self.job.state
+      style: secondary
+      start: 5
+      end: 19
+    - source: Phase
+      style: secondary
+      start: 23
+      end: 28
+    - source: RUN
+      style: secondary
+      start: 29
+      end: 32
+    - source: Phase.RUN
+      style: secondary
+      start: 23
+      end: 32

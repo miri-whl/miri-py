@@ -3,8 +3,18 @@
 What each release of house-rules changed, newest first. [Upgrading](src/house_rules/docs/upgrading.md) says how a
 release can change what `check` counts.
 
-**0.2.0**, in progress.
+**0.2.0**, prepared on December 26, 2026. It adds two rules, `state-compare` and `state-write`, so `check` fails
+until a repo runs `house-rules baseline` for each and commits the ceilings. No other rule finds more than in 0.1.2,
+so every revision stays at 1 and no other ceiling goes stale.
 
+- New rule, `state-compare`, a warning at revision 1: a `status`, `state` or `phase` read off another object and
+  compared with an enum member, tested against a literal set of members, or used as the subject of a `match`, such as
+  `job.status in {Status.DONE, Status.FAILED}`. Each copy restates the enum's states, so a state added later is
+  missed where nobody looked. The fix is a predicate on the enum or the holder. The holder asking its own state is
+  where that predicate lives, so it doesn't count.
+- New rule, `state-write`, a warning at revision 1: the same fields set from outside the holder, by assignment,
+  `object.__setattr__`, `setattr`, `replace` or `model_copy(update=...)`. The write skips the holder's transition and
+  whatever goes with the move. The holder setting or copying its own state doesn't count.
 - `record-spill` skips a pair of arguments whose two fields are both pathlib path parts (`parent`, `name`, `stem`,
   `suffix`, `parts` and the like), such as `make_archive(..., root_dir=out.parent, base_dir=out.name)`. A path split
   for a callee that needs its parts is not a record taken apart. A pair with one ordinary field, such as

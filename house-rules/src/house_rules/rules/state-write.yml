@@ -1,0 +1,163 @@
+# A state set from outside the object that holds it: `job.status =
+# Status.DONE`, or the same write by a route that goes around the holder's
+# guard (`object.__setattr__`, `setattr`, `replace`, `model_copy`). The holder
+# should change its own state, in a named transition that also does whatever
+# goes with the move. ast-grep has no types, so a state is a field named
+# `status`, `state` or `phase`.
+id: state-write
+language: python
+severity: warning
+message: A state is set from outside its holder; call the holder's transition instead.
+note: |
+  Give the holder a method for the move, such as `job.finish()`, that sets
+  the state and does whatever goes with it, and call that. A holder
+  setting or copying its own state (`self.status = ...`,
+  `self.model_copy(update={"status": ...})`, `replace(self, status=...)`)
+  is that transition, so the rule leaves it alone. Restoring saved state is
+  the one other place a state is set directly: keep it in one loader.
+metadata:
+  revision: 1
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
+  # from these fields, the message and note above, and the rule's tests:
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
+  finds: "A `status`, `state` or `phase` set from outside its holder"
+  why-short: "The write skips the holder's transition, so whatever goes with the move doesn't happen"
+  details: |
+    It finds a field named `status`, `state` or `phase` set on any owner
+    but `self` or `cls`:
+
+    - assigned, `job.status = Status.DONE`;
+    - set around the holder's guard, `object.__setattr__(job, "status", ...)`
+      or `setattr(job, "status", ...)`;
+    - copied in with a new value, `replace(job, status=...)` or
+      `job.model_copy(update={"status": ...})`.
+
+    The holder setting or copying its own state is its transition, so
+    `self.status = ...`, `replace(self, status=...)` and
+    `self.model_copy(update={"status": ...})` don't count.
+  why: |
+    A move between states usually comes with more than the new value: a
+    time stamped, a lease released, a counter reset, an event sent. The
+    holder's transition does all of it together. A write from outside sets
+    the value and skips the rest, and it can also make a move the holder
+    would refuse, such as from a final state back to a running one. The
+    type checker accepts the write, and the object is left in a state its
+    own methods never produce, which shows up later as a bug somewhere
+    else.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          def on_result(job: Job) -> None:
+              job.status = Status.DONE
+        note: "The finding: a handler sets the state itself."
+      move:
+        row: 0
+        code: |
+          def finish(self) -> None:
+              self.finished_at = now()
+              self.status = Status.DONE
+              self.lease.release()
+        note: The holder's own move also stamps the time and releases the lease. The handler skipped it.
+      bug:
+        row: 1
+        tone: bug
+        code: |
+          def claim(job: Job) -> None:
+              wait_for(job.lease)
+        note: The next worker waits on a finished job's lease until it times out, and no error is raised.
+      fix:
+        row: 2
+        tone: fix
+        code: |
+          def on_result(job: Job) -> None:
+              job.finish()
+        note: Call the move. The holder keeps its state and everything that goes with it in step.
+    calls:
+      - {from: finding, to: bug, passes: "lease still held"}
+      - {from: move, to: bug, passes: "never called"}
+utils:
+  # Any owner but the holder itself.
+  other-owner:
+    not:
+      regex: '^(self|cls)$'
+rule:
+  any:
+    # job.status = Status.DONE
+    - kind: assignment
+      has:
+        field: left
+        kind: attribute
+        all:
+          - has:
+              field: attribute
+              regex: '^(status|state|phase)$'
+          - has:
+              field: object
+              matches: other-owner
+    # object.__setattr__(job, "status", ...) and setattr(job, "status", ...)
+    - kind: call
+      all:
+        - has:
+            field: function
+            regex: '^(object\.__setattr__|setattr)$'
+        - has:
+            field: arguments
+            all:
+              - has:
+                  nthChild: 1
+                  matches: other-owner
+              - has:
+                  nthChild: 2
+                  kind: string
+                  regex: '^["''](status|state|phase)["'']$'
+    # replace(job, status=...) and dataclasses.replace(job, status=...)
+    - kind: call
+      all:
+        - has:
+            field: function
+            regex: '(^|\.)replace$'
+        - has:
+            field: arguments
+            all:
+              - has:
+                  nthChild: 1
+                  matches: other-owner
+              - has:
+                  kind: keyword_argument
+                  has:
+                    field: name
+                    regex: '^(status|state|phase)$'
+    # job.model_copy(update={"status": ...})
+    - kind: call
+      all:
+        - has:
+            field: function
+            kind: attribute
+            all:
+              - has:
+                  field: attribute
+                  regex: '^model_copy$'
+              - has:
+                  field: object
+                  matches: other-owner
+        - has:
+            field: arguments
+            has:
+              kind: keyword_argument
+              all:
+                - has:
+                    field: name
+                    regex: '^update$'
+                - has:
+                    field: value
+                    kind: dictionary
+                    has:
+                      kind: pair
+                      has:
+                        field: key
+                        regex: '^["''](status|state|phase)["'']$'

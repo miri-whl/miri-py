@@ -283,6 +283,11 @@ jobs:
       # give it the method, or write the copy once as a `from_*`
       # constructor. 99 at its first count, on 2026-12-26.
       #
+      # state-compare and state-write, warnings: a `status`, `state` or
+      # `phase` compared with an enum member, or set, from outside the object
+      # that holds it. The fix is a predicate or a transition on the holder.
+      # 8 and 0 at their first count, on 2026-12-26.
+      #
       # outcome-status-compare, miri-py's own rule in .house-rules/rules/:
       # a check's outcome answers passed, failed and skipped, so code that
       # compares its status with `OutcomeStatus` re-derives what it says.

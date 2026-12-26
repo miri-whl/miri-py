@@ -12,7 +12,7 @@ no link here, or a page here is a copy instead of a link.
 | [getting-started](../../house-rules/src/house_rules/docs/getting-started.md) | install it in a repo and run the first check |
 | [commands](../../house-rules/src/house_rules/docs/commands.md) | look up each command and its flags |
 | [configuration](../../house-rules/src/house_rules/docs/configuration.md) | set ceilings, paths and local rules in `house-rules.toml` |
-| [rules](../../house-rules/src/house_rules/docs/rules.md) | see the seven shipped rules, with a page for each |
+| [rules](../../house-rules/src/house_rules/docs/rules.md) | see the nine shipped rules, with a page for each |
 | [local-rules](../../house-rules/src/house_rules/docs/local-rules.md) | write a rule that only one repo needs, in `.house-rules/` |
 | [ignore-comments](../../house-rules/src/house_rules/docs/ignore-comments.md) | mark a site that breaks a rule on purpose |
 | [claude-code-hooks](../../house-rules/src/house_rules/docs/claude-code-hooks.md) | check each file as Claude Code edits it, and list new findings when it stops |

@@ -1,0 +1,135 @@
+# A state compared from outside the object that holds it: `job.status is
+# Status.DONE`, `job.status in {Status.DONE, Status.FAILED}`, or a `match` on
+# `job.status`. The holder or the enum should answer that question once, as a
+# predicate, so a new state is added in one place. ast-grep has no types, so a
+# state is a field named `status`, `state` or `phase`, and an enum member is a
+# capitalised name with an upper-case member.
+id: state-compare
+language: python
+severity: warning
+message: A state is compared from outside its holder; ask the holder or the enum a question instead.
+note: |
+  Give the enum, or the object holding it, a predicate that answers the
+  question, and call it: `job.status.is_final` or `job.is_final` in place
+  of `job.status in {Status.DONE, Status.FAILED}`. The holder asking its
+  own state (`self.status is Status.DONE`) is where that predicate lives,
+  so the rule leaves it alone.
+metadata:
+  revision: 1
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
+  # from these fields, the message and note above, and the rule's tests:
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
+  finds: "A `status`, `state` or `phase` compared with an enum member from outside its holder"
+  why-short: "Each comparison restates the enum's states, so a state added later is missed where nobody looked"
+  details: |
+    It finds a field named `status`, `state` or `phase`, read off any
+    owner but `self` or `cls`, that is compared with an enum member (`is`,
+    `is not`, `==` or `!=`, on either side), tested against a literal set,
+    tuple or list of members (`in`, `not in`), or used as the subject of a
+    `match`. An enum member is a capitalised name with an upper-case
+    member, such as `Status.DONE`.
+
+    The holder asking its own state, `self.status is Status.DONE`, is where
+    the predicate belongs, so it doesn't count. A bare name compared with a
+    member, `level is Gate.MUST`, doesn't count either, and neither does a
+    test against a named collection such as `job.status in FINAL`.
+  why: |
+    A comparison outside the holder restates part of the enum's meaning:
+    which states are final, which can be retried, which a user sees. Each
+    copy is written against the states that existed that day. When a state
+    is added, the enum and its holder are updated, and the copies are not,
+    because nothing points from the enum to them. The type checker accepts
+    every one of them, so the new state is handled wrongly with no error.
+    A predicate on the enum or the holder is the one place that answer
+    lives, so adding a state means reading the one function that decides.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          def sweep(job: Job) -> None:
+              if job.status in {Status.DONE,
+                                Status.FAILED}:
+                  archive(job)
+        note: "The finding: the sweep restates which states are final."
+      change:
+        row: 0
+        code: |
+          class Status(Enum):
+              DONE = "done"
+              FAILED = "failed"
+              CANCELLED = "cancelled"
+        note: A later release adds CANCELLED, a final state too. The sweep isn't touched.
+      bug:
+        row: 1
+        tone: bug
+        code: |
+          for job in queue.jobs():
+              sweep(job)
+        note: Cancelled jobs are never archived. The queue grows with jobs that will never run, and nothing fails.
+      fix:
+        row: 2
+        tone: fix
+        code: |
+          class Status(Enum):
+              @property
+              def is_final(self) -> bool:
+                  return self in FINAL_STATES
+
+          if job.status.is_final:
+              archive(job)
+        note: Ask the enum. Adding CANCELLED means adding it to the one set the enum reads, and every caller follows.
+    calls:
+      - {from: finding, to: bug, passes: "skips CANCELLED"}
+      - {from: change, to: bug, passes: "a CANCELLED job"}
+utils:
+  # A state read off another object: `job.status`, `self.job.state`. A bare
+  # `self.status` or `cls.state` is the holder asking itself.
+  foreign-state:
+    kind: attribute
+    all:
+      - has:
+          field: attribute
+          regex: '^(status|state|phase)$'
+      - has:
+          field: object
+          not:
+            regex: '^(self|cls)$'
+  # An enum member: a capitalised class, perhaps behind a lowercase module
+  # path, and an upper-case member.
+  member:
+    kind: attribute
+    all:
+      - has:
+          field: object
+          regex: '^([a-z_][a-z0-9_]*\.)*[A-Z][A-Za-z0-9_]*$'
+      - has:
+          field: attribute
+          regex: '^[A-Z][A-Z0-9_]*$'
+  # A literal collection holding at least one member.
+  member-collection:
+    any:
+      - kind: set
+      - kind: tuple
+      - kind: list
+      - kind: parenthesized_expression
+    has:
+      matches: member
+rule:
+  any:
+    - kind: comparison_operator
+      all:
+        - has:
+            matches: foreign-state
+        - any:
+            - has:
+                matches: member
+            - has:
+                matches: member-collection
+    - kind: match_statement
+      has:
+        field: subject
+        matches: foreign-state
