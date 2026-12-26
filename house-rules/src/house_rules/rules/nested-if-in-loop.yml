@@ -15,10 +15,11 @@ note: |
   function or a dispatch table.
 metadata:
   revision: 1
-  # The rule's section of docs/rules.md, which scripts/rule_docs.py renders
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
   # from these fields, the message and note above, and the rule's tests:
-  # `finds` and `why-short` fill the page's table, `details` says what the
-  # rule flags, and `why` says what bug it stops.
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
   finds: "An `if` three deep inside a loop"
   why-short: "Conditions a reader can't hold at once, where a misplaced line changes the logic silently"
   details: |
@@ -36,6 +37,47 @@ metadata:
     gets in: a later edit that adds a line one indent too far out, or
     attaches an `else` to the wrong level, changes behaviour without any
     error, and the diff still looks right in review.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          for order in orders:
+              if order.paid:
+                  if order.in_stock:
+                      if order.address:
+                          ship(order)
+        note: "The finding: to know when ship runs, a reader holds three conditions at once."
+      edit:
+        row: 1
+        code: |
+          for order in orders:
+              if order.paid:
+                  if order.in_stock:
+                      if order.address:
+                          ship(order)
+                      notify(order, "shipped")
+        note: A later edit adds notify one indent too far out. The diff looks right in review.
+      bug:
+        row: 2
+        tone: bug
+        code: |
+          def notify(order: Order, status: str) -> None: ...
+        note: Orders with no address are told they shipped, and nothing raises an error.
+      fix:
+        row: 3
+        tone: fix
+        code: |
+          for order in orders:
+              if not (order.paid and order.in_stock and order.address):
+                  continue
+              ship(order)
+              notify(order, "shipped")
+        note: A guard clause states each condition once, and the work sits at one depth, where a misplaced line shows.
+    calls:
+      - {from: finding, to: edit, passes: a later edit}
+      - {from: edit, to: bug, passes: 'order, "shipped"'}
 rule:
   kind: if_statement
   inside:

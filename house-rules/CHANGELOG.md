@@ -11,8 +11,11 @@ stays at 1 and no ceiling goes stale. A count can fall, and `check` then says to
   `model_validator` with `mode="before"`. `Any` in those places is still a finding, and so is `object | None`.
 - The Stop hook lists only the findings of a failing rule that HEAD's copy of their file lacks, as `check --base HEAD`
   does. It listed every finding of the rule before.
-- [The shipped rules](src/house_rules/docs/rules.md) is rendered from each rule's YAML and its tests, so its examples
-  are the cases each rule is tested on. Each rule's `note` holds the fix the page shows.
+- Each shipped rule has a page of its own in the guide, `docs/rules/<id>.md`, with a drawing of the call path the
+  bug it stops travels. The pages, the drawings and the index, [The shipped rules](src/house_rules/docs/rules.md), are
+  rendered from each rule's YAML and its tests, so the examples are the cases each rule is tested on, and a test
+  checks that each drawing's flagged code is flagged and its fix isn't. Each rule's `note` holds the fix its page
+  shows.
 - New: `house-rules check --all` lists every finding that counts, sorted by file and line.
 
 **0.1.0**, tagged `house-rules-v0.1.0` on December 24, 2026. The first release, with ast-grep 0.51.4 pinned.

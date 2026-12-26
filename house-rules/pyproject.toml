@@ -35,7 +35,8 @@ where = ["src"]
 # them. The rules ship one per file in rules/, which the shipped
 # sgconfig.yml names. agent-metadata/
 # is what `miri build` generates (gitignored, as miri-py's own is), and
-# docs/ is the user guide, shipped so an agent can read it from the wheel.
+# docs/ is the user guide, shipped so an agent can read it from the wheel;
+# docs/rules/ holds a page and a drawing per rule.
 [tool.setuptools.package-data]
 house_rules = [
     "py.typed",
@@ -45,6 +46,8 @@ house_rules = [
     "agent-metadata/*.json",
     "agent-metadata/*.md",
     "docs/*.md",
+    "docs/rules/*.md",
+    "docs/rules/*.svg",
 ]
 
 [tool.ruff]

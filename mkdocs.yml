@@ -26,7 +26,14 @@ nav:
   - House rules:
     - Overview: house-rules/index.md
     - Getting started: house-rules/getting-started.md
-    - The rules, and why: house-rules/rules.md
+    - The rules, and why:
+      - All rules: house-rules/rules.md
+      - bare-container-annotation: house-rules/rules/bare-container-annotation.md
+      - any-in-annotation: house-rules/rules/any-in-annotation.md
+      - raw-json-dict: house-rules/rules/raw-json-dict.md
+      - isinstance-shape-test: house-rules/rules/isinstance-shape-test.md
+      - enum-no-str-alias: house-rules/rules/enum-no-str-alias.md
+      - nested-if-in-loop: house-rules/rules/nested-if-in-loop.md
     - "How it works: tools and life cycle": project/house-rules/explained.md
     - Configuration: house-rules/configuration.md
     - Commands: house-rules/commands.md

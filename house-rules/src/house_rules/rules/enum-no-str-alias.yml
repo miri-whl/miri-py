@@ -13,10 +13,11 @@ note: |
   boundary, such as a file name or a JSON field, convert it there.
 metadata:
   revision: 1
-  # The rule's section of docs/rules.md, which scripts/rule_docs.py renders
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
   # from these fields, the message and note above, and the rule's tests:
-  # `finds` and `why-short` fill the page's table, `details` says what the
-  # rule flags, and `why` says what bug it stops.
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
   finds: "A `str` constant set to an enum member"
   why-short: "The enum's value spills out as a plain string, and any string is then accepted in its place"
   details: |
@@ -40,6 +41,45 @@ metadata:
       the checker no longer knows the set of values.
     - A search for `ProjectDirectory.DOCS` misses every use of the copy, so a
       rename or a removal leaves them behind.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          DIR_DOCS: Final[str] = ProjectDirectory.DOCS
+        note: "The finding: the constant keeps the enum's value and drops its type."
+      build:
+        row: 1
+        code: |
+          def build_site() -> None:
+              render(docs_path(DIR_DOCS))
+        note: A caller passes the constant, so docs_path has to take a str.
+      typo:
+        row: 1
+        code: |
+          def preview() -> None:
+              render(docs_path("dosc"))
+        note: Another caller passes a misspelled name.
+      bug:
+        row: 2
+        tone: bug
+        code: |
+          def docs_path(name: str) -> Path:
+              return ROOT / name
+        note: Both calls type-check. The typo becomes a path that doesn't exist, found only at runtime.
+      fix:
+        row: 3
+        tone: fix
+        code: |
+          def docs_path(name: ProjectDirectory) -> Path: ...
+
+          docs_path(ProjectDirectory.DOCS)
+        note: Pass the member. docs_path keeps the enum's type, and docs_path("dosc") is a type error.
+    calls:
+      - {from: finding, to: build, passes: DIR_DOCS}
+      - {from: build, to: bug, passes: "name: str"}
+      - {from: typo, to: bug, passes: '"dosc"'}
 rule:
   pattern: '$NAME: $TYPE = $ENUM.$MEMBER'
 constraints:

@@ -18,10 +18,11 @@ note: |
   ```
 metadata:
   revision: 1
-  # The rule's section of docs/rules.md, which scripts/rule_docs.py renders
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
   # from these fields, the message and note above, and the rule's tests:
-  # `finds` and `why-short` fill the page's table, `details` says what the
-  # rule flags, and `why` says what bug it stops.
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
   finds: "`isinstance(x, dict)` or `isinstance(x, list)`"
   why-short: "Raw data walked by hand, so a malformed document fails deep inside or gives a wrong answer"
   details: |
@@ -35,6 +36,44 @@ metadata:
     call stack, and another takes the `else` branch and returns the wrong
     answer without a word. Validating once where the data enters leaves one
     place that fails with a clear message.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          def port_of(config: JsonValue) -> int:
+              if isinstance(config, dict):
+                  return int(config.get("port", 8080))
+              return 8080
+        note: "The finding: port_of decides the document's shape again, by hand, where it reads it."
+      caller:
+        row: 1
+        code: |
+          config = json.loads(text)  # {"server": {"port": 9000}}
+          serve(port_of(config))
+        note: The document nests port under server, and port_of's own walk misses it.
+      bug:
+        row: 2
+        tone: bug
+        code: |
+          def serve(port: int) -> None: ...
+        note: It gets 8080 instead of 9000. No error is raised, and the server listens on the wrong port.
+      fix:
+        row: 3
+        tone: fix
+        code: |
+          class Server(BaseModel):
+              port: int
+
+          class Config(BaseModel):
+              server: Server
+
+          config = Config.model_validate_json(text)
+        note: Validate once where the document enters. A wrong shape fails there, naming the field.
+    calls:
+      - {from: finding, to: caller, passes: "8080"}
+      - {from: caller, to: bug, passes: "port: 8080"}
 rule:
   pattern: isinstance($VALUE, $CLASSES)
 constraints:

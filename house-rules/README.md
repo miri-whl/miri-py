@@ -12,7 +12,7 @@ This page is for engineers adopting the package in another repo. The full user g
 | Page | Read it to |
 |---|---|
 | [Getting started](src/house_rules/docs/getting-started.md) | Install house-rules, record the first ceilings, and call it from CI |
-| [The shipped rules](src/house_rules/docs/rules.md) | See what each shipped rule finds, and how to fix a finding |
+| [The shipped rules](src/house_rules/docs/rules.md) | See each shipped rule's page: why it exists, with a drawing of the bug it stops, what it finds and how to fix a finding |
 | [Configuration](src/house_rules/docs/configuration.md) | Learn every key of `house-rules.toml` |
 | [Commands](src/house_rules/docs/commands.md) | Look up `check`, `baseline`, `rules`, `config` and their exit codes |
 | [Ignore comments](src/house_rules/docs/ignore-comments.md) | Mark a site that breaks a rule on purpose |
@@ -98,9 +98,9 @@ The shipped rules change only through a pull request to miri-py, and the owner o
 a rule, ask the owner, with the pattern, a few lines it should and shouldn't match, and the count it gives in your repo.
 A rule that only one repo needs stays in that repo's `local-rules`.
 
-A shipped rule's page in the guide, [The shipped rules](src/house_rules/docs/rules.md), is rendered from the rule's
-YAML and its tests. A pull request that changes a rule runs `python scripts/rule_docs.py` in this folder and commits
-the page with it; a test fails until it does.
+Each shipped rule's page in the guide, and its drawing, are rendered from the rule's YAML and its tests, and so is
+the index, [The shipped rules](src/house_rules/docs/rules.md). A pull request that changes a rule runs
+`python scripts/rule_docs.py` in this folder and commits the pages with it; a test fails until it does.
 
 ## Upgrade
 

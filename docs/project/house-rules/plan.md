@@ -765,6 +765,39 @@ and health 99.8 with no MUST failure, as 0.1.0 does; the one failure is still MI
 No ceiling in miri-py's `house-rules.toml` changes. Every rule keeps its count, because neither narrowing removes one
 of miri-py's findings, and every revision stays at 1.
 
+### H4c. A page and a drawing per rule (house-rules 0.1.1)
+
+**Status, December 25, 2026**: on `feat/house-rules-0.1.1-docs`, after H4b's commit `b84d9c6`, which moved H4b's work
+onto this branch. The owner asked for one page per rule, with examples, why it exists and a drawing of the call path,
+all from the rule file as the one source. Same release, no tag yet.
+
+- [x] `docs/rules.md` becomes the index: one table row per rule, linked to the rule's own page.
+- [x] `docs/rules/<id>.md` per rule: the message, why it's a rule, the drawing, what it finds with its tests as the
+      flagged and left-alone examples, how to fix a finding, and what to do when a finding is deliberate.
+- [x] `docs/rules/<id>.svg` per rule, drawn by `scripts/rule_diagram.py` from the rule's `metadata.diagram`: the line
+      the rule flags (amber), the calls and returns the value travels, where it breaks (red) and the fix (green).
+- [x] Tests: the pages and drawings are fresh, a page no rule renders is stale, every index link and page link
+      lands, and each drawing's amber code is flagged by its rule while its green code isn't.
+- [x] The wheel ships `docs/rules/*.md` and `*.svg`, and the neutral-text test reads them.
+- [x] miri-py's site serves the folder through the symlink `docs/house-rules/rules`, with one nav entry per rule.
+- [ ] `house-rules rules <id>` prints the rule's page from the installed wheel, and a failing `check` points there.
+- [ ] miri-py's own rules move from `house-rules-local/` to `.house-rules/`, which doesn't read as uncommitted. The
+      config key `local-rules` stays, since 0.1.0 shipped it.
+
+#### What H4c built
+
+The renderer is three modules in `scripts/`. `rule_docs.py` reads the files and writes or checks every output,
+`rule_pages.py` holds the content model and writes the Markdown, and `rule_diagram.py` lays out and draws the SVG.
+The imports run one way, from the drawing to the pages to the reader. A drawing is text, so the freshness test
+compares it like a page, and a line of code too long for its box stops the render. Six diagrams follow the bug each
+rule's `why` describes, and each was traced by hand: an `Any` config read with a misspelled key, a bare `dict` holding
+`"41"`, a `.get("mail")` that returns `None`, a hand-walked document that misses a nested port, a typo accepted by a
+function widened to `str`, and a line added one indent too far out.
+
+On the site, the stub pages include the wheel's guide, but a rule's page needs its drawing beside it, so
+`docs/house-rules/rules` is a link to the wheel's `docs/rules/` folder. The site then serves the pages and drawings
+from the one source, and `mkdocs build --strict` resolves every link in them.
+
 ### H5. Pilot in one other repo
 
 - [ ] One team adopts the tag on one repo with the rules at zero there, turning off the rest, as the proposal's

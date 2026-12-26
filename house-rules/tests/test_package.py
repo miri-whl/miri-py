@@ -76,7 +76,8 @@ def test_the_wheel_text_names_no_other_repo() -> None:
     """The summary and every guide page stay as neutral as the README."""
     project = tomllib.loads((PACKAGE / "pyproject.toml").read_text("utf-8"))
     texts = {"description": project["project"]["description"]}
-    texts |= {page.name: page.read_text("utf-8") for page in sorted(DOCS.glob("*.md"))}
+    guide = sorted([*DOCS.rglob("*.md"), *DOCS.rglob("*.svg")])
+    texts |= {str(page.relative_to(DOCS)): page.read_text("utf-8") for page in guide}
 
     named = [
         (where, word)

@@ -12,10 +12,11 @@ note: |
   JSON alias, which says why the value is untyped.
 metadata:
   revision: 1
-  # The rule's section of docs/rules.md, which scripts/rule_docs.py renders
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
   # from these fields, the message and note above, and the rule's tests:
-  # `finds` and `why-short` fill the page's table, `details` says what the
-  # rule flags, and `why` says what bug it stops.
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
   finds: "An annotation that names `Any` or `object`"
   why-short: "Type checking is off for that value and everything it reaches, and no error says so"
   details: |
@@ -45,6 +46,39 @@ metadata:
     accepts anything a caller passes, and as a return it forces every caller
     to narrow it with `isinstance` or a cast. Either way the author didn't
     decide what the value is.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          def load(path: Path) -> Any:
+              return json.loads(path.read_text())
+        note: "The finding: load returns Any, so the checker stops looking at whatever it hands out."
+      caller:
+        row: 1
+        code: |
+          config = load(CONFIG)
+          serve(port=config["prot"])
+        note: A misspelled key type-checks, because anything goes on a value typed Any.
+      bug:
+        row: 2
+        tone: bug
+        code: |
+          def serve(port: int) -> None: ...
+        note: A KeyError at startup, or a str where an int was promised. No checker saw either.
+      fix:
+        row: 3
+        tone: fix
+        code: |
+          class Config(BaseModel):
+              port: int
+
+          def load(path: Path) -> Config: ...
+        note: Parse once into a model. config.prot is then a type error, and a bad file fails at load.
+    calls:
+      - {from: finding, to: caller, passes: "config: Any"}
+      - {from: caller, to: bug, passes: 'config["prot"]'}
 utils:
   # The annotation itself: a parameter's, a return's, or an annotated
   # assignment's. Nested `type` nodes inside it are not annotations.

@@ -21,10 +21,11 @@ note: |
   ```
 metadata:
   revision: 1
-  # The rule's section of docs/rules.md, which scripts/rule_docs.py renders
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
   # from these fields, the message and note above, and the rule's tests:
-  # `finds` and `why-short` fill the page's table, `details` says what the
-  # rule flags, and `why` says what bug it stops.
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
   finds: "A `dict[str, Any]`, `dict[str, JsonValue]` or str-keyed dict of scalar unions written out"
   why-short: "A record whose field names are strings nobody checks: a misspelled key reads as missing"
   details: |
@@ -55,6 +56,40 @@ metadata:
     says what the record holds. A model names each field once, validates the
     data where it enters, and lets the type checker follow every field from
     there.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          def user_record(row: Row) -> dict[str, Any]:
+              return {"name": row.name, "email": row.email}
+        note: "The finding: a record whose field names are strings nobody checks."
+      caller:
+        row: 1
+        code: |
+          record = user_record(row)
+          send_welcome(record.get("mail"))
+        note: A misspelled key reads as missing. .get returns None, and nothing fails.
+      bug:
+        row: 2
+        tone: bug
+        code: |
+          def send_welcome(address: str) -> None: ...
+        note: It is handed None. The checker let it through, because the value is Any, and the send fails at runtime.
+      fix:
+        row: 3
+        tone: fix
+        code: |
+          class User(BaseModel):
+              name: str
+              email: str
+
+          def user_record(row: Row) -> User: ...
+        note: A model names each field once. record.mail is then a type error.
+    calls:
+      - {from: finding, to: caller, passes: "record: dict[str, Any]"}
+      - {from: caller, to: bug, passes: "None"}
 utils:
   # A dict of str to Any or JsonValue, in a type or an expression.
   json-mapping:
