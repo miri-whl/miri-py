@@ -22,14 +22,16 @@ README: Final[Path] = PACKAGE / "README.md"
 DOCS: Final[Path] = PACKAGE / "src" / "house_rules" / "docs"
 #: A relative link in the README, such as `(src/house_rules/docs/index.md)`.
 README_LINK: Final[re.Pattern[str]] = re.compile(r"\]\(((?!https?:)[^)#\s]+)\)")
-#: What the wheel's own text must not name: other repos' names, and any remote but its home.
+#: What the wheel's own text must not name: other repos' names, and any remote
+#: but the package's home.
 README_UNSAID: Final[tuple[str, ...]] = (
     "arghos",
     "wayfinder",
     "patitur",
     "github.com/",
 )
-#: The package's own home, public since December 25, 2026: the one remote the text may give.
+#: The package's own home, public since December 25, 2026: the one remote the
+#: text may give.
 HOME_REMOTE: Final[str] = "github.com/miri-whl/miri-py"
 RULE_TEST: Final[str] = "id: no-print\nvalid: ['log(1)']\ninvalid: ['print(1)']\n"
 ENTRY: Final[dict[str, object]] = {
