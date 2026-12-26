@@ -21,30 +21,39 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Final
 
-from pydantic import (
-    Field,
-    SerializeAsAny,
-    field_serializer,
-)
+from pydantic import Field, field_serializer
 
-from ..engine.findings import OutcomeStatus, SkipReason
-from ..scoring import AnnexParameters, GradeBand, Verdict
+from ..constants import CHECK_DOCS_BASE_URL
+from ..engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition, SkipReason
+from ..engine.models import CheckDefinition, CheckProvenance
+from ..scoring import TwoScoreResult
 
 # Re-exported, not merely imported. This module crossed the ~700-line
-# cap, so its base and its coverage-lens models moved out — but every
+# cap, so its base, its coverage-lens models and its score models moved
+# out — but every
 # consumer spells them `reporting.lint_report.<Name>`, and one of those
 # consumers is the compatibility shim at
 # `miri_py.features.score.engine.lint_report`. Re-exporting keeps both paths
 # resolving, which is the whole point of splitting this way.
 from .report_model import ReportModel as ReportModel
+from .report_scores import FULL_PERCENT as FULL_PERCENT
+from .report_scores import ConformanceDetail as ConformanceDetail
+from .report_scores import HealthDetail as HealthDetail
+from .report_scores import ReportScores as ReportScores
+from .report_scores import ReportSection as ReportSection
 from .substance_models import LayoutNode as LayoutNode
 from .substance_models import SubstanceDocument as SubstanceDocument
 from .substance_models import SubstanceMetrics as SubstanceMetrics
 from .substance_models import WheelLayout as WheelLayout
 
-# A section that has no points available is drawn full rather than
-# empty: nothing was asked of it, so nothing is missing.
-FULL_PERCENT: Final[float] = 100.0
+# Violation density is published to four decimal places.
+DENSITY_PRECISION: Final[int] = 4
+
+# Per-check earned weight, to the places the committee's own worked
+# examples carry. The column therefore sums to `scores.earned` within
+# rounding rather than exactly: the score is summed before rounding,
+# and a fixture comparing the two wants a tolerance, not equality.
+EARNED_PRECISION: Final[int] = 4
 
 
 class WireStatus(StrEnum):
@@ -153,6 +162,29 @@ class ReportChecklist(ReportModel):
     content_sha256: str = ""
     docs_base_url: str = ""
 
+    @classmethod
+    def from_provenance(
+        cls, provenance: CheckProvenance, result: TwoScoreResult
+    ) -> ReportChecklist:
+        """The checklist a run was scored against, from both its sources.
+
+        Args:
+            provenance: The vendored definitions' provenance, which names
+                the standard release and hashes the definitions.
+            result: The scorer's result, which stamps the checklist
+                version and the commit it scored against.
+
+        Returns:
+            The checklist block, pointing at the standard's check pages.
+        """
+        return cls(
+            standard_version=provenance.standard_version,
+            checklist_version=result.checklist_version,
+            checks_commit_sha=result.checks_commit_sha,
+            content_sha256=provenance.content_sha256,
+            docs_base_url=CHECK_DOCS_BASE_URL,
+        )
+
 
 class ReportLinter(ReportModel):
     """What produced the report.
@@ -164,241 +196,6 @@ class ReportLinter(ReportModel):
 
     name: str = ""
     version: str = ""
-
-
-class ConformanceDetail(ReportModel):
-    """The conformance score, in full.
-
-    Attributes:
-        score: The capped score. An `int`, matching
-            `ConformanceScore.score` — annotating it `float` publishes
-            `79.0` where the schema and every prior report said `79`.
-        raw_score: Before the MUST-failure cap; an `int` for the same
-            reason.
-        is_conforming: Whether it conforms.
-        band: Gold, Silver, Bronze or none.
-        must_failures: The MUST checks that failed.
-        excluded: The checks whose condition did not apply.
-        forfeited: The checks that could not be evaluated.
-        undetermined: The forfeited MUST checks — the subset of
-            `forfeited` that leaves conformance unknown.
-        earned: Summed weight of the checks that passed.
-        effective_denominator: Summed weight of the checks assessed.
-    """
-
-    score: int = 0
-    raw_score: int = 0
-    is_conforming: bool = False
-    band: str = ""
-    must_failures: list[str] = Field(default_factory=list)
-    excluded: list[str] = Field(default_factory=list)
-    forfeited: list[str] = Field(default_factory=list)
-    undetermined: list[str] = Field(default_factory=list)
-    earned: float = 0
-    effective_denominator: float = 0
-
-    @field_serializer("earned", "effective_denominator")
-    def _integral_as_int(self, value: float) -> float | int:
-        """48.0 prints as 48: tier fractions appear only when real.
-
-        Args:
-            value: The share-weighted sum.
-
-        Returns:
-            An int when integral, else the float.
-        """
-        return int(value) if float(value).is_integer() else value
-
-    def verdict(self) -> Verdict:
-        """What this report concludes about the artifact.
-
-        The same rule the scorer applied, called rather than restated —
-        a reader of the published document reaches the same three-state
-        answer without re-deriving it from three fields.
-
-        Returns:
-            The verdict.
-        """
-        return Verdict.of(
-            failed_musts=len(self.must_failures),
-            unassessed_musts=len(self.undetermined),
-            is_conforming=self.is_conforming,
-        )
-
-    def verdict_count(self) -> int:
-        """How many checks the verdict rests on.
-
-        Returns:
-            The number of failed MUSTs, or of unassessed ones, whichever
-            the verdict rests on; zero when it rests on neither.
-        """
-        if self.must_failures:
-            return len(self.must_failures)
-        return len(self.undetermined)
-
-
-class HealthDetail(ReportModel):
-    """The health score, in full.
-
-    Attributes:
-        score: The score.
-        method: Which scoring method produced it.
-        profile: Which profile it ran under.
-        violation_count: How many violations it weighed.
-        parameters: The method's settings, omitted when it declares none.
-            The same `SerializeAsAny[AnnexParameters]` the source
-            carries, for the same reason: pydantic serialises by the
-            declared type, so plain `AnnexParameters` would drop every
-            subclass field and publish an empty object.
-    """
-
-    score: float = 0.0
-    method: str = ""
-    profile: str = ""
-    violation_count: int = 0
-    # Declared `JsonObject | None` here while `HealthScore`
-    # carries the model, and `build_report` passes that model straight
-    # across — so any method that declares parameters raised a
-    # ValidationError while building the report. Three of the four
-    # `--method` values `miri score --help` advertises did exactly
-    # that: only `weighted_linear` worked, because it declares none.
-    parameters: SerializeAsAny[AnnexParameters] | None = None
-
-
-class ReportScores(ReportModel):
-    """Both scores, flattened as lint-report-v1 wants them.
-
-    The rich breakdowns ride along as `*_detail` extras, which the
-    schema explicitly tolerates.
-
-    Attributes:
-        conformance: The conformance score, an `int` like the detail.
-        earned: The numerator — summed earned weight, fractional when a
-            tiered check contributed part of its weight.
-        effective_denominator: The weight the score was computed over.
-        excluded: How many checks left the ratio as not applicable.
-        forfeited: How many left it unassessed.
-        undetermined: How many of those forfeits were MUST checks.
-        health: The health score, a `float`.
-        grade: The conformance band.
-        profile: The conformance profile.
-        is_conforming: Whether the artifact conforms.
-        core_conforming: Whether the core profile conforms.
-        conformance_detail: The conformance score in full.
-        health_detail: The health score in full.
-    """
-
-    conformance: int = 0
-    # Required since 0.5.0, and required together: the number alone is
-    # not interpretable, because 80 out of 100 and 80 out of 58 are
-    # different claims. `excluded` and `forfeited` are the same
-    # arithmetic and different claims, so the schema makes carrying both
-    # counts a MUST rather than letting a reader see one total.
-    effective_denominator: float = 0
-    #: The numerator, added at standard 0.7.3. Without it a reader
-    #: cannot recompute the percentage: the score is rounded once and
-    #: the denominator is integral, so a tiered check's fractional
-    #: contribution is invisible. Carrying the rounded score and an
-    #: integer denominator and calling that reproducible was the gap.
-    earned: float = 0
-    excluded: int = 0
-    forfeited: int = 0
-    undetermined: int = 0
-    health: float = 0.0
-    #: Coverage lenses beside the score - absent when unmeasured.
-    substance: SubstanceMetrics | None = None
-
-    @field_serializer("earned", "effective_denominator")
-    def _integral_denominator(self, value: float) -> float | int:
-        """Mirror the detail block: integral denominators print bare.
-
-        Args:
-            value: The share-weighted denominator.
-
-        Returns:
-            An int when integral, else the float.
-        """
-        return int(value) if float(value).is_integer() else value
-
-    grade: str = ""
-    profile: str = ""
-    is_conforming: bool = False
-    core_conforming: bool = False
-    conformance_detail: ConformanceDetail = Field(default_factory=ConformanceDetail)
-    health_detail: HealthDetail = Field(default_factory=HealthDetail)
-
-    def is_undetermined(self) -> bool:
-        """Whether the verdict is UNDETERMINED.
-
-        A gate compared `grade` with the band's value as a string, which
-        holds only while both sides are spelled the same.
-
-        Returns:
-            True when unassessed MUST checks decide the verdict.
-        """
-        return self.grade == GradeBand.UNDETERMINED.value
-
-    def must_failures(self) -> list[str]:
-        """The MUST checks that failed, which is what fails a run by default.
-
-        Returns:
-            Their ids, in the detail's order.
-        """
-        return list(self.conformance_detail.must_failures)
-
-    def unassessed_musts(self) -> int:
-        """How many MUST checks this run could not assess.
-
-        Returns:
-            The count of forfeited MUSTs.
-        """
-        return len(self.conformance_detail.undetermined)
-
-    def falls_below(self, floor: float) -> bool:
-        """Whether the Conformance score is under a floor.
-
-        Args:
-            floor: The lowest acceptable score.
-
-        Returns:
-            True when the score is strictly lower.
-        """
-        return self.conformance < floor
-
-
-class ReportSection(ReportModel):
-    """One checklist category's contribution.
-
-    Attributes:
-        category: The category name.
-        earned: Points earned.
-        possible: Points available.
-        passed: Checks counted at full weight.
-        failed: Checks that failed.
-        skipped: Checks that forfeited.
-    """
-
-    category: str = ""
-    earned: float = 0
-    possible: int = 0
-    passed: int = 0
-    failed: int = 0
-    skipped: int = 0
-
-    @property
-    def percent(self) -> float:
-        """The share of this section's points that were earned.
-
-        A plain property rather than a `computed_field`: the wire
-        document is pinned by the schema, and a computed field would
-        publish this key into it.
-
-        Returns:
-            0-100, and 100 for a section with nothing to earn.
-        """
-        if self.possible == 0:
-            return FULL_PERCENT
-        return FULL_PERCENT * self.earned / self.possible
 
 
 class ReportViolation(ReportModel):
@@ -506,6 +303,63 @@ class ReportOutcome(ReportModel):
     population: int | None = None
     violation_density: float | None = None
 
+    @classmethod
+    def from_outcome(
+        cls, outcome: CheckOutcome, definition: CheckDefinition
+    ) -> ReportOutcome:
+        """One outcome as the report carries it.
+
+        Optional fields stay None so `exclude_none` omits them, which is
+        what the `if` guards around each `entry[...] = ...` did.
+
+        Args:
+            outcome: The check outcome.
+            definition: The check, supplying the integer weight that turns
+                a tier share into the weight it actually contributes.
+
+        Returns:
+            The report entry.
+        """
+        violations = len(outcome.violations) if outcome.violations else None
+        density = outcome.violation_density if outcome.population is not None else None
+        # What this check actually contributes to the conformance
+        # numerator, which is not the same as its earned tier share: the
+        # scorer credits a tiered check only when it PASSES, and a gate or
+        # a skip is in neither sum. Publishing the contribution rather
+        # than the share is what lets a reader add the column up and get
+        # `scores.earned`.
+        scored = (
+            outcome.disposition() is ScoreDisposition.SCORED
+            and outcome.is_passed()
+            and not definition.gates
+        )
+        earned = round(definition.weight * outcome.earned_share, EARNED_PRECISION)
+        forfeited = outcome.disposition() is ScoreDisposition.FORFEITED
+        return cls(
+            id=outcome.check_id,
+            check_id=outcome.check_id,
+            status=WireStatus.of(outcome.status),
+            skip_reason=outcome.skip_reason,
+            blocker=outcome.blocker or None,
+            forfeited=True if forfeited else None,
+            tier_earned=outcome.tier_earned.value if outcome.tier_earned else None,
+            tiers_unassessable=[tier.value for tier in outcome.tiers_unassessable]
+            or None,
+            evidence=outcome.evidence or None,
+            earned=earned if scored else None,
+            violations=violations,
+            violation_detail=[
+                ReportViolation.model_validate(detail)
+                for detail in outcome.violation_details()
+            ]
+            if outcome.violations
+            else None,
+            population=outcome.population,
+            violation_density=round(density, DENSITY_PRECISION)
+            if density is not None
+            else None,
+        )
+
 
 class RunRecord(ReportModel):
     """What this particular run was able to see.
@@ -591,6 +445,65 @@ class ReportComparison(ReportModel):
     rows: list[RowDelta] = Field(default_factory=list)
     cleared: list[str] = Field(default_factory=list)
     newly_owed: list[str] = Field(default_factory=list)
+
+    @classmethod
+    def from_earlier(
+        cls,
+        earlier: LintReport,
+        substance: SubstanceMetrics | None,
+        record: RunRecord,
+    ) -> ReportComparison:
+        """What moved between an earlier report and this run.
+
+        Args:
+            earlier: The prior report of the same package.
+            substance: This run's coverage lenses.
+            record: This run's capabilities.
+
+        Returns:
+            The movement. Rows are reported by score change; a row
+            carrying no score on either side is not movement and is left
+            out.
+        """
+        now = {row.name: row for row in (substance.documents if substance else [])}
+        before = {
+            row.name: row
+            for row in (
+                earlier.scores.substance.documents if earlier.scores.substance else []
+            )
+        }
+        rows: list[RowDelta] = []
+        for name, row in now.items():
+            prior = before.get(name)
+            if prior is None or prior.score == row.score:
+                continue
+            if prior.score is None and row.score is None:
+                continue
+            rows.append(
+                RowDelta(
+                    name=name,
+                    before=-1.0 if prior.score is None else prior.score,
+                    after=-1.0 if row.score is None else row.score,
+                )
+            )
+        owed_now = {name for name, row in now.items() if row.fix}
+        owed_before = {name for name, row in before.items() if row.fix}
+        return cls(
+            against=earlier.generated_at,
+            against_run=earlier.run,
+            # Capability drift makes the numbers incomparable: a run with
+            # execution assesses checks the other forfeited. Say so rather
+            # than presenting a delta that reads as progress.
+            comparable=(
+                earlier.run.execution == record.execution
+                and earlier.run.network == record.network
+            ),
+            conformance_before=earlier.scores.conformance,
+            denominator_before=earlier.scores.effective_denominator,
+            rows=sorted(rows, key=lambda item: item.before - item.after),
+            cleared=sorted(owed_before - owed_now),
+            newly_owed=sorted(owed_now - owed_before),
+        )
 
 
 class FirstMoveGroup(ReportModel):

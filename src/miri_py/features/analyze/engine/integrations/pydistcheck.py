@@ -164,13 +164,9 @@ class PyDistCheckIntegration:
             logger.warning(f"pydistcheck failed: {error}")
             return ExternalToolResult.execution_failed(error)
 
-        return ExternalToolResult(
-            passed=result.returncode == 0,
-            issues=[*_stdout_issues(result.stdout), *_stderr_issues(result.stderr)],
-            error=result.stderr,
-            stdout=result.stdout,
-            stderr=result.stderr,
-            returncode=result.returncode,
+        return ExternalToolResult.from_completed(
+            result,
+            [*_stdout_issues(result.stdout), *_stderr_issues(result.stderr)],
         )
 
     def install_instructions(self) -> str:

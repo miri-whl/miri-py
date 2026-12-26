@@ -95,9 +95,9 @@ class CheckWheelContentsIntegration:
             logger.warning(f"check-wheel-contents failed: {error}")
             return ExternalToolResult.execution_failed(error)
 
-        return ExternalToolResult(
-            passed=result.returncode == 0,
-            issues=[
+        return ExternalToolResult.from_completed(
+            result,
+            [
                 *(
                     line
                     for line in _nonblank(result.stdout)
@@ -105,10 +105,6 @@ class CheckWheelContentsIntegration:
                 ),
                 *(f"Error: {line}" for line in _nonblank(result.stderr)),
             ],
-            error=result.stderr,
-            stdout=result.stdout,
-            stderr=result.stderr,
-            returncode=result.returncode,
         )
 
     def install_instructions(self) -> str:

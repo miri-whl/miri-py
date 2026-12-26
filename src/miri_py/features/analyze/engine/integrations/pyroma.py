@@ -14,6 +14,7 @@ from typing import Final
 from .protocol import (
     REASON_NOT_INSTALLED,
     ExternalToolResult,
+    RawOutput,
 )
 
 logger = logging.getLogger(__name__)
@@ -258,13 +259,12 @@ class PyromaIntegration:
             result.returncode == 0 and len(issues) <= TOLERATED_ISSUES
         )
 
-        return ExternalToolResult(
-            passed=passed,
-            issues=issues,
+        return ExternalToolResult.from_completed(
+            result,
+            issues,
+            verdict=passed,
             score=reading.score,
-            stdout=result.stdout,
-            stderr=result.stderr,
-            returncode=result.returncode,
+            raw=RawOutput.STREAMS_WITHOUT_ERROR,
         )
 
     def install_instructions(self) -> str:

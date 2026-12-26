@@ -31,12 +31,23 @@ from ..constants import (
     PROGRESS_SILVER_THRESHOLD,
     SILVER_THRESHOLD,
 )
+from ..engine.models import CheckDefinition, CheckReference
 from .lint_report import FirstMove as FirstMove
 from .lint_report import FirstMoveGroup as FirstMoveGroup
-from .lint_report import ReportViolation, WireStatus
+from .lint_report import ReportOutcome, ReportSection, ReportViolation, WireStatus
+from .report import docs_url_of
 
 # A tier at the bottom of the scale takes everything left over.
 NO_THRESHOLD: Final[float] = 0.0
+
+#: A section bar's percentage, rounded for display.
+BAR_PRECISION: Final[int] = 1
+
+#: The reference type that points outside the standard — a PEP, an RFC,
+#: a spec. The "spec" type names a Miri document the check_id link
+#: already reaches, so surfacing it again would be a second route to
+#: the same page.
+REFERENCE_EXTERNAL: Final[str] = "external"
 
 
 class SectionTier(StrEnum):
@@ -165,6 +176,38 @@ class CheckRow(PresentationModel):
     core: bool = False
     docs_url: str = ""
 
+    @classmethod
+    def from_definition(
+        cls,
+        definition: CheckDefinition,
+        entry: ReportOutcome,
+        *,
+        detail: str,
+        core: bool,
+    ) -> CheckRow:
+        """One check's row, from its definition and its outcome.
+
+        Args:
+            definition: The check's canonical definition.
+            entry: Its outcome in this report.
+            detail: The renderer's one-line explanation of the status.
+            core: Whether the policy puts the check in the Miri Core
+                profile.
+
+        Returns:
+            The row, linking the check's page on the standard.
+        """
+        return cls(
+            check_id=definition.id,
+            name=definition.name,
+            level=definition.level.initial,
+            weight=definition.weight,
+            status=entry.status,
+            detail=detail,
+            core=core,
+            docs_url=docs_url_of(definition),
+        )
+
     @property
     def failed(self) -> bool:
         """Whether this check failed.
@@ -189,6 +232,18 @@ class Authority(PresentationModel):
 
     title: str = ""
     url: str = ""
+
+    @classmethod
+    def from_reference(cls, reference: CheckReference) -> Authority:
+        """The authority a definition's reference names.
+
+        Args:
+            reference: One entry of the definition's standards trail.
+
+        Returns:
+            Its title and where to read it.
+        """
+        return cls(title=reference.title, url=reference.url)
 
 
 class FailureCard(PresentationModel):
@@ -226,6 +281,46 @@ class FailureCard(PresentationModel):
     blocked_by: str = ""
     authorities: list[Authority] = Field(default_factory=list)
 
+    @classmethod
+    def from_definition(
+        cls,
+        definition: CheckDefinition,
+        entry: ReportOutcome,
+        *,
+        suggested_fix: str,
+        compliant: str,
+    ) -> FailureCard:
+        """One failed check's card, from its definition and its outcome.
+
+        Args:
+            definition: The check's canonical definition.
+            entry: Its outcome in this report.
+            suggested_fix: The definition's fix, already localized by the
+                renderer to the scored wheel.
+            compliant: The definition's compliant example, localized and
+                pretty-printed by the renderer.
+
+        Returns:
+            The card. `blocked_by` stays empty: only the caller knows
+            what else failed.
+        """
+        return cls(
+            check_id=definition.id,
+            name=definition.name,
+            level=definition.level.value,
+            severity=definition.severity.default.value,
+            violations=list(entry.violation_detail or []),
+            why=definition.long_description,
+            suggested_fix=suggested_fix,
+            compliant=compliant,
+            docs_url=docs_url_of(definition),
+            authorities=[
+                Authority.from_reference(reference)
+                for reference in definition.references
+                if reference.type == REFERENCE_EXTERNAL
+            ],
+        )
+
 
 class SectionBar(PresentationModel):
     """One section's bar in the score graph.
@@ -246,6 +341,27 @@ class SectionBar(PresentationModel):
     percent: float = 0.0
     tier: SectionTier = SectionTier.CRITICAL
     skipped: int = 0
+
+    @classmethod
+    def from_section(cls, section: ReportSection) -> SectionBar:
+        """One section's bar, from the report's section entry.
+
+        Args:
+            section: The report's section entry.
+
+        Returns:
+            The bar, with the percentage rounded for display and its tier
+            picked from the unrounded value.
+        """
+        percent = section.percent
+        return cls(
+            category=section.category,
+            earned=section.earned,
+            possible=section.possible,
+            percent=round(percent, BAR_PRECISION),
+            tier=SectionTier.for_percent(percent),
+            skipped=section.skipped,
+        )
 
 
 class SubstanceBar(PresentationModel):

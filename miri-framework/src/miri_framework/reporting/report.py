@@ -20,20 +20,23 @@ from ..config import current
 from ..constants import (
     CHECK_DOCS_BASE_URL,
     CHECK_DOCS_PAGE_SUFFIX,
-    CONFORMANCE_PROFILE_FULL,
     DEFAULT_HEALTH_PROFILE,
     HEALTH_METHOD_WEIGHTED_LINEAR,
 )
-from ..engine.findings import CheckOutcome, ScoreDisposition
+from ..engine.findings import CheckOutcome
 from ..engine.models import CheckDefinition
 from ..engine.policy import get_policy
 from ..engine.registry import CheckRegistry
 from ..json_types import JsonObject
 from ..scoring import score, section_scores
 from ..timestamps import utc_stamp
+
+# The two precisions moved beside `ReportOutcome.from_outcome`, which
+# rounds with them; re-exported because `reporting.report` is where
+# callers have always spelled them.
+from .lint_report import DENSITY_PRECISION as DENSITY_PRECISION
+from .lint_report import EARNED_PRECISION as EARNED_PRECISION
 from .lint_report import (
-    ConformanceDetail,
-    HealthDetail,
     LintReport,
     ReportArtifact,
     ReportChecklist,
@@ -42,22 +45,10 @@ from .lint_report import (
     ReportOutcome,
     ReportScores,
     ReportSection,
-    ReportViolation,
-    RowDelta,
     RunRecord,
     SubstanceMetrics,
-    WireStatus,
 )
 from .triage import failed_ids, first_move
-
-# Violation density is published to four decimal places.
-DENSITY_PRECISION: Final[int] = 4
-
-# Per-check earned weight, to the places the committee's own worked
-# examples carry. The column therefore sums to `scores.earned` within
-# rounding rather than exactly: the score is summed before rounding,
-# and a fixture comparing the two wants a tolerance, not equality.
-EARNED_PRECISION: Final[int] = 4
 
 
 def _core_conforming(must_failures: list[str]) -> bool:
@@ -149,126 +140,11 @@ def docs_url_of(definition: CheckDefinition) -> str:
     return docs_url_for(definition.id)
 
 
-def _report_outcome(
-    outcome: CheckOutcome, definition: CheckDefinition
-) -> ReportOutcome:
-    """One outcome as the report carries it.
-
-    Optional fields stay None so `exclude_none` omits them, which is
-    what the `if` guards around each `entry[...] = ...` did.
-
-    Args:
-        outcome: The check outcome.
-        definition: The check, supplying the integer weight that turns a
-            tier share into the weight it actually contributes.
-
-    Returns:
-        The report entry.
-    """
-    violations = len(outcome.violations) if outcome.violations else None
-    density = outcome.violation_density if outcome.population is not None else None
-    # What this check actually contributes to the conformance numerator,
-    # which is not the same as its earned tier share: the scorer credits
-    # a tiered check only when it PASSES, and a gate or a skip is in
-    # neither sum. Publishing the contribution rather than the share is
-    # what lets a reader add the column up and get `scores.earned`.
-    scored = (
-        outcome.disposition() is ScoreDisposition.SCORED
-        and outcome.is_passed()
-        and not definition.gates
-    )
-    earned = round(definition.weight * outcome.earned_share, EARNED_PRECISION)
-
-    return ReportOutcome(
-        id=outcome.check_id,
-        check_id=outcome.check_id,
-        status=WireStatus.of(outcome.status),
-        skip_reason=outcome.skip_reason,
-        blocker=outcome.blocker or None,
-        forfeited=True if outcome.disposition() is ScoreDisposition.FORFEITED else None,
-        tier_earned=outcome.tier_earned.value if outcome.tier_earned else None,
-        tiers_unassessable=[tier.value for tier in outcome.tiers_unassessable] or None,
-        evidence=outcome.evidence or None,
-        earned=earned if scored else None,
-        violations=violations,
-        violation_detail=[
-            ReportViolation.model_validate(detail)
-            for detail in outcome.violation_details()
-        ]
-        if outcome.violations
-        else None,
-        population=outcome.population,
-        violation_density=round(density, DENSITY_PRECISION)
-        if density is not None
-        else None,
-    )
-
-
-def _comparison(
-    earlier: LintReport | None,
-    substance: SubstanceMetrics | None,
-    record: RunRecord,
-) -> ReportComparison | None:
-    """What moved since an earlier report of the same package.
-
-    Args:
-        earlier: The prior report, when the caller supplied one.
-        substance: This run's coverage lenses.
-        record: This run's capabilities.
-
-    Returns:
-        The movement, or None when nothing was given to compare
-        against. Rows are reported by score change; a row carrying no
-        score on either side is not movement and is left out.
-    """
-    if earlier is None:
-        return None
-    now = {row.name: row for row in (substance.documents if substance else [])}
-    before = {
-        row.name: row
-        for row in (
-            earlier.scores.substance.documents if earlier.scores.substance else []
-        )
-    }
-    rows: list[RowDelta] = []
-    for name, row in now.items():
-        prior = before.get(name)
-        if prior is None or prior.score == row.score:
-            continue
-        if prior.score is None and row.score is None:
-            continue
-        rows.append(
-            RowDelta(
-                name=name,
-                before=-1.0 if prior.score is None else prior.score,
-                after=-1.0 if row.score is None else row.score,
-            )
-        )
-    owed_now = {name for name, row in now.items() if row.fix}
-    owed_before = {name for name, row in before.items() if row.fix}
-    return ReportComparison(
-        against=earlier.generated_at,
-        against_run=earlier.run,
-        # Capability drift makes the numbers incomparable: a run with
-        # execution assesses checks the other forfeited. Say so rather
-        # than presenting a delta that reads as progress.
-        comparable=(
-            earlier.run.execution == record.execution
-            and earlier.run.network == record.network
-        ),
-        conformance_before=earlier.scores.conformance,
-        denominator_before=earlier.scores.effective_denominator,
-        rows=sorted(rows, key=lambda item: item.before - item.after),
-        cleared=sorted(owed_before - owed_now),
-        newly_owed=sorted(owed_now - owed_before),
-    )
-
-
 def build_lint_report(
     outcomes: list[CheckOutcome],
     registry: CheckRegistry,
-    artifact_name: str,
-    artifact_version: str,
+    artifact_name: str | None = None,
+    artifact_version: str | None = None,
     purl: str | None = None,
     profile: str = DEFAULT_HEALTH_PROFILE,
     method: str | None = None,
@@ -290,14 +166,18 @@ def build_lint_report(
     Args:
         outcomes: One outcome per active check.
         registry: The vendored definitions and provenance.
-        artifact_name: Name of the linted artifact.
-        artifact_version: Version of the linted artifact.
-        purl: Package URL of the artifact, when known.
+        artifact_name: Name of the linted artifact; the artifact's own
+            when None.
+        artifact_version: Version of the linted artifact; the
+            artifact's own when None.
+        purl: Package URL of the artifact; the artifact's own when None.
         profile: Health profile to score under.
         method: Declared health method; baseline when None.
         artifact: The wheel's own description, when the caller read it.
-            Its name, version and purl are overwritten by the arguments
-            above, which stay authoritative.
+            A caller holding one passes it alone. A name, version or purl
+            given above overrides the artifact's own, so a caller that
+            has only the identity, such as `build_report`, still names
+            the artifact.
         substance: The coverage lenses, when measured.
         run: What this run could see — the capabilities two reports
             must share before their numbers may be compared.
@@ -310,6 +190,15 @@ def build_lint_report(
     """
     result = score(outcomes, registry, profile, method or HEALTH_METHOD_WEIGHTED_LINEAR)
     conformance = result.conformance
+    identity = {
+        field: value
+        for field, value in (
+            ("name", artifact_name),
+            ("version", artifact_version),
+            ("purl", purl),
+        )
+        if value is not None
+    }
     record = (run or RunRecord()).model_copy(
         update={"profile": profile, "method": method or HEALTH_METHOD_WEIGHTED_LINEAR}
     )
@@ -322,73 +211,28 @@ def build_lint_report(
         # Top-level mirror per lint-report-v1: non-empty means
         # non-conforming.
         must_failures=list(conformance.must_failures),
-        # The caller may hand over the wheel's own description; the
-        # name and version arguments stay authoritative either way,
-        # since `build_report` is published API and callers pass them.
-        artifact=(artifact or ReportArtifact()).model_copy(
-            update={
-                "name": artifact_name,
-                "version": artifact_version,
-                "purl": purl,
-            }
-        ),
-        checklist=ReportChecklist(
-            standard_version=registry.provenance.standard_version,
-            checklist_version=result.checklist_version,
-            checks_commit_sha=result.checks_commit_sha,
-            content_sha256=registry.provenance.content_sha256,
-            docs_base_url=CHECK_DOCS_BASE_URL,
-        ),
+        # The caller may hand over the wheel's own description; an
+        # identity argument, where given, overrides it, since
+        # `build_report` is published API and its callers pass them.
+        artifact=(artifact or ReportArtifact()).model_copy(update=identity),
+        checklist=ReportChecklist.from_provenance(registry.provenance, result),
         linter=ReportLinter(name=LINTER_NAME, version=_linter_version()),
         generated_at=utc_stamp(),
         run=record,
-        comparison=_comparison(compare_to, substance, record),
-        scores=ReportScores(
-            substance=substance,
-            conformance=conformance.score,
-            earned=conformance.earned,
-            effective_denominator=conformance.effective_denominator,
-            excluded=len(conformance.excluded),
-            forfeited=len(conformance.forfeited),
-            undetermined=len(conformance.undetermined),
-            health=result.health.score,
-            grade=conformance.band.value,
-            profile=CONFORMANCE_PROFILE_FULL,
-            is_conforming=conformance.is_conforming,
+        comparison=None
+        if compare_to is None
+        else ReportComparison.from_earlier(compare_to, substance, record),
+        scores=ReportScores.from_result(
+            result,
+            substance,
             core_conforming=_core_conforming(conformance.must_failures),
-            conformance_detail=ConformanceDetail(
-                score=conformance.score,
-                raw_score=conformance.raw_score,
-                is_conforming=conformance.is_conforming,
-                band=conformance.band.value,
-                must_failures=list(conformance.must_failures),
-                excluded=list(conformance.excluded),
-                forfeited=list(conformance.forfeited),
-                undetermined=list(conformance.undetermined),
-                earned=conformance.earned,
-                effective_denominator=conformance.effective_denominator,
-            ),
-            health_detail=HealthDetail(
-                score=result.health.score,
-                method=result.health.method,
-                profile=result.health.profile,
-                violation_count=result.health.violation_count,
-                parameters=result.health.parameters,
-            ),
         ),
         sections=[
-            ReportSection(
-                category=section.category,
-                earned=section.earned,
-                possible=section.possible,
-                passed=section.passed,
-                failed=section.failed,
-                skipped=section.skipped,
-            )
+            ReportSection.from_section(section)
             for section in section_scores(outcomes, registry)
         ],
         outcomes=[
-            _report_outcome(outcome, registry.get(outcome.check_id))
+            ReportOutcome.from_outcome(outcome, registry.get(outcome.check_id))
             for outcome in outcomes
         ],
     )

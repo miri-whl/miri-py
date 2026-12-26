@@ -136,3 +136,51 @@ class TestPublishingTheDescription:
         assert report.artifact.name == "authoritative"
         assert report.artifact.version == "9.9.9"
         assert report.artifact.summary == "kept"
+
+    def test_the_artifact_alone_names_the_report(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """A caller holding the artifact passes it, not its fields.
+
+        `score` passed `artifact.name, artifact.version` beside the
+        artifact itself; the identity now comes from the artifact when
+        no argument overrides it, and its own purl survives.
+
+        Args:
+            tmp_path: Where the wheel is built.
+            registry: The vendored registry.
+        """
+        wheel = build_wheel(tmp_path)
+        described = ReportArtifact(
+            name="from-artifact",
+            version="2.0.0",
+            purl="pkg:pypi/from-artifact@2.0.0",
+            summary="kept",
+        )
+
+        report = build_lint_report(
+            run_checks(wheel, registry), registry, artifact=described
+        )
+
+        assert report.artifact == described
+
+    def test_a_missing_identity_argument_keeps_the_artifacts_own(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """Only the identity arguments given override the artifact.
+
+        Args:
+            tmp_path: Where the wheel is built.
+            registry: The vendored registry.
+        """
+        wheel = build_wheel(tmp_path)
+
+        report = build_lint_report(
+            run_checks(wheel, registry),
+            registry,
+            artifact_version="3.0.0",
+            artifact=ReportArtifact(name="kept-name", version="0.0.1"),
+        )
+
+        assert report.artifact.name == "kept-name"
+        assert report.artifact.version == "3.0.0"

@@ -44,20 +44,18 @@ from .pdf_summary import (  # noqa: F401 - re-exported dotted paths
     LEVEL_MUST_INITIAL,
     _against,
     _core_line,
-    _section_bar,
     _section_bars,
     _substance_bars,
     _verdict_line,
 )
+from .presentation import REFERENCE_EXTERNAL as REFERENCE_EXTERNAL
 from .presentation import (
-    Authority,
     CategoryTable,
     CheckRow,
     EnvironmentalSkip,
     FailureCard,
     SkipSummary,
 )
-from .report import docs_url_of
 from .triage import (  # noqa: F401 - re-exported dotted paths
     _EXAMPLE_NAME_PATTERN,
     _EXAMPLE_PURL_PATTERN,
@@ -70,12 +68,6 @@ from .triage import cascade_root as _cascade_root  # noqa: F401
 from .triage import failed_ids as _failed_ids
 from .triage import first_move as _first_move
 from .triage import localize as _localize
-
-#: The reference type that points outside the standard — a PEP, an RFC,
-#: a spec. The "spec" type names a Miri document the check_id link
-#: already reaches, so surfacing it again would be a second route to
-#: the same page.
-REFERENCE_EXTERNAL: Final[str] = "external"
 
 TEMPLATE_PACKAGE: Final[str] = "miri_py.features.score.engine"
 TEMPLATE_DIR: Final[str] = "templates"
@@ -254,21 +246,11 @@ def _failure_card(
         The card. `blocked_by` is filled in by the caller, which is the
         only place that knows what else failed.
     """
-    return FailureCard(
-        check_id=definition.id,
-        name=definition.name,
-        level=definition.level.value,
-        severity=definition.severity.default.value,
-        violations=list(entry.violation_detail or []),
-        why=definition.long_description,
+    return FailureCard.from_definition(
+        definition,
+        entry,
         suggested_fix=_localize(definition.suggested_fix, artifact),
         compliant=_format_target(_localize(definition.examples.compliant, artifact)),
-        docs_url=docs_url_of(definition),
-        authorities=[
-            Authority(title=reference.title, url=reference.url)
-            for reference in definition.references
-            if reference.type == REFERENCE_EXTERNAL
-        ],
     )
 
 
@@ -363,15 +345,11 @@ def _check_row(
     Returns:
         The row.
     """
-    return CheckRow(
-        check_id=definition.id,
-        name=definition.name,
-        level=definition.level.initial,
-        weight=definition.weight,
-        status=entry.status,
+    return CheckRow.from_definition(
+        definition,
+        entry,
         detail=_outcome_detail(entry, artifact) or vacuous_note,
         core=definition.id in get_policy().core_profile,
-        docs_url=docs_url_of(definition),
     )
 
 
