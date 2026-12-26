@@ -314,6 +314,51 @@ class MachineError(BaseModel):
         """
         return None if value == {} else value
 
+    @classmethod
+    def for_code(
+        cls,
+        code: ErrorCode,
+        message: str,
+        *,
+        details: JsonObject | None = None,
+        suggestions: list[str] | None = None,
+        command: str = "",
+        legacy_code: ErrorCode | None = None,
+    ) -> "MachineError":
+        """The error object for a failure, with what the code implies filled in.
+
+        Retryability comes from the code, and so do the suggestions unless
+        the caller supplies better ones. This is the one place both are
+        derived, so the CLI's envelope and a service failure's cannot
+        disagree about them.
+
+        Args:
+            code: The stable machine error code.
+            message: Human-facing explanation; free to change between releases.
+            details: Optional structured context for the error.
+            suggestions: Caller-supplied next actions; when omitted they are
+                derived from the code and message.
+            command: The invoked command, used to make derived suggestions
+                name the real surface.
+            legacy_code: The name a caller knew this failure by, when the
+                code alone cannot say it (§7).
+
+        Returns:
+            The `error` object of the failure envelope.
+        """
+        return cls(
+            code=code,
+            legacy_code=legacy_code,
+            message=message,
+            retryable=code.is_retryable(),
+            suggestions=(
+                suggestions
+                if suggestions is not None
+                else code.suggestions_for(message, command)
+            ),
+            details=details,
+        )
+
     def to_wire(self) -> JsonObject:
         """Serialize for the wire, omitting empty details.
 
@@ -462,13 +507,15 @@ def guard_expected_version(
     if not expected or not actual or expected == actual:
         return
     emit_error(
-        ErrorCode.CONFLICT,
-        (
-            f"{target} records version {actual}, not the {expected} you "
-            "expected — it changed since you last read it, and nothing "
-            "was written"
+        MachineError.for_code(
+            ErrorCode.CONFLICT,
+            (
+                f"{target} records version {actual}, not the {expected} you "
+                "expected — it changed since you last read it, and nothing "
+                "was written"
+            ),
+            command=command,
         ),
-        command=command,
         exit_code=EXIT_CONFLICT,
     )
 
@@ -521,49 +568,22 @@ def build_error_envelope(error: MachineError) -> JsonObject:
     }
 
 
-def emit_error(
-    code: ErrorCode,
-    message: str,
-    exit_code: int = 1,
-    details: JsonObject | None = None,
-    suggestions: list[str] | None = None,
-    command: str = "",
-    legacy_code: ErrorCode | None = None,
-) -> NoReturn:
+def emit_error(error: MachineError, exit_code: int = 1) -> NoReturn:
     """Print a failure envelope on the machine channel and exit.
 
     Shape per MIRI-CLI-013/014: {"ok": false, "error": {"code", "message",
     "retryable", "suggestions"}} with the top-level schema_version stamp.
-    Retryability comes from the code; suggestions are derived from this
-    failure unless the caller supplies better ones.
+    It takes the error object whole, so a caller holding one passes it
+    rather than its fields; `MachineError.for_code` builds one from a code
+    and a message.
 
     Args:
-        code: The stable machine error code.
-        message: Human-facing explanation; free to change between releases.
+        error: The `error` object to publish.
         exit_code: Process exit code to terminate with.
-        details: Optional structured context for the error.
-        suggestions: Caller-supplied next actions; when omitted they are
-            derived from the code and message.
-        command: The invoked command, used to make derived suggestions
-            name the real surface.
-        legacy_code: The name a caller knew this failure by, when the
-            code alone cannot say it (§7).
 
     Returns:
         Never returns; the process exits.
     """
-    error = MachineError(
-        code=code,
-        legacy_code=legacy_code,
-        message=message,
-        retryable=code.is_retryable(),
-        suggestions=(
-            suggestions
-            if suggestions is not None
-            else code.suggestions_for(message, command)
-        ),
-        details=details or {},
-    )
     document = build_error_envelope(error)
     click.echo(json.dumps(document, indent=2, ensure_ascii=False, default=str))
     sys.exit(exit_code)

@@ -82,9 +82,9 @@ def validate(
         if miri_ctx.verbose:
             console.print_exception()
         if json_mode:
-            from miri_framework.cli.output import ErrorCode, emit_error
+            from miri_framework.cli.output import ErrorCode, MachineError, emit_error
 
-            emit_error(ErrorCode.VALIDATION_ERROR, str(e))
+            emit_error(MachineError.for_code(ErrorCode.VALIDATION_ERROR, str(e)))
         console.print(f"❌ [red]Validation error: {e}[/red]")
         ctx.exit(1)
 

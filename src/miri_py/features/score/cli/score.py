@@ -14,6 +14,7 @@ from rich.console import Console
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.output import (
     ErrorCode,
+    MachineError,
     OutputFormat,
     emit_error,
     emit_success,
@@ -23,6 +24,7 @@ from miri_framework.cli.output import (
 
 from ....constants.cli import ENV_FLAG_ENABLED, ENV_MIRI_EXECUTE
 from ....core.service import ServiceError
+from ....core.service_bridge import emit_service_error
 from ..engine import (
     CheckRegistry,
 )
@@ -39,6 +41,7 @@ from ..engine.constants import (
 )
 from ..engine.lint_report import (
     LintReport,
+    ReportArtifact,
 )
 from ..service.execution import (
     ExecutionConsent,
@@ -298,20 +301,9 @@ def score(
     report, registry, artifact = run.report, run.registry, run.artifact
 
     if selected is OutputFormat.PDF:
-        _write_pdf(
-            ctx,
-            miri_ctx,
-            console,
-            report,
-            registry,
-            output,
-            artifact.name,
-            artifact.version,
-        )
+        _write_pdf(ctx, miri_ctx, console, report, registry, output, artifact)
     elif selected is OutputFormat.HTML:
-        _write_html(
-            miri_ctx, console, report, registry, output, artifact.name, artifact.version
-        )
+        _write_html(miri_ctx, console, report, registry, output, artifact)
     elif selected is OutputFormat.JSON:
         _write_json(miri_ctx, console, report, output)
     elif not miri_ctx.quiet:
@@ -353,12 +345,7 @@ def _fail(
         Never returns; the process exits.
     """
     if machine:
-        emit_error(
-            error.code,
-            error.message,
-            exit_code=error.exit_code,
-            legacy_code=error.legacy_code,
-        )
+        emit_service_error(error)
     console.print(f"[red]✗ {error.message}[/red]")
     ctx.exit(error.exit_code)
 
@@ -423,8 +410,7 @@ def _write_pdf(
     report: LintReport,
     registry: CheckRegistry,
     output: Path | None,
-    name: str,
-    version: str,
+    artifact: ReportArtifact,
 ) -> None:
     """Render the report as a PDF.
 
@@ -435,17 +421,20 @@ def _write_pdf(
         report: The score report.
         registry: The check definitions.
         output: Where to write, when the caller named a path.
-        name: The distribution name, for the default filename.
-        version: Its version, likewise.
+        artifact: The wheel scored, whose name and version make the
+            default filename.
     """
     from ..engine.pdf_report import PdfRenderError, render_pdf
 
-    target = output or Path(f"{name}-{version}{PDF_REPORT_SUFFIX}")
+    target = output or Path(f"{artifact.name}-{artifact.version}{PDF_REPORT_SUFFIX}")
     try:
         render_pdf(report, registry, target)
     except PdfRenderError as failure:
         if miri_ctx.json_output:
-            emit_error(ErrorCode.RENDER_FAILED, str(failure), exit_code=2)
+            emit_error(
+                MachineError.for_code(ErrorCode.RENDER_FAILED, str(failure)),
+                exit_code=2,
+            )
         console.print(f"[red]{failure}[/red]")
         ctx.exit(2)
 
@@ -459,8 +448,7 @@ def _write_html(
     report: LintReport,
     registry: CheckRegistry,
     output: Path | None,
-    name: str,
-    version: str,
+    artifact: ReportArtifact,
 ) -> None:
     """Write the report as a standalone HTML file.
 
@@ -475,12 +463,12 @@ def _write_html(
         report: The score report.
         registry: The check definitions.
         output: Where to write, when the caller named a path.
-        name: The distribution name, for the default filename.
-        version: Its version, likewise.
+        artifact: The wheel scored, whose name and version make the
+            default filename.
     """
     from ..engine.pdf_report import render_html
 
-    target = output or Path(f"{name}-{version}{HTML_REPORT_SUFFIX}")
+    target = output or Path(f"{artifact.name}-{artifact.version}{HTML_REPORT_SUFFIX}")
     target.write_text(render_html(report, registry), encoding="utf-8")
 
     if not miri_ctx.quiet and not miri_ctx.json_output:

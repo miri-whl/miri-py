@@ -21,9 +21,10 @@ from typing import Final
 
 import click
 
-from miri_framework.cli.output import emit_error, json_output_option
+from miri_framework.cli.output import json_output_option
 
 from ....core.service import ServiceError
+from ....core.service_bridge import emit_service_error
 from ..service.trigger import respond_to_event
 
 COMMAND_NAME: Final[str] = "trigger"
@@ -57,14 +58,6 @@ def trigger(ctx: click.Context, event: str) -> bool:
         # Always the JSON envelope, never the terminal form
         # `report_service_error` prints without --json: the caller is a
         # binding parsing stdout.
-        emit_error(
-            error.code,
-            error.message,
-            exit_code=error.exit_code,
-            details=error.details,
-            suggestions=error.suggestions,
-            command=COMMAND_NAME,
-            legacy_code=error.legacy_code,
-        )
+        emit_service_error(error, COMMAND_NAME)
     click.echo(json.dumps(response.to_wire()))
     return True

@@ -107,6 +107,20 @@ def _display(console: Console, *, transient: bool) -> Progress:
     )
 
 
+def emit_service_error(error: ServiceError, command: str = "") -> NoReturn:
+    """Print a service failure as the error envelope and exit.
+
+    Args:
+        error: The failure the service raised.
+        command: The invoked command, so derived suggestions name the real
+            surface.
+
+    Returns:
+        Never returns; the process exits with the error's exit code.
+    """
+    emit_error(error.machine_error(command), exit_code=error.exit_code)
+
+
 def report_service_error(
     miri_ctx: MIRIContext, error: ServiceError, command: str
 ) -> NoReturn:
@@ -121,15 +135,7 @@ def report_service_error(
         Never returns; the process exits with the error's exit code.
     """
     if miri_ctx.json_output:
-        emit_error(
-            error.code,
-            error.message,
-            exit_code=error.exit_code,
-            details=error.details,
-            suggestions=error.suggestions,
-            command=command,
-            legacy_code=error.legacy_code,
-        )
+        emit_service_error(error, command)
     miri_ctx.console.print(f"[red]✗ {escape(error.message)}[/red]")
     for suggestion in error.machine_error(command).suggestions:
         miri_ctx.console.print(f"  [dim]→ {escape(suggestion)}[/dim]")

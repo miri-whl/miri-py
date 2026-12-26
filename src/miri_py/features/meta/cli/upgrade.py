@@ -6,6 +6,7 @@ import click
 
 from miri_framework.cli.output import (
     ErrorCode,
+    MachineError,
     emit_error,
     expected_version_option,
     json_output_option,
@@ -61,14 +62,16 @@ def upgrade_metadata(
     click.echo(deprecation_warning("upgrade-metadata"), err=True)
     target = target_version or get_registry().provenance.standard_version
     emit_error(
-        ErrorCode.NOT_IMPLEMENTED,
-        (
-            f"upgrade-metadata cannot migrate {package_path} to "
-            f"{target}: no migration is implemented in this release"
-        ),
-        command="upgrade-metadata",
-        suggestions=[
-            "run `miri generate` to rewrite every metadata document from source",
-            "run `miri score` to see which checks the current metadata fails",
-        ],
+        MachineError.for_code(
+            ErrorCode.NOT_IMPLEMENTED,
+            (
+                f"upgrade-metadata cannot migrate {package_path} to "
+                f"{target}: no migration is implemented in this release"
+            ),
+            command="upgrade-metadata",
+            suggestions=[
+                "run `miri generate` to rewrite every metadata document from source",
+                "run `miri score` to see which checks the current metadata fails",
+            ],
+        )
     )
