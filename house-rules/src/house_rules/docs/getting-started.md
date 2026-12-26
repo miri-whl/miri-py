@@ -9,13 +9,13 @@ In a Poetry project:
 
 ```toml
 [tool.poetry.group.dev.dependencies]
-house-rules = {git = "<miri-py's remote>", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}
+house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}
 ```
 
 In a setuptools project installed with pip, in the `dev` extra:
 
 ```toml
-dev = ["house-rules @ git+<miri-py's remote>@house-rules-v0.1.0#subdirectory=house-rules"]
+dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.1.0#subdirectory=house-rules"]
 ```
 
 Then check it runs:

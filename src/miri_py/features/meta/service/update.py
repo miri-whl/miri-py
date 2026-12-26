@@ -7,9 +7,10 @@ running version against the advisory sources `--describe` declares
 authoritative. Nothing here prints: the warnings a person should see come
 back beside the payload, and each front decides where they go.
 
-The manifest is GitHub's latest-release document for miri's private
-repository, so it answers only with a token. One read from GH_TOKEN or
-GITHUB_TOKEN is sent to that host and to no other.
+The manifest is GitHub's latest-release document for miri's repository,
+which is public, so it answers without a token. A token read from GH_TOKEN
+or GITHUB_TOKEN, when one is set, raises GitHub's rate limit; it is sent to
+that host and to no other.
 """
 
 from __future__ import annotations

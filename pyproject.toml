@@ -429,7 +429,7 @@ version = "0.12.0"
 exclude = ["features/*/cli.py", "features/*/cli/*"]
 
 # What lifecycle.json says about where miri comes from. miri is on no
-# index: it is installed from its private repository's releases, so the
+# index: it is installed from its repository's GitHub releases, so the
 # PyPI defaults the generator otherwise writes were all false (J7 left
 # this open). Standard 0.10.0 gave such a wheel a truthful shape: a
 # pkg:generic purl naming the repository, that repository as the

@@ -9,21 +9,21 @@ This page is for engineers adopting the package in another repo. The full user g
 
 ## Install
 
-house-rules lives in a folder of miri-py, and installing it needs read access to miri-py's remote. Add the package as a
-development dependency pinned to a release tag. Make that change in a PR of its own at a quiet moment, because `poetry
+house-rules lives in a folder of miri-py, a public repository, so it installs from git with no login or token. Add
+the package as a development dependency pinned to a release tag. Make that change in a PR of its own at a quiet moment, because `poetry
 install` downgrades anything newer than the lock.
 
 In a Poetry project:
 
 ```toml
 [tool.poetry.group.dev.dependencies]
-house-rules = {git = "<miri-py's remote>", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}
+house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}
 ```
 
 In a setuptools project installed with pip, in the `dev` extra:
 
 ```toml
-dev = ["house-rules @ git+<miri-py's remote>@house-rules-v0.1.0#subdirectory=house-rules"]
+dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.1.0#subdirectory=house-rules"]
 ```
 
 The package needs Python 3.11 or later. It installs a pinned `ast-grep-cli`, about 9 MB on Linux. That wheel has no
