@@ -3,7 +3,16 @@
 What each release of house-rules changed, newest first. [Upgrading](src/house_rules/docs/upgrading.md) says how a
 release can change what `check` counts.
 
-**0.1.1**, prepared on December 25, 2026, and not tagged yet. It adds one rule, `record-spill`, so `check` fails until
+**0.1.2**, prepared on December 26, 2026. `record-spill` finds less than in 0.1.1, so its revision stays at 1 and
+no ceiling goes stale. A repo whose count falls sees `check` say to lower its ceiling.
+
+- `record-spill` skips a classmethod's `cls(...)` whatever the method is named. 0.1.1 skipped a copy only inside a
+  function named `from_*`, so a repo that names its constructors `of`, `load` or `at` had each of them counted.
+  `from_*` still covers plain functions and copies into another class.
+- The `record-spill` note says how a repo that allows no ignore comments handles a call into code it doesn't own: it
+  lists the module whose job is that boundary under `[exempt]` in `house-rules.toml`.
+
+**0.1.1**, tagged `house-rules-v0.1.1` on December 26, 2026. It adds one rule, `record-spill`, so `check` fails until
 a repo runs `house-rules baseline record-spill` and commits the ceiling. No other rule finds more than in 0.1.0, so
 every revision stays at 1 and no other ceiling goes stale. A count can fall, and `check` then says to lower its
 ceiling.
@@ -11,9 +20,8 @@ ceiling.
 - New rule, `record-spill`, a warning at revision 1: a call that passes two or more fields of one object as separate
   arguments, such as `distance_m(a.lat, a.lon, b.lat, b.lon)` or `Anchor(x=offset.east_m, y=offset.north_m)`. The
   values a record kept together under names become positions, and two of one type can be swapped with no error. It
-  skips owners that are rarely records, logging, formatting and collection calls, a classmethod's `cls(...)` whatever
-  the method is named, and any call inside a `from_*` function, where its note says the copy belongs. A repo that
-  allows no ignore comments exempts a boundary module instead.
+  skips owners that are rarely records, logging, formatting and collection calls, and the copy inside a `from_*`
+  constructor, where its note says the copy belongs.
 - The bug box in each rule's drawing is white inside a red border. Its pale red fill read as pink.
 
 - `any-in-annotation` leaves a plain `object` alone where Python fixes the type: `*args` and `**kwargs` under any
