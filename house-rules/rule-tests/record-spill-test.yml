@@ -18,6 +18,11 @@ valid:
         @classmethod
         def from_offset(cls, offset):
             return cls(x_east_m=offset.east_m, y_north_m=offset.north_m)
+  - |
+    class Anchor:
+        @classmethod
+        def of(cls, offset):
+            return cls(x_east_m=offset.east_m, y_north_m=offset.north_m)
 invalid:
   - "gap = distance_m(depot.lat, depot.lon, truck.lat, truck.lon)"
   - "emit_error(error.code, error.message, exit_code=error.exit_code)"
@@ -26,3 +31,8 @@ invalid:
   - "write_pdf(path, artifact.name, artifact.version)"
   - "gap = distance_m(self.lat, self.lon, other.lat, other.lon)"
   - "fail(errno.ENOENT, errno.EEXIST, span.start, span.end)"
+  - |
+    class Anchor:
+        @classmethod
+        def of(cls, offset):
+            return Other(x_east_m=offset.east_m, y_north_m=offset.north_m)

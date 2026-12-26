@@ -42,6 +42,48 @@ snapshots:
       style: secondary
       start: 40
       end: 64
+  "class Anchor:\n    @classmethod\n    def of(cls, offset):\n        return Other(x_east_m=offset.east_m, y_north_m=offset.north_m)\n":
+    labels:
+    - source: Other(x_east_m=offset.east_m, y_north_m=offset.north_m)
+      style: primary
+      start: 71
+      end: 126
+    - source: offset
+      style: secondary
+      start: 111
+      end: 117
+    - source: north_m
+      style: secondary
+      start: 118
+      end: 125
+    - source: offset.north_m
+      style: secondary
+      start: 111
+      end: 125
+    - source: offset
+      style: secondary
+      start: 86
+      end: 92
+    - source: east_m
+      style: secondary
+      start: 93
+      end: 99
+    - source: offset.east_m
+      style: secondary
+      start: 86
+      end: 99
+    - source: x_east_m=offset.east_m
+      style: secondary
+      start: 77
+      end: 99
+    - source: y_north_m=offset.north_m
+      style: secondary
+      start: 101
+      end: 125
+    - source: y_north_m=offset.north_m
+      style: secondary
+      start: 101
+      end: 125
   "emit_error(error.code, error.message, exit_code=error.exit_code)":
     labels:
     - source: emit_error(error.code, error.message, exit_code=error.exit_code)
