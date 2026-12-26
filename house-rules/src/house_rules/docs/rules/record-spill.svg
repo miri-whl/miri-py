@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 760 620" width="760" height="620" xmlns="http://www.w3.org/2000/svg" role="img" font-family="-apple-system,Helvetica,Arial,sans-serif">
+  <rect width="760" height="620" fill="#ffffff"/>
+  <defs><marker id="call" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7080"/></marker></defs>
+  <title>The call path record-spill stops. The finding: two points taken apart into four floats. This caller swaps the truck&#x27;s latitude and longitude. All four are floats, so the type checker accepts the swap. The distance is measured to a point in the wrong place, so the truck is never marked arrived and no error is raised. Give the record the method. Callers ask a point for its distance to another, and no call along the way takes a point apart.</title>
+  <path d="M380,90 L380,138" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#call)"/>
+  <text x="392" y="118" font-size="11.5" font-weight="400" fill="#6b7080" text-anchor="start" font-family="Menlo,Consolas,monospace">lat2=truck.lon</text>
+  <path d="M380,215 L380,263" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#call)"/>
+  <text x="392" y="243" font-size="11.5" font-weight="400" fill="#6b7080" text-anchor="start" font-family="Menlo,Consolas,monospace">gap: wrong distance</text>
+  <rect x="16" y="16" width="728" height="74" rx="7" fill="#fbf6ec" stroke="#b9852a" stroke-width="1.3"/>
+  <text x="27" y="38" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">gap = distance_m(depot.lat, depot.lon, truck.lon, truck.lat)</text>
+  <text x="27" y="60" font-size="12" font-weight="400" fill="#7a5410" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">The finding: two points taken apart into four floats. This caller swaps the truck&#x27;s latitude and</text>
+  <text x="27" y="75" font-size="12" font-weight="400" fill="#7a5410" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">longitude.</text>
+  <rect x="16" y="140" width="728" height="75" rx="7" fill="#f5f5f7" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="27" y="162" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">def distance_m(lat1: float, lon1: float,</text>
+  <text x="27" y="178" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">               lat2: float, lon2: float) -&gt; float: ...</text>
+  <text x="27" y="200" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">All four are floats, so the type checker accepts the swap.</text>
+  <rect x="16" y="265" width="728" height="90" rx="7" fill="#ffffff" stroke="#c8102e" stroke-width="1.3"/>
+  <text x="27" y="287" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">if gap &lt; GEOFENCE_M:</text>
+  <text x="27" y="303" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    mark_arrived(truck)</text>
+  <text x="27" y="325" font-size="12" font-weight="400" fill="#c8102e" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">The distance is measured to a point in the wrong place, so the truck is never marked arrived and no error</text>
+  <text x="27" y="340" font-size="12" font-weight="400" fill="#c8102e" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">is raised.</text>
+  <text x="16" y="394" font-size="13" font-weight="700" fill="#2d7a4f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">The fix</text>
+  <rect x="16" y="402" width="728" height="202" rx="7" fill="#eef7f1" stroke="#2d7a4f" stroke-width="1.3"/>
+  <text x="27" y="424" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">@dataclass(frozen=True)</text>
+  <text x="27" y="440" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">class Point:</text>
+  <text x="27" y="456" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    lat: float</text>
+  <text x="27" y="472" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    lon: float</text>
+  <text x="27" y="488" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace"></text>
+  <text x="27" y="504" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    def distance_m(self, other: &quot;Point&quot;) -&gt; float:</text>
+  <text x="27" y="520" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">        return haversine_m(self, other)</text>
+  <text x="27" y="536" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace"></text>
+  <text x="27" y="552" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">gap = depot.point.distance_m(truck.point)</text>
+  <text x="27" y="574" font-size="12" font-weight="400" fill="#2d7a4f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Give the record the method. Callers ask a point for its distance to another, and no call along the way</text>
+  <text x="27" y="589" font-size="12" font-weight="400" fill="#2d7a4f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">takes a point apart.</text>
+</svg>

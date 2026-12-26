@@ -52,13 +52,14 @@ From now on `house-rules check` passes while every count stays at or under its c
 trees, with the shipped rules alone, it prints:
 
 ```
-house-rules 0.1.1: 6 rules, 6 on
+house-rules 0.1.1: 7 rules, 7 on
   any-in-annotation: 10 of 10 (within-ceiling)
   bare-container-annotation: 34 of 34 (within-ceiling)
   enum-no-str-alias: 7 of 7 (within-ceiling)
-  isinstance-shape-test: 109 of 109 (within-ceiling)
+  isinstance-shape-test: 108 of 108 (within-ceiling)
   nested-if-in-loop: 3 of 3 (within-ceiling)
   raw-json-dict: 0 of 0 (within-ceiling)
+  record-spill: 99 of 99 (within-ceiling)
 house-rules: check passed
 ```
 

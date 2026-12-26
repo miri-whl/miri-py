@@ -20,14 +20,17 @@ into a failed build.
 
 ## What is where
 
+Each folder below that holds pages has its own `README.md`, which lists every page in it with a line on what it is for.
+
 | Path | For | Holds |
 |---|---|---|
 | `index.md` | a new reader | the landing page: what miri-py is, and the first command to run |
 | `install.md` | anyone installing | the three installable parts and how to get each. **Authoritative on installation**, including the fact that miri-py is not on PyPI |
-| `guides/` | people using miri-py | task guides, each named for the job it does. `guides/index.md` is the overview |
-| `development/` | contributors | working on miri-py itself: environment, adding a check, where metadata is written |
-| `project/` | contributors | how the thing is built. `architecture.md` for the pipelines, `directory-structure.md` for the repository map |
-| `validation/` | us | a draft experiment protocol, marked draft and not frozen |
+| [`guides/`](guides/README.md) | people using miri-py | task guides, each named for the job it does. `guides/index.md` is the overview |
+| [`house-rules/`](house-rules/README.md) | people using house-rules | a symlink per page to the guide the house-rules wheel ships, and a README that links each one |
+| [`development/`](development/README.md) | contributors | working on miri-py itself: environment, adding a check, where metadata is written |
+| [`project/`](project/README.md) | contributors | how the thing is built. `architecture.md` for the pipelines, `directory-structure.md` for the repository map |
+| [`validation/`](validation/README.md) | us | a draft experiment protocol, marked draft and not frozen |
 | `assets/`, `stylesheets/`, `javascripts/` | the site | logo, theme CSS, diagram rendering |
 
 ## Which page wins

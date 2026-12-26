@@ -277,6 +277,12 @@ jobs:
       # It can't tell a guard from real branching, so it holds a ceiling
       # rather than zero.
       #
+      # record-spill, a warning: a call that passes two or more fields of
+      # one record as separate arguments, so the names the record gave them
+      # become positions a caller can swap. The fix is to pass the record,
+      # give it the method, or write the copy once as a `from_*`
+      # constructor. 99 at its first count, on 2026-12-26.
+      #
       # outcome-status-compare, miri-py's own rule in .house-rules/rules/:
       # a check's outcome answers passed, failed and skipped, so code that
       # compares its status with `OutcomeStatus` re-derives what it says.

@@ -35,6 +35,12 @@
       "revision": 1,
       "severity": "warning",
       "replaces": "nothing; holds the arrow anti-pattern rule from miri-py's engineering standards"
+    },
+    {
+      "id": "record-spill",
+      "revision": 1,
+      "severity": "warning",
+      "replaces": "nothing; new in house-rules 0.1.1"
     }
   ]
 }
