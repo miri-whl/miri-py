@@ -47,6 +47,10 @@ PROBLEM_EXIT: Final[str] = "{flag} exited {code}"
 PROBLEM_NOT_JSON: Final[str] = "{flag} printed no JSON document (starts: {start!r})"
 PROBLEM_NO_COMMANDS: Final[str] = "{flag} lists no commands"
 PROBLEM_NO_PREVIOUS: Final[str] = "the previous release's --describe {path} {reason}"
+#: Why a saved file is not JSON, by position only: the file is the
+#: project's, and its words are not repeated in miri's own message
+#: (MCP Conformance §5.2).
+REASON_NOT_JSON: Final[str] = "is not JSON ({error} at line {line}, column {column})"
 PROBLEM_TIMED_OUT: Final[str] = (
     "did not finish in {seconds:g} s with stdin closed, so it is waiting for "
     "input or hung"
@@ -275,6 +279,15 @@ def load_previous(path: Path) -> DescribeReading:
             problem=PROBLEM_NO_PREVIOUS.format(
                 path=path, reason=f"cannot be read: {error}"
             )
+        )
+    try:
+        json.loads(text)
+    except json.JSONDecodeError as error:
+        reason = REASON_NOT_JSON.format(
+            error=error.msg, line=error.lineno, column=error.colno
+        )
+        return DescribeReading(
+            problem=PROBLEM_NO_PREVIOUS.format(path=path, reason=reason)
         )
     return read_describe(text, flag=str(path))
 

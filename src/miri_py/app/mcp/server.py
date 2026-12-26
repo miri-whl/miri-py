@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import functools
 import inspect
-import json
 import logging
 import typing
 from collections.abc import Callable
@@ -37,6 +36,7 @@ from miri_framework.cli.output import (
 from ..._version import package_version
 from ...core.json_types import JsonObject
 from ...core.mcp.background import MESSAGE_CRASHED, as_document
+from ...core.mcp.origin import Relaying, blocks
 from ...core.mcp.workspace import Workspace
 from ...core.service import ServiceError
 from .clientconfig import SERVER_NAME
@@ -65,18 +65,29 @@ ENVELOPE_OK: Final[str] = "ok"
 INSTRUCTIONS: Final[str] = load(Text.INSTRUCTIONS)
 
 
-def _result(document: JsonObject) -> CallToolResult:
+def _result(document: JsonObject, relaying: Relaying | None = None) -> CallToolResult:
     """A tool result carrying one document, as structured content and as text.
+
+    Every content block carries its origin marker (MCP Conformance §5.2).
+    The first is the server's: the JSON the command prints, with a pointer
+    in place of each string the server relayed rather than wrote. Each
+    relayed string follows in a block of its own, marked with where it
+    came from. The structured content is the document whole.
 
     Args:
         document: The success or failure document.
+        relaying: How it splits by author; None when the server wrote all
+            of it.
 
     Returns:
-        The result; its text is the JSON the command prints, and it is an
-        error exactly when the document says `ok: false`.
+        The result; it is an error exactly when the document says
+        `ok: false`.
     """
     return CallToolResult(
-        content=[TextContent(type="text", text=json.dumps(document))],
+        content=[
+            TextContent(type="text", text=block.text, meta=block.origin.as_meta())
+            for block in blocks(document, relaying)
+        ],
         structured_content=document,
         is_error=document.get(ENVELOPE_OK) is False,
     )
@@ -115,7 +126,7 @@ def _as_tool(spec: ToolSpec, workspace: Workspace) -> Callable[..., CallToolResu
     @functools.wraps(answer)
     def tool(**arguments: JsonValue) -> CallToolResult:
         try:
-            return _result(as_document(answer(workspace, **arguments)))
+            document = as_document(answer(workspace, **arguments))
         except ServiceError as error:
             return _result(build_error_envelope(_machine_error(error, spec)))
         except Exception:
@@ -124,6 +135,8 @@ def _as_tool(spec: ToolSpec, workspace: Workspace) -> Callable[..., CallToolResu
                 code=ErrorCode.INTERNAL_ERROR, message=MESSAGE_CRASHED
             )
             return _result(build_error_envelope(crashed))
+        relaying = spec.relays(document, arguments) if spec.relays else None
+        return _result(document, relaying)
 
     return _carry_parameters(tool, answer)
 

@@ -704,7 +704,7 @@ markers = {main = "extra == \"mcp\" and sys_platform != \"emscripten\""}
 [[package]]
 name = "house-rules"
 version = "0.1.0"
-description = "Shared ast-grep house rules for miri-py, arghos and wayfinder, and a runner that holds each rule at a per-repo ceiling."
+description = "House rules for Python as ast-grep rules, and a runner that holds each rule at a per-repo ceiling."
 optional = false
 python-versions = ">=3.11"
 groups = ["dev"]

@@ -17,8 +17,10 @@ import anyio
 from mcp import Client
 from mcp.types import CallToolResult
 
+from miri_framework.json_types import JsonValue
 from miri_py.app.mcp import Workspace, WorkspaceSource
 from miri_py.app.mcp.server import build_server
+from miri_py.core.mcp.origin import ORIGIN_KEY, RELAYED_POINTER
 
 T = TypeVar("T")
 
@@ -77,7 +79,49 @@ def document(
     result = call(project, name, arguments)
     body = result.structured_content
     assert body is not None, result.content
-    first = result.content[0]
-    assert json.loads(getattr(first, "text", "")) == body
+    assert reassembled(result) == body
     assert result.is_error is (body.get("ok") is False)
     return body
+
+
+def _put_back(value: JsonValue, pointers: dict[str, str]) -> JsonValue:
+    """A rendered document with each relayed string put back at its pointer.
+
+    Args:
+        value: Part of the server's rendered document.
+        pointers: Each pointer the server left, and the text it stands for.
+
+    Returns:
+        The same structure, with the pointers replaced.
+    """
+    if isinstance(value, dict):
+        return {key: _put_back(item, pointers) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_put_back(item, pointers) for item in value]
+    if isinstance(value, str):
+        return pointers.get(value, value)
+    return value
+
+
+def reassembled(result: CallToolResult) -> JsonValue:
+    """The document a result's content blocks say, every block checked for its marker.
+
+    The first block is the server's JSON with a pointer where each relayed
+    string was; each later block is one relayed string (MCP Conformance
+    §5.2).
+
+    Args:
+        result: The raw tool result.
+
+    Returns:
+        The document the blocks rebuild, to compare with the structured
+        content.
+    """
+    for block in result.content:
+        assert block.meta is not None and ORIGIN_KEY in block.meta, block
+    first, *relayed = result.content
+    pointers = {
+        RELAYED_POINTER.format(index=index): getattr(block, "text", "")
+        for index, block in enumerate(relayed, start=1)
+    }
+    return _put_back(json.loads(getattr(first, "text", "")), pointers)

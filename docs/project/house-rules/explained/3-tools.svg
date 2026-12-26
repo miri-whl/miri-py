@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 700 190" width="700" height="190" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif">
+  <rect width="700" height="190" fill="#ffffff"/>
+  <defs><marker id="l" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7080"/></marker><marker id="la" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c8102e"/></marker><marker id="lg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2d7a4f"/></marker></defs>
+  <rect x="12" y="20" width="200" height="150" rx="7" fill="#f5f5f7" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="112" y="46" font-size="14" font-weight="700" fill="#1d1d1f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">ast-grep</text>
+  <text x="112" y="74" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">parses Python into a</text>
+  <text x="112" y="92" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">syntax tree and matches</text>
+  <text x="112" y="110" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">YAML patterns on it</text>
+  <text x="112" y="128" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif"></text>
+  <text x="112" y="146" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no types, no history,</text>
+  <text x="112" y="164" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">no memory of counts</text>
+  <path d="M212,95 L244,95" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#l)"/>
+  <rect x="248" y="20" width="200" height="150" rx="7" fill="#ffffff" stroke="#c8102e" stroke-width="1.3"/>
+  <text x="348" y="46" font-size="14" font-weight="700" fill="#1d1d1f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">house-rules</text>
+  <text x="348" y="74" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">ceilings and revisions</text>
+  <text x="348" y="92" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">scope: paths, exclude,</text>
+  <text x="348" y="110" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">exempt, off</text>
+  <text x="348" y="128" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">ignore-comment policy</text>
+  <text x="348" y="146" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">--base: only new lines</text>
+  <text x="348" y="164" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">the two Claude hooks</text>
+  <path d="M448,95 L480,95" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#l)"/>
+  <rect x="484" y="20" width="204" height="150" rx="7" fill="#ffffff" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="586" y="46" font-size="14" font-weight="700" fill="#1d1d1f" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">Where it runs</text>
+  <text x="586" y="74" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">Claude Code hooks</text>
+  <text x="586" y="92" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">make audits</text>
+  <text x="586" y="110" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">GitHub Actions</text>
+  <text x="586" y="128" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif"></text>
+  <text x="586" y="146" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">beside it, unchanged:</text>
+  <text x="586" y="164" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">Ruff, mypy, basedpyright</text>
+</svg>
