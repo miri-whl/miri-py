@@ -2,7 +2,7 @@
 
 Every command runs from anywhere inside the repo. It finds the root through `house-rules.toml`, or else `.git`.
 
-## `house-rules check [--format text|github|json] [--base REF]`
+## `house-rules check [--format text|github|json] [--base REF | --all]`
 
 Scans the configured paths with the shipped and local rules, counts the findings of each rule, and judges each count
 against its ceiling.
@@ -15,7 +15,8 @@ It fails when:
 - a bare `# ast-grep-ignore` comment names no rule.
 
 It passes when every count is at or under its ceiling. A count under its ceiling also prints how to lower it. A
-finding under an ignore comment that names its rule is listed and not counted.
+finding under an ignore comment that names its rule is listed and not counted. The text lists the findings of the
+rules that failed, and `--all` lists every finding that counts.
 
 | Format | For |
 |---|---|
@@ -45,6 +46,23 @@ still holds them all.
 REF is any branch, tag or commit git can find. In CI that is usually the pull request's target branch, which the
 checkout has to fetch: see [Getting started](getting-started.md). When git can't find REF, `check` stops with exit
 code 2.
+
+### Every finding: `--all`
+
+A check that passes lists none of its findings, and one that fails lists only those of the rules that failed. With
+`--all`, the text lists every finding that counts, one line each, sorted by file and line:
+
+```
+Every finding that counts:
+  src/app/models.py:12:18: [any-in-annotation] An annotation with Any or object in it says nothing about the value; give it a real type.
+  src/app/models.py:40:5: [isinstance-shape-test] An isinstance test on dict or list walks raw data by hand; read it into a model where it enters.
+```
+
+These are the findings `--format json` holds under `findings`: an exempt file, an excluded file and a finding under
+an ignore comment are left out. The verdict and the exit code stay the same. With `--format github`, the text after
+the annotations lists every finding, and the annotations still mark only the failing rules' findings. The JSON holds
+every finding already, so `--all` doesn't change it. `--all` and `--base` can't be combined: one lists every finding,
+the other only the new ones.
 
 ## `house-rules baseline [RULE_ID ...]`
 

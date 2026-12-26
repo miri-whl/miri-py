@@ -1,0 +1,27 @@
+# Changelog
+
+What each release of house-rules changed, newest first. [Upgrading](src/house_rules/docs/upgrading.md) says how a
+release can change what `check` counts.
+
+**0.1.1**, prepared on December 25, 2026, and not tagged yet. No rule finds more than in 0.1.0, so every revision
+stays at 1 and no ceiling goes stale. A count can fall, and `check` then says to lower its ceiling.
+
+- `any-in-annotation` leaves a plain `object` alone where Python fixes the type: `*args` and `**kwargs` under any
+  name, the value an enum's `_missing_` is handed, and the input and return of a Pydantic `field_validator` or
+  `model_validator` with `mode="before"`. `Any` in those places is still a finding, and so is `object | None`.
+- The Stop hook lists only the findings of a failing rule that HEAD's copy of their file lacks, as `check --base HEAD`
+  does. It listed every finding of the rule before.
+- [The shipped rules](src/house_rules/docs/rules.md) is rendered from each rule's YAML and its tests, so its examples
+  are the cases each rule is tested on. Each rule's `note` holds the fix the page shows.
+- New: `house-rules check --all` lists every finding that counts, sorted by file and line.
+
+**0.1.0**, tagged `house-rules-v0.1.0` on December 24, 2026. The first release, with ast-grep 0.51.4 pinned.
+
+- Six rules for Python, each at revision 1: `bare-container-annotation`, `any-in-annotation`, `raw-json-dict`,
+  `isinstance-shape-test` and `enum-no-str-alias` as errors, and `nested-if-in-loop` as a warning.
+- The runner holds each rule at the ceiling a repo records in `house-rules.toml`. `check` judges the counts, and
+  `--base REF` marks only the findings REF lacks. `baseline` records a count, `rules` lists every rule, and `config`
+  writes the merged config for an editor.
+- A repo's own rules go in a folder that `local-rules` names, and `# ast-grep-ignore: <id>` marks a deliberate site.
+- `hook edit` and `hook stop` are the Claude Code hooks: the first blocks an edit that raised a count in its file,
+  and the second runs the whole check when a turn ends.

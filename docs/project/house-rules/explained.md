@@ -133,7 +133,9 @@ def load(path: Path) -> dict[str, int]:  # fine
 error, the type checker's error count never moves while it spreads, and a ceiling on type errors can't catch it.
 `object` fails in the opposite direction: as a parameter it accepts anything a caller passes, and as a return it
 forces every caller to narrow it with `isinstance` or a cast. Either way the author didn't decide what the value is.
-The rule's one exception is `other: object` in `__eq__` and `__ne__`, which typeshed requires.
+The rule leaves `object` alone only where Python fixes it: `other` in `__eq__` and `__ne__`, `*args` and
+`**kwargs`, the value an enum's `_missing_` is handed, and the signature of a Pydantic validator with
+`mode="before"`.
 
 ### raw-json-dict
 
@@ -308,8 +310,8 @@ steps, and each is its own small change:
    `Edit|Write|MultiEdit`, and `house-rules hook stop` on `Stop`.
 
 Then fix findings at whatever pace suits the repo, and lower each ceiling as its count falls. To see what is
-counted, run `house-rules check --format json` and read `findings`. A repo that needs a rule of its own writes it
-under `local-rules` in the same format.
+counted, run `house-rules check --all`, or `house-rules check --format json` and read `findings`. A repo that needs
+a rule of its own writes it under `local-rules` in the same format.
 
 ## 10. How the numbers were produced
 

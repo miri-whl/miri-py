@@ -26,7 +26,7 @@ numbers:
 | Family | Checks | What miri-py is here | Current state | What the claim rests on |
 | --- | --- | --- | --- | --- |
 | `MIRI-PY-*` python-wheel | 43 | the **scorer** | **98% of 64** by default, grade **undetermined** (health 99.8, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
-| `MIRI-CLI-*` cli | 44 | the **subject** | 44/44 pinned | our own tests |
+| `MIRI-CLI-*` cli | 43 | the **subject** | 43/43 pinned | our own tests |
 | `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 | `MIRI-CONSUMER-*` consumer | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 

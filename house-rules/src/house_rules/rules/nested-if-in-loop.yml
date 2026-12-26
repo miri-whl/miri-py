@@ -8,11 +8,34 @@ language: python
 severity: warning
 message: Three ifs deep inside a loop; invert a condition and continue instead of nesting.
 note: |
-  Turn the outer conditions into guard clauses: `if not ready: continue`,
-  then the next check at the same depth. A condition that needs several
-  branches may read better as its own function or a dispatch table.
+  Turn the outer conditions into guard clauses: `if not item.ready:
+  continue`, then the next check at the same depth. Each condition is then
+  stated once, the work stays at one depth, and every skipped case is in
+  view. A condition that needs several branches may read better as its own
+  function or a dispatch table.
 metadata:
   revision: 1
+  # The rule's section of docs/rules.md, which scripts/rule_docs.py renders
+  # from these fields, the message and note above, and the rule's tests:
+  # `finds` and `why-short` fill the page's table, `details` says what the
+  # rule flags, and `why` says what bug it stops.
+  finds: "An `if` three deep inside a loop"
+  why-short: "Conditions a reader can't hold at once, where a misplaced line changes the logic silently"
+  details: |
+    It finds an `if` in the body of an `if` in the body of an `if`, inside a
+    `for` or `while` loop. A flat `elif` chain doesn't count, and neither
+    does an `if` under an `else`. A function or class defined inside the
+    loop starts again from zero.
+
+    The rule can't tell a guard from real branching. It is therefore a
+    warning, held at today's count by its ceiling.
+  why: |
+    Three `if` statements deep inside a loop hide which condition guards
+    which line. To know when the innermost line runs, a reader has to hold
+    every enclosing condition in mind at once. That is where flawed logic
+    gets in: a later edit that adds a line one indent too far out, or
+    attaches an `else` to the wrong level, changes behaviour without any
+    error, and the diff still looks right in review.
 rule:
   kind: if_statement
   inside:

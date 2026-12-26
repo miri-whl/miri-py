@@ -4,7 +4,8 @@
 guide) after it, and H1 (the rules, drafted beside their scripts and matched to them) after that. H1b (ready for
 other teams: three runner fixes and the README) built on December 24, then H2 (`make audits` and CI on `house-rules
 check`, seven commits) and H3 (the Claude hooks on the runner), checked in a live Claude session on December 24.
-The owner tags `house-rules-v0.1.0` once H3 is committed (decision 17).
+The owner tags `house-rules-v0.1.0` once H3 is committed (decision 17). H4b, house-rules 0.1.1, was prepared on
+December 25, 2026, without a tag.
 **Priority**: MEDIUM. It replaces gates that already work, and they keep running until it lands.
 **Estimated duration**: eight steps; H2 is one commit per rule
 **Branch**: `feat/shared-layout-j4-rules` (the owner keeps one branch)
@@ -687,8 +688,82 @@ The README moved into H1b. Decision 13 moved the tag to follow H1b, and decision
 teams start on a package miri-py already runs on.
 
 - [x] `house-rules/README.md` for other teams (built in H1b).
-- [ ] The owner tags `house-rules-v0.1.0` on the commit where H3 is green.
+- [x] The owner tags `house-rules-v0.1.0` on the commit where H3 is green (`7f24883`).
 - [ ] Done when: a scratch repo outside miri-py installs the tag with Poetry and `house-rules check` runs in it.
+
+### H4b. house-rules 0.1.1
+
+**Status, December 25, 2026**: prepared on `feat/house-rules-0.1.1` from `b32ccf0`, with no tag. The owner approved
+each change below, and tags `house-rules-v0.1.1` once the branch is merged.
+
+- [x] `any-in-annotation` leaves a plain `object` alone in three more places where Python fixes the type: `*args`
+      and `**kwargs` under any name, and the value an enum's `_missing_` is handed. `Any` there is still a finding,
+      and so are `object | None` and `value: object` in any other method.
+- [x] `any-in-annotation` leaves a plain `object` alone in the input and return of a Pydantic `field_validator` or
+      `model_validator` with `mode="before"`, by name or as `pydantic.field_validator`. Any other mode, or none,
+      is still read, and so is a function defined inside the validator.
+- [x] `house-rules check --all` lists every finding that counts, sorted by file and line: the set `check --format
+      json` holds under `findings`. The Stop hook lists only the findings of a failing rule that HEAD lacks.
+- [x] `docs/rules.md` is rendered from the rule files and the rule tests by `scripts/rule_docs.py`, and a test fails
+      when the committed page differs. `make house-rules-docs` renders it from miri-py's root.
+- [x] The version moves to 0.1.1, with `house-rules/CHANGELOG.md`, the lock's one line, the install lines in the
+      README and the guide, and the `_miri.py` that `miri build` now writes.
+
+#### What H4b built
+
+The narrower rule finds less, which the Versioning table calls a patch with the revision unchanged. Its revision stays
+at 1, so no consumer's ceiling goes stale: a repo whose count falls gets the usual note to lower its ceiling. On
+miri-py the count stays at 10, because none of its 10 findings is in one of the three places.
+
+The validator skip has the same standing. It reads the decorator's text, so it needs `mode="before"` written in the
+call, across lines or with single quotes. The team that asked for it had ten `value: object -> object` validators.
+miri-py's validators take real types, so its count stays at 10 here too.
+
+`--all` changes only the text. Without it, a passing check lists no finding, and a team had to read `--format json`
+to see what its ceilings held. With it, the text lists every finding that counts, in place of the failing rules' list.
+The GitHub annotations and the JSON stay as they were. `--all` and `--base` are a mutually exclusive pair, because one
+lists every finding and the other only the new ones. On miri-py, `check --all` lists 162 findings.
+
+The Stop hook change was small enough to make here. H3 left it to the owner: one new bare `dict` made the hook list
+all 35 findings of `bare-container-annotation`. The hook now compares the failing rules' findings with HEAD through
+`history.new_since`, the function `check --base` uses, and lists the new ones with a line that names `check --all`.
+With no HEAD, or if the comparison's scan fails, it lists them all, as before.
+
+The rules page had its own copy of what each rule finds and why, and the copy could drift from the rule. Each rule's
+YAML now holds that text under `metadata`: `finds` and `why-short` for the page's table, `details` for what the rule
+flags, and `why` for the bug it stops. Its `note` became the page's "To fix a finding", so the fix an editor shows on
+a finding and the page's fix are one text. ast-grep 0.51.4 accepts any field under `metadata`: `ast-grep test` still
+passes, and `house-rules check` counts the same 162 findings on miri-py.
+
+`scripts/rule_docs.py` renders the page. It reads, for each rule in `manifest.json`'s order, the manifest's severity
+and revision, the rule's message, note and metadata, and the rule's tests from the folder `sgconfig.yml`'s
+`testConfigs` names. Every `invalid` case is shown as flagged and every `valid` case as left alone, under the comment
+written above it in the test file. Five test comments named the scripts the rules replaced, and now say what the
+case shows. Four cases gained a comment of their own, and two comments were widened to cover the cases under them.
+The manifest lists the rules in the page's order. The runner sorts them by id, so its output doesn't change.
+
+The script is a development tool, not part of the runner: it needs PyYAML, which the package's `dev` extra has and
+the wheel's runner doesn't. It is linted and type-checked with the package, and the tests import it. `load_rule_page`
+builds the content as frozen dataclasses (`RulePage`, `RuleDoc`, `Example`), and `render_markdown` writes it. HTML
+pages for a static site would be one more function over the same `RulePage`. The Markdown fields would go through a
+Markdown converter, and the examples into code blocks.
+
+`tests/test_rule_docs.py` compares the committed page with a fresh render. A one-word edit to a rule's `why` made it
+fail with the command to run, and the render made it pass. It also checks that each table link lands on its rule's
+section and that the examples carry their comments. The anchors the site and the table use are the rule ids and
+`when-a-rule-changes`, as before.
+
+The release prep follows H4's: the version is `house-rules/pyproject.toml`'s alone, because the runner reads it from
+the installed metadata. `poetry lock` in miri-py's root changed one line, the house-rules version. The package had no
+changelog, so `house-rules/CHANGELOG.md` starts with 0.1.1 and a summary of 0.1.0, and the README's Upgrade section
+links it. `upgrading.md` holds no notes per version, so it is unchanged. The agent-metadata `miri build` writes is
+gitignored and built in CI. The build also rewrites `_miri.py` from miri's current template, which types
+`get_agent_metadata()` with a JSON alias of its own. The committed copy is that output now, and the mypy override it
+needed, which H0b said would go once the template moved, is gone. The wheel `miri build` makes scores conformance 98
+and health 99.8 with no MUST failure, as 0.1.0 does; the one failure is still MIRI-PY-045.
+
+No ceiling in miri-py's `house-rules.toml` changes. Every rule keeps its count, because neither narrowing removes one
+of miri-py's findings, and every revision stays at 1.
 
 ### H5. Pilot in one other repo
 

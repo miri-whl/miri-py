@@ -9,10 +9,12 @@ compare with, so it stays silent and leaves the file to `check`.
 
 `hook stop` runs when the agent ends its turn (Stop). If a file under the
 configured paths differs from HEAD, it runs `check` and then the repo's
-`stop-also` commands. With no commit yet, every file is new, so it runs them
-whenever `paths` holds a file. It blocks once; when the agent is already continuing
-because of this hook, it reports and lets the turn end, so a ceiling the
-agent can't meet never traps it.
+`stop-also` commands. It lists only the findings of a failing rule that
+HEAD's copies of their files lack, as `check --base HEAD` does. With no
+commit yet, every file is new, so it runs them whenever `paths` holds a file,
+and lists every finding. It blocks once; when the agent is already
+continuing because of this hook, it reports and lets the turn end, so a
+ceiling the agent can't meet never traps it.
 
 Exit 2 hands the message on stderr back to the agent. Both hooks exit 0 on
 anything they can't judge: a hook that fails on its own bugs blocks work for
@@ -31,7 +33,7 @@ from pathlib import Path
 from typing import Final
 
 from house_rules.catalog import load_rule_set
-from house_rules.check import bare_problem, evaluate
+from house_rules.check import bare_problem, evaluate, with_base
 from house_rules.config import Settings, find_root, load_settings
 from house_rules.constants import (
     EXIT_OK,
@@ -41,10 +43,18 @@ from house_rules.constants import (
     HookMode,
     PayloadKey,
 )
-from house_rules.history import HEAD, commit_of, file_at, git, new_findings
+from house_rules.history import (
+    HEAD,
+    commit_of,
+    file_at,
+    git,
+    new_findings,
+    new_since,
+)
 from house_rules.scan import (
     BareIgnore,
     Finding,
+    ScanError,
     bare_ignores,
     scan_copies,
     scan_file,
@@ -61,6 +71,10 @@ _UNTRACKED: Final[tuple[str, ...]] = (
     "--",
 )
 _NOT_TWICE: Final[str] = "(Not blocking twice.)"
+_NEW_ONLY: Final[str] = (
+    f"(Only the findings new since {HEAD}; `house-rules check --all` lists "
+    "every one.)"
+)
 _EDIT_ADVICE: Final[str] = (
     "Fix what this edit added, or mark a deliberate site with "
     "`# ast-grep-ignore: <rule id>`."
@@ -273,6 +287,10 @@ def stop(hook_input: HookInput) -> HookOutcome:
 def _check_failure(settings: Settings) -> list[str]:
     """Run `check`, and describe what failed.
 
+    The failing rules' findings are compared with HEAD, as `check --base`
+    compares them, so the list holds what the turn added. With no HEAD, or
+    when the comparison can't be made, it holds them all.
+
     Args:
         settings: The repo's settings.
 
@@ -283,10 +301,20 @@ def _check_failure(settings: Settings) -> list[str]:
     report = evaluate(settings, rule_set, scan_repo(settings, rule_set))
     if report.ok:
         return []
+    head = commit_of(settings.root, HEAD)
+    if head is not None and report.failing_findings():
+        try:
+            new = new_since(settings, rule_set, head, report.failing_findings())
+        except ScanError:
+            new = None
+        if new is not None:
+            report = with_base(report, HEAD, new)
     lines = [
         f"  {f.path}:{f.line}: [{f.rule_id}] {f.message}"
-        for f in report.failing_findings()
+        for f in report.shown_findings()
     ]
+    if report.base is not None:
+        lines.append(f"  {_NEW_ONLY}")
     lines += [f"  {problem}" for problem in report.problems]
     lines += [f"  {bare_problem(ignore)}" for ignore in report.bare_ignores]
     return ["house-rules check:\n" + "\n".join(lines)]

@@ -2,7 +2,8 @@
 
 - `check` scans, counts per rule, and fails above a ceiling, on a rule with
   no ceiling or a stale one, or on a bare ignore comment. `--base REF` lists
-  and marks only the findings REF doesn't have, for CI on a pull request.
+  and marks only the findings REF doesn't have, for CI on a pull request, and
+  `--all` lists every finding that counts.
 - `baseline [ID ...]` records today's count and revision as the ceiling.
 - `rules` lists every rule: origin, on or off, ceiling, count, revision.
 - `config` writes the merged sgconfig.yml into `.house-rules/` for the editor.
@@ -58,10 +59,12 @@ from house_rules.history import GitError, new_since, require_commit
 from house_rules.hooks import run_hook
 from house_rules.scan import ScanError, scan_repo, write_sgconfig
 
-_RENDERERS: Final[Mapping[OutputFormat, Callable[[Report], str]]] = {
-    OutputFormat.TEXT: render_text,
-    OutputFormat.GITHUB: render_github,
-    OutputFormat.JSON: render_json,
+#: Each format's printer, given the report and whether `--all` was passed.
+#: The JSON holds every finding already, so it ignores `--all`.
+_RENDERERS: Final[Mapping[OutputFormat, Callable[[Report, bool], str]]] = {
+    OutputFormat.TEXT: lambda report, every: render_text(report, every=every),
+    OutputFormat.GITHUB: lambda report, every: render_github(report, every=every),
+    OutputFormat.JSON: lambda report, _every: render_json(report),
 }
 _COLUMNS: Final[tuple[str, ...]] = (
     "RULE",
@@ -100,11 +103,19 @@ def _parser() -> argparse.ArgumentParser:
         default=str(OutputFormat.TEXT),
         help="text for people, github for CI annotations, json for scripts",
     )
-    check.add_argument(
+    listing = check.add_mutually_exclusive_group()
+    listing.add_argument(
         "--base",
         metavar="REF",
         help="list and mark only the findings REF's copy of their file lacks; "
         "the verdict stays the same (for CI on a pull request)",
+    )
+    listing.add_argument(
+        "--all",
+        action="store_true",
+        dest="every",
+        help="list every finding that counts, by file and line, not only those "
+        "of the rules above their ceilings; the verdict stays the same",
     )
     baseline = commands.add_parser(
         Command.BASELINE, help=f"record today's counts as ceilings in {CONFIG_FILE}"
@@ -137,7 +148,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _hook(HookMode(arguments.mode))
     try:
         if command is Command.CHECK:
-            return _check(OutputFormat(arguments.format), arguments.base)
+            return _check(
+                OutputFormat(arguments.format), arguments.base, bool(arguments.every)
+            )
         if command is Command.BASELINE:
             return _baseline([str(rule_id) for rule_id in arguments.ids])
         if command is Command.RULES:
@@ -148,13 +161,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_ERROR
 
 
-def _check(output: OutputFormat, base: str | None) -> int:
+def _check(output: OutputFormat, base: str | None, every: bool) -> int:
     """Scan the repo and judge it against its ceilings.
 
     Args:
         output: How to print the report.
         base: A ref to compare the failing rules' findings with, so the
             report shows only the new ones; None to show them all.
+        every: List every finding that counts, not only those of the rules
+            above their ceilings.
 
     Returns:
         0 when the check passed, 1 when it failed.
@@ -169,7 +184,7 @@ def _check(output: OutputFormat, base: str | None) -> int:
     if base is not None and commit is not None:
         new = new_since(settings, rule_set, commit, report.failing_findings())
         report = with_base(report, base, new)
-    print(_RENDERERS[output](report))
+    print(_RENDERERS[output](report, every))
     return EXIT_OK if report.ok else EXIT_FAILED
 
 

@@ -275,6 +275,31 @@ def test_stop_blocks_once_on_a_failing_check(
     assert "(Not blocking twice.)" in json.loads(out)["systemMessage"]
 
 
+def test_stop_lists_only_what_the_turn_added(
+    repo: FixtureRepo,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The failing rule's findings HEAD already had are left out of the list.
+
+    Args:
+        repo: The fixture repo.
+        capsys: pytest's output capture.
+        monkeypatch: pytest's patcher.
+    """
+    repo.write("house-rules.toml", CEILING_ONE)
+    repo.write(SOURCE, "print(1)\n")
+    repo.snapshot()
+    repo.write(SOURCE, "print(1)\nprint(2)\n")
+
+    code, _, err = run_hook(capsys, monkeypatch, "stop", stop_payload(repo))
+
+    assert code == 2
+    assert "src/app.py:2: [no-print]" in err
+    assert "src/app.py:1: [no-print]" not in err
+    assert "`house-rules check --all` lists every one" in err
+
+
 def test_stop_runs_the_extra_commands(
     repo: FixtureRepo,
     capsys: pytest.CaptureFixture[str],
@@ -454,3 +479,4 @@ def test_stop_still_checks_with_no_commit(
 
     assert code == 2
     assert "no-print: 2 findings, above the ceiling of 1" in err
+    assert "src/app.py:1: [no-print]" in err

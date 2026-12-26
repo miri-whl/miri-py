@@ -9,13 +9,13 @@ In a Poetry project:
 
 ```toml
 [tool.poetry.group.dev.dependencies]
-house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}
+house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.1.1", subdirectory = "house-rules"}
 ```
 
 In a setuptools project installed with pip, in the `dev` extra:
 
 ```toml
-dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.1.0#subdirectory=house-rules"]
+dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.1.1#subdirectory=house-rules"]
 ```
 
 Then check it runs:
@@ -52,7 +52,7 @@ From now on `house-rules check` passes while every count stays at or under its c
 trees, with the shipped rules alone, it prints:
 
 ```
-house-rules 0.1.0: 6 rules, 6 on
+house-rules 0.1.1: 6 rules, 6 on
   any-in-annotation: 10 of 10 (within-ceiling)
   bare-container-annotation: 34 of 34 (within-ceiling)
   enum-no-str-alias: 7 of 7 (within-ceiling)

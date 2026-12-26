@@ -62,7 +62,10 @@ stop-also = ["poetry run mypy src"]
 
 In a repo with no commit yet, every file under `paths` counts as changed.
 
-If anything fails, it exits 2 and Claude Code continues the turn to fix it. If the next stop fails again, it reports
+If anything fails, it exits 2 and Claude Code continues the turn to fix it. For a rule over its ceiling, it lists
+only the findings HEAD's copy of their file lacks, as `check --base HEAD` does, so the model sees what the turn added
+and not every old finding. In a repo with no commit yet, it lists them all. `house-rules check --all` lists every
+finding that counts. If the next stop fails again, it reports
 the failure and lets the turn end, so a failure the model can't fix doesn't hold the session forever. A `stop-also`
 command that can't start is skipped.
 

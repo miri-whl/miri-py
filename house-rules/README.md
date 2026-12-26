@@ -32,13 +32,13 @@ In a Poetry project:
 
 ```toml
 [tool.poetry.group.dev.dependencies]
-house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.1.0", subdirectory = "house-rules"}
+house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.1.1", subdirectory = "house-rules"}
 ```
 
 In a setuptools project installed with pip, in the `dev` extra:
 
 ```toml
-dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.1.0#subdirectory=house-rules"]
+dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.1.1#subdirectory=house-rules"]
 ```
 
 The package needs Python 3.11 or later. It installs a pinned `ast-grep-cli`, about 9 MB on Linux. That wheel has no
@@ -61,7 +61,7 @@ other keys: `local-rules`, `off`, `[exempt]` and `[hooks]`.
 ## Call it from three places
 
 Before each commit, from a local pre-commit hook or a `make` target, run `house-rules check`. It exits 0 on a pass, 1 on
-a failure and 2 when it can't run.
+a failure and 2 when it can't run. `house-rules check --all` lists every finding that counts, file by file.
 
 In CI, ask for GitHub annotations, and on a pull request pass the target branch as `--base`. A rule that goes over its
 ceiling then marks only the findings the pull request added, instead of every old finding of that rule. The verdict
@@ -80,7 +80,8 @@ On a push, where `github.base_ref` is empty, leave `--base` out.
 In Claude Code, `.claude/settings.json` takes two hooks. `house-rules hook edit` is a PostToolUse hook on
 `Edit|Write|MultiEdit`, and `house-rules hook stop` is a Stop hook. The edit hook blocks an edit that raises a rule's
 count in the file it touched, or adds an ignore comment that names no rule. The Stop hook runs the whole check when the
-turn ends. [Claude Code hooks](src/house_rules/docs/claude-code-hooks.md) has the JSON to paste.
+turn ends, and lists the findings the turn added. [Claude Code hooks](src/house_rules/docs/claude-code-hooks.md) has
+the JSON to paste.
 
 In a Poetry project, prefix each command with `poetry run`.
 
@@ -97,6 +98,10 @@ The shipped rules change only through a pull request to miri-py, and the owner o
 a rule, ask the owner, with the pattern, a few lines it should and shouldn't match, and the count it gives in your repo.
 A rule that only one repo needs stays in that repo's `local-rules`.
 
+A shipped rule's page in the guide, [The shipped rules](src/house_rules/docs/rules.md), is rendered from the rule's
+YAML and its tests. A pull request that changes a rule runs `python scripts/rule_docs.py` in this folder and commits
+the page with it; a test fails until it does.
+
 ## Upgrade
 
 A release can add a rule or widen one, and `check` fails until your ceilings record it. Each upgrade therefore gets a PR
@@ -109,6 +114,7 @@ with these steps:
 
 [Upgrading](src/house_rules/docs/upgrading.md) gives the versioning rules. That page also says why the dependency pins a
 tag and never a branch: a branch moves, and a rule could then change between two runs of `check` without a PR.
+[CHANGELOG.md](CHANGELOG.md) says what each release changed.
 
 ## Read the guide
 
