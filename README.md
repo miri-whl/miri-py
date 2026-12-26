@@ -10,7 +10,7 @@ Python implementation tools for the [MIRI Standard](https://github.com/miri-whl/
 
 The MIRI Standard defines machine-readable metadata that Python packages can ship for autonomous agents. `miri-py` provides:
 
-- **`miri score`** — the reference conformance linter: runs the standard's 43 active committee-defined checks (MIRI-PY-001…044) against a wheel and reports the two scores (Conformance and Health) with full provenance.
+- **`miri score`** — the reference conformance linter: runs the standard's 43 active committee-defined checks (MIRI-PY-001…045) against a wheel and reports the two scores (Conformance and Health) with full provenance.
 - **`miri generate`** — metadata generators that derive `agent-metadata/` documents (SDK manifest, usage patterns, lifecycle, API graph) from your package's source code. Generated values are evidenced from the source, never invented.
 - **`miri build` / `miri init`** — project setup and MIRI-enhanced wheel building.
 - **`miri consume`** — the reference *consumer*: reads an installed package's metadata the way the Consumption Map specifies, attributing every claim and recording every absence.
@@ -26,7 +26,7 @@ numbers:
 | Family | Checks | What miri-py is here | Current state | What the claim rests on |
 | --- | --- | --- | --- | --- |
 | `MIRI-PY-*` python-wheel | 43 | the **scorer** | **98% of 64** by default, grade **undetermined** (health 99.8, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
-| `MIRI-CLI-*` cli | 43 | the **subject** | 43/43 pinned | our own tests |
+| `MIRI-CLI-*` cli | 44 | the **subject** | 44/44 pinned | our own tests |
 | `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 | `MIRI-CONSUMER-*` consumer | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 
@@ -76,25 +76,25 @@ Three further honesties:
   says so explicitly: *"run with `execution` available, or accept that a
   static-only run reports a score and no verdict."*
 
-  The full ladder, measured against checklist 0.3-draft @ `7353a7e`. The
-  numbers moved when the checklist did — this table read `0.2-draft @
-  6f4493c` for several releases after we re-pinned, which is why the caption
-  names the checklist rather than assuming the reader knows which one:
+  The full ladder, measured on the v0.12.0 release wheel against standard
+  0.12.0, checklist 0.3-draft @ `7cd5654`. The numbers move when the checklist
+  does, so the caption names the checklist it was measured against:
 
   | Run | Score | Grade | Excluded | Forfeited |
   | --- | --- | --- | --- | --- |
-  | `miri score` (default, offline) | 100% of 48 | undetermined | 11 | 10 |
-  | `--network` | 94% of 52 | undetermined | 15 | 3 |
-  | `--execute` | 100% of 58 | undetermined | 11 | 7 |
-  | `--execute --network` | **95% of 62** | **gold** | 15 | 0 |
+  | `miri score` (default, offline) | 98% of 64 | undetermined | 5 | 10 |
+  | `--network` | 94% of 68 | undetermined | 9 | 3 |
+  | `--execute` | 99% of 74 | undetermined | 5 | 7 |
+  | `--execute --network` | **95% of 78** | **gold** | 9 | 0 |
 
-  Read the denominator with the percentage: 100% of 48 and 100% of 58 are the
-  same score over different amounts of evidence, and the number alone does not
-  say that. **`--network` lowers the score**, which is the model working: more
+  Read the denominator with the percentage: 98% of 64 and 99% of 74 are close
+  scores over different amounts of evidence, and the number alone does not say
+  that. **`--network` lowers the score**, which is the model working: more
   evidence means more that can be found wanting. It reveals two SHOULD
-  failures — `005` (PEP 740 attestations, which only a publish produces) and
-  `027` (a `SECURITY.md` URL that needs the repository public) — that a
-  capability-less run could only forfeit.
+  failures that a capability-less run could only forfeit: `005` (PEP 740
+  attestations, which only a publish produces) and `027` (our `lifecycle.json`
+  declares no security policy). One SHOULD fails at every level: `045`,
+  because the wheel ships no precomputed code index.
 
   **Zero MUST checks fail at any capability level**, and with every capability
   the run forfeits nothing: `--execute --network` reaches **gold**. That is the
@@ -113,7 +113,18 @@ Three further honesties:
 
 ## Installation
 
-miri-py is not yet published to PyPI. Install from source:
+miri is not on PyPI. Each release on GitHub attaches the wheel and a `SHA256SUMS` file, so you can check what you
+install before you install it:
+
+```bash
+curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.12.0/miri_py-0.12.0-py3-none-any.whl
+curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.12.0/SHA256SUMS
+shasum -a 256 --ignore-missing -c SHA256SUMS
+pip install miri_py-0.12.0-py3-none-any.whl
+```
+
+[Install](docs/install.md) covers the other ways in, including a project's dev dependencies and another repository's
+CI. To work on miri-py itself, clone it instead:
 
 ```bash
 git clone https://github.com/miri-whl/miri-py.git
@@ -124,16 +135,16 @@ make setup   # Poetry environment, dependencies, git hooks
 ### Claude Code plugin
 
 The metadata is only worth generating if something reads it. This repo
-is also a Claude Code marketplace, so the reader installs in two lines
-from your clone:
+is also a Claude Code marketplace, so the reader installs in two lines,
+straight from GitHub:
 
 ```bash
-claude plugin marketplace add /path/to/miri-py
+claude plugin marketplace add miri-whl/miri-py
 claude plugin install miri@miri
 ```
 
-Once the plugin reaches the default branch the same two lines work
-straight from GitHub, with `miri-whl/miri-py` in place of the path.
+To try a change from a clone, give the clone's path in place of
+`miri-whl/miri-py`.
 
 That adds two MCP servers and a skill for each. One server exposes
 installed packages' metadata. The other, `miri serve`, works on the
@@ -146,7 +157,7 @@ everywhere. See [plugins/miri/README.md](plugins/miri/README.md).
 
 ```bash
 # Read an installed package the way an agent would (the consumer side)
-miri consume patitur_sdk_api_client --task 3.2 --query TenantAlertCreate
+miri consume PKG --task 3.2 --query NAME
 
 # Score a wheel against the MIRI Standard checklist (the producer side)
 miri score dist/pkg-1.0.0-py3-none-any.whl

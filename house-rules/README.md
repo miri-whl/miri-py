@@ -7,6 +7,21 @@ breaks: today's count becomes the ceiling, and from then on the count may fall b
 This page is for engineers adopting the package in another repo. The full user guide ships inside the wheel, in
 [`src/house_rules/docs/`](src/house_rules/docs/index.md), and each section below points to its page there.
 
+## Documentation
+
+| Page | Read it to |
+|---|---|
+| [Getting started](src/house_rules/docs/getting-started.md) | Install house-rules, record the first ceilings, and call it from CI |
+| [The shipped rules](src/house_rules/docs/rules.md) | See what each shipped rule finds, and how to fix a finding |
+| [Configuration](src/house_rules/docs/configuration.md) | Learn every key of `house-rules.toml` |
+| [Commands](src/house_rules/docs/commands.md) | Look up `check`, `baseline`, `rules`, `config` and their exit codes |
+| [Ignore comments](src/house_rules/docs/ignore-comments.md) | Mark a site that breaks a rule on purpose |
+| [Local rules](src/house_rules/docs/local-rules.md) | Write a rule only your repo uses |
+| [Claude Code hooks](src/house_rules/docs/claude-code-hooks.md) | Check each edit Claude Code makes, and each turn it ends |
+| [Upgrading](src/house_rules/docs/upgrading.md) | Move to a release that adds or changes a rule |
+| [Troubleshooting](src/house_rules/docs/troubleshooting.md) | Read what an error means and how to clear it |
+| [API reference](src/house_rules/docs/api_reference.md) | Call the runner's steps from a script of your own |
+
 ## Install
 
 house-rules lives in a folder of miri-py, a public repository, so it installs from git with no login or token. Add

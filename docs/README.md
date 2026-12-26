@@ -6,10 +6,8 @@ on what.
 
 **The site is not published yet.** `mkdocs.yml` sets `site_url` to
 `https://miri-whl.github.io/miri-py/` and `make docs-deploy` would push to a
-`gh-pages` branch, but that branch does not exist, GitHub Pages is not enabled
-on this repository, and the URL returns 404. It cannot be enabled while the
-repository is private on this plan, which is the same incubation constraint
-`install.md` describes. Read the site locally instead:
+`gh-pages` branch, but that branch does not exist, GitHub Pages is not turned
+on for this repository, and the URL returns 404. Read the site locally instead:
 
 ```bash
 make docs-serve        # port 8000
