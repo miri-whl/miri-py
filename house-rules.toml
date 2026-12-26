@@ -48,7 +48,7 @@ isinstance-shape-test = { count = 108, revision = 1 }
 enum-no-str-alias = { count = 7, revision = 1 }
 nested-if-in-loop = { count = 3, revision = 1 }
 outcome-status-compare = { count = 0, revision = 1 }
-record-spill = { count = 93, revision = 1 }
+record-spill = { count = 72, revision = 1 }
 
 [hooks]
 # What the Stop hook runs after `house-rules check`, when a turn changed a file

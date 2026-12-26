@@ -510,7 +510,7 @@ class TestProgressLadder:
         """89.6% displays as 90 and must not be drawn as gold.
 
         The replaced code picked the tier from the raw fraction and
-        rounded only for the bar's width, as `_section_bar` does. Taking
+        rounded only for the bar's width, as `SectionBar.from_section` does. Taking
         the tier from the rounded number promotes a lens a tier at four
         cutoffs.
         """

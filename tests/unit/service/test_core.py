@@ -105,16 +105,51 @@ class TestErrorEnvelope:
 
         with pytest.raises(SystemExit) as exited:
             emit_error(
-                error.code,
-                error.message,
-                exit_code=error.exit_code,
-                details=error.details,
-                command=COMMAND,
+                MachineError.for_code(
+                    ErrorCode.INVALID_PACKAGE_PATH,
+                    "no wheel at x.whl",
+                    details={"path": "x.whl"},
+                    command=COMMAND,
+                ),
+                exit_code=2,
             )
 
         printed = json.loads(capsys.readouterr().out)
         assert printed == build_error_envelope(error.machine_error(COMMAND))
         assert exited.value.code == 2
+
+
+class TestMachineErrorForCode:
+    """The one place an error object's retryability and suggestions are derived."""
+
+    def test_the_code_decides_retryability_and_suggestions(self) -> None:
+        """Without caller suggestions, both come from the code."""
+        machine = MachineError.for_code(
+            ErrorCode.USAGE_ERROR, "no such option", command=COMMAND
+        )
+
+        assert machine.retryable is ErrorCode.USAGE_ERROR.is_retryable()
+        assert machine.suggestions == ErrorCode.USAGE_ERROR.suggestions_for(
+            "no such option", COMMAND
+        )
+
+    def test_caller_suggestions_and_legacy_code_are_kept(self) -> None:
+        """What the caller supplies replaces what would be derived."""
+        machine = MachineError.for_code(
+            ErrorCode.INVALID_PACKAGE_PATH,
+            "no wheel",
+            suggestions=["do this"],
+            legacy_code=ErrorCode.USAGE_ERROR,
+        )
+
+        assert machine.suggestions == ["do this"]
+        assert machine.legacy_code is ErrorCode.USAGE_ERROR
+
+    def test_empty_details_publish_no_details_key(self) -> None:
+        """An empty map reads as no details, as the envelope always has."""
+        machine = MachineError.for_code(ErrorCode.CONFLICT, "stale", details={})
+
+        assert "details" not in machine.to_wire()
 
 
 class TestNullProgressSink:

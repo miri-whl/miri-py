@@ -62,7 +62,7 @@ src/miri_py/
 │   │       ├── implementations/ # native check code, one module per checklist category
 │   │       ├── probes/        # helpers that run inside a child process for --execute
 │   │       ├── templates/     # the HTML template for the PDF report
-│   │       ├── context.py     # WheelContext, the single reader of the wheel
+│   │       ├── context*.py    # WheelContext, the single reader of the wheel, one module per layer
 │   │       ├── receipt.py     # MIRI-CONFORMANCE.json, written by `miri build --attest`
 │   │       ├── runner.py      # builds the context and calls the engine loop
 │   │       └── substance*.py  # the report's Substance section

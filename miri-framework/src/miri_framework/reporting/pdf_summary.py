@@ -14,10 +14,10 @@ from typing import Final
 
 from ..engine.policy import get_policy
 from ..engine.registry import CheckRegistry
-from .lint_report import LintReport, ReportSection, WireStatus
+from .lint_report import LintReport, WireStatus
+from .presentation import BAR_PRECISION as BAR_PRECISION
 from .presentation import SectionBar, SectionTier, SubstanceBar
 
-BAR_PRECISION: Final[int] = 1
 #: A fraction as a percentage.
 _FULL_BAR: Final[float] = 100.0
 #: `CheckLevel.initial` for a MUST check.
@@ -174,27 +174,6 @@ def _core_line(report: LintReport, registry: CheckRegistry) -> str:
     )
 
 
-def _section_bar(section: ReportSection) -> SectionBar:
-    """One section's bar row.
-
-    Args:
-        section: The report's section entry.
-
-    Returns:
-        The row, with the percentage rounded for display and its tier
-        picked from the unrounded value.
-    """
-    percent = section.percent
-    return SectionBar(
-        category=section.category,
-        earned=section.earned,
-        possible=section.possible,
-        percent=round(percent, BAR_PRECISION),
-        tier=SectionTier.for_percent(percent),
-        skipped=section.skipped,
-    )
-
-
 def _section_bars(report: LintReport) -> list[SectionBar]:
     """The report's sections as bar-graph rows.
 
@@ -204,4 +183,4 @@ def _section_bars(report: LintReport) -> list[SectionBar]:
     Returns:
         One row per section, in report order.
     """
-    return [_section_bar(section) for section in report.sections]
+    return [SectionBar.from_section(section) for section in report.sections]

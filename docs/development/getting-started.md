@@ -1,18 +1,17 @@
 # Getting started
 
-This page sets up a working copy of miri-py for development. The repository is private during incubation, and access
-is by invitation.
+This page sets up a working copy of miri-py for development. Anyone can clone the repository from GitHub.
 
 ## Prerequisites
 
-- **Python 3.11 or newer.** `pyproject.toml` declares `requires-python = ">=3.11"`, and CI runs 3.11.
-- **Poetry 2.x.** Every command below runs through `poetry run`. Poetry 2 no longer ships `poetry shell`.
-- **Git** and **Make**.
+- Python 3.11 or newer. `pyproject.toml` declares `requires-python = ">=3.11"`, and CI runs 3.11.
+- Poetry 2.x. Every command below runs through `poetry run`. Poetry 2 no longer ships `poetry shell`.
+- Git and Make.
 
 ## Set up
 
 ```bash
-git clone https://github.com/miri-whl/miri-py.git   # needs an invitation to the repository
+git clone https://github.com/miri-whl/miri-py.git
 cd miri-py
 make setup
 ```

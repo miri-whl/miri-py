@@ -1,7 +1,5 @@
 # Where the metadata lives
 
-The repository is private during incubation, and access is by invitation.
-
 This page describes where the Miri Standard puts a package's agent metadata, and where `miri generate` and
 `miri build` write it today.
 
@@ -64,6 +62,11 @@ package data fixed it:
 [tool.setuptools.package-data]
 greet_loc = ["agent-metadata/*", "examples/*"]
 ```
+
+Poetry and Hatch need their own settings. With Poetry, each `include` entry needs `format = ["sdist", "wheel"]`,
+or the files reach the sdist and not the wheel.
+[Build with metadata embedded](../guides/make-a-wheel-agent-ready.md#4-build-with-metadata-embedded) gives the
+Poetry and Hatch forms in full.
 
 Check any wheel before you publish it:
 

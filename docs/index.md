@@ -5,8 +5,7 @@ Python wheels legible to AI agents. One CLI, `miri`, does two jobs: it generates
 scores any wheel against the standard's checklist. It is for maintainers who want agents to use their SDK correctly,
 and for anyone deciding whether to depend on somebody else's wheel.
 
-miri-py is not yet publicly available: it is not on PyPI, and the repository is private during incubation. See
-[Install](install.md) for what is public today and how to verify it.
+miri-py is not on PyPI. [Install](install.md) covers installing it from a verified release wheel or from source.
 
 ```bash
 miri score dist/pkg-1.0.0-py3-none-any.whl     # measure any wheel
@@ -32,8 +31,7 @@ to end with real output.
 
 ## Working on miri-py
 
-These pages cover developing the tool itself. The repository is private during incubation, and contributor access is
-by invitation.
+These pages cover developing the tool itself.
 
 - [Getting started](development/getting-started.md): set up the development environment
 - [Adding a check](development/adding-a-check.md)

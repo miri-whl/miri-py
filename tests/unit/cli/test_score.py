@@ -2,11 +2,15 @@
 
 import json
 from pathlib import Path
+from typing import Final
 
 import pytest
-from click.testing import CliRunner
+from click.testing import CliRunner, Result
 
 from miri_py.app.cli import miri
+from miri_py.features.score.cli.score import HTML_REPORT_SUFFIX, PDF_REPORT_SUFFIX
+from miri_py.features.score.engine import CheckRegistry, pdf_report
+from miri_py.features.score.engine.lint_report import LintReport
 from tests.unit.linter.checks.test_deprecation_coherence import COHERENT_OVERRIDES
 from tests.unit.linter.checks.test_examples_discovery import RICH_OVERRIDES
 from tests.unit.linter.checks.test_implementations import build_wheel
@@ -257,3 +261,116 @@ class TestExecuteConfirmationGate:
         result, gate = self._invoke(tmp_path, ["--execute"], monkeypatch, input="y\n")
         assert result.exit_code == 0
         assert gate.called
+
+
+# The silver fixture's distribution name and version, which name a report
+# file when the caller gives no path.
+FIXTURE_REPORT_STEM: Final[str] = "example-pkg-1.2.0"
+
+
+@pytest.mark.unit
+@pytest.mark.cli
+class TestReportFileNames:
+    """Without -o, a PDF or HTML report is named for the wheel scored."""
+
+    def _score_in(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, report_format: str
+    ) -> tuple[Result, Path]:
+        """Score the silver fixture from an empty working directory.
+
+        Args:
+            tmp_path: Where the wheel is built.
+            monkeypatch: Moves the working directory.
+            report_format: The `--format` value.
+
+        Returns:
+            The run, and the directory the report is written to.
+        """
+        wheel = silver_wheel(tmp_path)
+        out = tmp_path / "out"
+        out.mkdir()
+        monkeypatch.chdir(out)
+        result = CliRunner().invoke(
+            miri, ["score", str(wheel), "--format", report_format]
+        )
+        return result, out
+
+    def test_html_is_named_for_the_wheel(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The HTML file takes the wheel's name and version.
+
+        Args:
+            tmp_path: Where the wheel is built.
+            monkeypatch: Moves the working directory.
+        """
+        result, out = self._score_in(tmp_path, monkeypatch, "html")
+
+        assert result.exit_code == 0, result.output
+        assert [path.name for path in out.iterdir()] == [
+            f"{FIXTURE_REPORT_STEM}{HTML_REPORT_SUFFIX}"
+        ]
+
+    def test_pdf_is_named_for_the_wheel(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The PDF file takes the wheel's name and version.
+
+        Args:
+            tmp_path: Where the wheel is built.
+            monkeypatch: Moves the working directory and stands in for Chrome.
+        """
+
+        def write_pdf(
+            report: LintReport, registry: CheckRegistry, target: Path
+        ) -> None:
+            """Write a placeholder where the PDF would go.
+
+            Args:
+                report: Unused.
+                registry: Unused.
+                target: The file to write.
+            """
+            target.write_bytes(b"%PDF")
+
+        monkeypatch.setattr(pdf_report, "render_pdf", write_pdf)
+
+        result, out = self._score_in(tmp_path, monkeypatch, "pdf")
+
+        assert result.exit_code == 0, result.output
+        assert [path.name for path in out.iterdir()] == [
+            f"{FIXTURE_REPORT_STEM}{PDF_REPORT_SUFFIX}"
+        ]
+
+    def test_a_pdf_that_cannot_render_exits_two(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """No browser means exit 2, the reason printed and no file written.
+
+        Args:
+            tmp_path: Where the wheel is built.
+            monkeypatch: Moves the working directory and removes Chrome.
+        """
+
+        def no_browser(
+            report: LintReport, registry: CheckRegistry, target: Path
+        ) -> None:
+            """Fail as a machine with no browser does.
+
+            Args:
+                report: Unused.
+                registry: Unused.
+                target: Unused.
+
+            Raises:
+                PdfRenderError: Always.
+            """
+            raise pdf_report.PdfRenderError("no browser here")
+
+        monkeypatch.setattr(pdf_report, "render_pdf", no_browser)
+
+        result, out = self._score_in(tmp_path, monkeypatch, "pdf")
+
+        assert result.exit_code == 2
+        assert "no browser here" in result.output
+        assert not list(out.iterdir())

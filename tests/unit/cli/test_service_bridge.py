@@ -17,6 +17,7 @@ from miri_framework.cli.output import ErrorCode
 from miri_py.core.service import NullProgressSink, ServiceError
 from miri_py.core.service_bridge import (
     RichProgressSink,
+    emit_service_error,
     progress_sink,
     report_service_error,
 )
@@ -124,3 +125,59 @@ class TestReportServiceError:
         assert "no such option [x]" in text
         assert f"miri {COMMAND} --help" in text
         assert exited.value.code == 1
+
+
+class TestEmitServiceError:
+    """A service failure printed whole, every field of it on the wire."""
+
+    def test_every_field_reaches_the_envelope(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Details, suggestions, the legacy code and the exit code all survive.
+
+        Args:
+            capsys: Captures the machine channel.
+        """
+        error = ServiceError(
+            ErrorCode.INVALID_PACKAGE_PATH,
+            "no wheel at x.whl",
+            details={"path": "x.whl"},
+            suggestions=["do this"],
+            exit_code=2,
+            legacy_code=ErrorCode.USAGE_ERROR,
+        )
+
+        with pytest.raises(SystemExit) as exited:
+            emit_service_error(error, COMMAND)
+
+        assert json.loads(capsys.readouterr().out) == {
+            "schema_version": "1",
+            "ok": False,
+            "error": {
+                "code": ErrorCode.VALIDATION.value,
+                "legacy_code": ErrorCode.USAGE_ERROR.value,
+                "message": "no wheel at x.whl",
+                "retryable": False,
+                "suggestions": ["do this"],
+                "details": {"path": "x.whl"},
+            },
+        }
+        assert exited.value.code == 2
+
+    def test_derived_suggestions_name_the_command(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """With no suggestions of its own, the error's name the command given.
+
+        Args:
+            capsys: Captures the machine channel.
+        """
+        error = ServiceError(ErrorCode.USAGE_ERROR, "no such option")
+
+        with pytest.raises(SystemExit):
+            emit_service_error(error, COMMAND)
+
+        suggestions = json.loads(capsys.readouterr().out)["error"]["suggestions"]
+        assert suggestions == ErrorCode.USAGE_ERROR.suggestions_for(
+            "no such option", COMMAND
+        )

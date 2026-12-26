@@ -321,7 +321,7 @@ def _emit_removed_surface(record: "RemovedSurface") -> None:
     Args:
         record: The surface's removal record.
     """
-    from miri_framework.cli.output import ErrorCode, emit_error
+    from miri_framework.cli.output import ErrorCode, MachineError, emit_error
 
     # Both strings were built here from four of the record's fields,
     # which is the record describing itself.
@@ -330,11 +330,13 @@ def _emit_removed_surface(record: "RemovedSurface") -> None:
     Console(stderr=True).print(f"❌ [red]{detail}[/red]")
     if "--json" in sys.argv:
         emit_error(
-            ErrorCode.SURFACE_REMOVED,
-            detail,
+            MachineError.for_code(
+                ErrorCode.SURFACE_REMOVED,
+                detail,
+                details={"surface": record.surface, "removed_in": record.removed_in},
+                suggestions=suggestions,
+            ),
             exit_code=2,
-            details={"surface": record.surface, "removed_in": record.removed_in},
-            suggestions=suggestions,
         )
     sys.exit(2)
 
@@ -375,26 +377,27 @@ def main() -> None:
         # envelope on stdout (MIRI-CLI-013).
         exc.show()
         if "--json" in sys.argv:
-            from miri_framework.cli.output import ErrorCode, emit_error
+            from miri_framework.cli.output import ErrorCode, MachineError, emit_error
 
             # Name the command that actually failed, so the suggestion
             # points at the right --help (MIRI-CLI-014: not boilerplate).
             failing = exc.ctx.command_path if exc.ctx is not None else ""
             failing = failing.removeprefix("miri").strip()
             emit_error(
-                ErrorCode.USAGE_ERROR,
-                exc.format_message(),
+                MachineError.for_code(
+                    ErrorCode.USAGE_ERROR, exc.format_message(), command=failing
+                ),
                 exit_code=exc.exit_code,
-                command=failing,
             )
         sys.exit(exc.exit_code)
     except click.ClickException as exc:
         exc.show()
         if "--json" in sys.argv:
-            from miri_framework.cli.output import ErrorCode, emit_error
+            from miri_framework.cli.output import ErrorCode, MachineError, emit_error
 
             emit_error(
-                ErrorCode.INTERNAL_ERROR, exc.format_message(), exit_code=exc.exit_code
+                MachineError.for_code(ErrorCode.INTERNAL_ERROR, exc.format_message()),
+                exit_code=exc.exit_code,
             )
         sys.exit(exc.exit_code)
     except (KeyboardInterrupt, click.exceptions.Abort):
@@ -410,9 +413,9 @@ def main() -> None:
         else:
             console.print(f"❌ [red]Unexpected error: {e}[/red]")
         if "--json" in sys.argv:
-            from miri_framework.cli.output import ErrorCode, emit_error
+            from miri_framework.cli.output import ErrorCode, MachineError, emit_error
 
-            emit_error(ErrorCode.INTERNAL_ERROR, str(e))
+            emit_error(MachineError.for_code(ErrorCode.INTERNAL_ERROR, str(e)))
         sys.exit(1)
 
 

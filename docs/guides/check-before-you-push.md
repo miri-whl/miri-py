@@ -176,7 +176,8 @@ skipped on the failure that produced it.
 
 ## What even the push hook cannot tell you
 
-`miri build --verify` scores offline and runs no code from the wheel. Six checks need more than that:
+`miri build --verify` scores offline and runs no code from the wheel. The checks that run your package's code
+or compare it with the previous release need more than that:
 
 | Needs | Checks | Why the hook cannot do it |
 |---|---|---|

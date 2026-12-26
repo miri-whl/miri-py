@@ -15,6 +15,7 @@ Naming the interface is what lets a type checker say so.
 
 from __future__ import annotations
 
+import subprocess
 from enum import StrEnum
 from pathlib import Path
 from typing import Final, Protocol, runtime_checkable
@@ -278,6 +279,24 @@ REASON_NOT_INSTALLED: Final[str] = "Tool not installed"
 REASON_TIMED_OUT: Final[str] = "Tool timed out"
 
 
+class RawOutput(StrEnum):
+    """Which raw output of a finished run a tool's result carries.
+
+    The four integrations each copied their own, and the copies differ:
+    twine names stdout `output` and drops stderr, and pyroma leaves
+    `error` empty. The keys reach the linter's published `LinterReport`,
+    so each tool keeps the shape it has always had; the member names it.
+    """
+
+    #: `stdout`, `stderr` and `returncode`, with stderr also as `error`:
+    #: check-wheel-contents and pydistcheck.
+    STREAMS = "streams"
+    #: The same three, with `error` left empty: pyroma.
+    STREAMS_WITHOUT_ERROR = "streams_without_error"
+    #: stdout as `output`, stderr as `error`, and `returncode`: twine.
+    OUTPUT = "output"
+
+
 class ExternalToolResult(BaseModel):
     """One external tool's result, as the linter records it.
 
@@ -394,6 +413,63 @@ class ExternalToolResult(BaseModel):
             reason=REASON_NOT_INSTALLED,
             suggestion=install_hint,
         )
+
+    @classmethod
+    def from_completed(
+        cls,
+        completed: subprocess.CompletedProcess[str],
+        issues: list[str],
+        *,
+        verdict: bool | None = None,
+        score: int | None = None,
+        raw: RawOutput = RawOutput.STREAMS,
+    ) -> ExternalToolResult:
+        """The result for a tool that ran to the end.
+
+        Args:
+            completed: The finished run.
+            issues: What the tool complained about, as its integration
+                parsed them from the output.
+            verdict: The verdict, for a tool whose exit status is not
+                one (pyroma rates rather than fails). None reads the exit
+                status: zero passes.
+            score: The tool's own rating, for a tool that gives one.
+            raw: Which raw output the result carries, and under which
+                keys.
+
+        Returns:
+            The record, with the raw output as extras.
+        """
+        passed = completed.returncode == 0 if verdict is None else verdict
+        match raw:
+            case RawOutput.STREAMS:
+                return cls(
+                    passed=passed,
+                    issues=issues,
+                    score=score,
+                    error=completed.stderr,
+                    stdout=completed.stdout,
+                    stderr=completed.stderr,
+                    returncode=completed.returncode,
+                )
+            case RawOutput.STREAMS_WITHOUT_ERROR:
+                return cls(
+                    passed=passed,
+                    issues=issues,
+                    score=score,
+                    stdout=completed.stdout,
+                    stderr=completed.stderr,
+                    returncode=completed.returncode,
+                )
+            case RawOutput.OUTPUT:
+                return cls(
+                    passed=passed,
+                    issues=issues,
+                    score=score,
+                    output=completed.stdout,
+                    error=completed.stderr,
+                    returncode=completed.returncode,
+                )
 
     def ran(self) -> bool:
         """Whether the tool produced a verdict.

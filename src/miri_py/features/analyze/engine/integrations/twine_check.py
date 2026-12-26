@@ -16,7 +16,7 @@ from .constants import (
     TWINE_CHECK_COMMAND,
     TWINE_CHECK_SUCCESS_PATTERN,
 )
-from .protocol import ExternalToolResult
+from .protocol import ExternalToolResult, RawOutput
 
 # twine marks a file it is happy with.
 TWINE_PASSED_MARKER: Final[str] = "PASSED"
@@ -110,15 +110,13 @@ class TwineCheckIntegration:
             logger.warning(f"twine check failed: {error}")
             return ExternalToolResult.execution_failed(error)
 
-        return ExternalToolResult(
-            passed=result.returncode == 0,
-            issues=[
+        return ExternalToolResult.from_completed(
+            result,
+            [
                 *_reported_issues(result.stdout),
                 *(f"Error: {line}" for line in _nonblank(result.stderr)),
             ],
-            output=result.stdout,
-            error=result.stderr,
-            returncode=result.returncode,
+            raw=RawOutput.OUTPUT,
         )
 
     def install_instructions(self) -> str:

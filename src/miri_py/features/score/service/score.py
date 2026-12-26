@@ -375,8 +375,6 @@ def score_wheel(
     report = build_lint_report(
         outcomes,
         registry,
-        artifact.name,
-        artifact.version,
         run=RunRecord(
             execution=execute,
             network=network,

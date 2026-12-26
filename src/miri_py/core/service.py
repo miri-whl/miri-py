@@ -75,18 +75,13 @@ class ServiceError(Exception):
         Returns:
             The `error` object of the failure envelope.
         """
-        suggestions = (
-            self.suggestions
-            if self.suggestions is not None
-            else self.code.suggestions_for(self.message, command)
-        )
-        return MachineError(
-            code=self.code,
-            legacy_code=self.legacy_code,
-            message=self.message,
-            retryable=self.code.is_retryable(),
-            suggestions=suggestions,
+        return MachineError.for_code(
+            self.code,
+            self.message,
             details=self.details,
+            suggestions=self.suggestions,
+            command=command,
+            legacy_code=self.legacy_code,
         )
 
 
