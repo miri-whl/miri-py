@@ -6,6 +6,9 @@ finds and why it's a rule, linked to the rule's own page. A rule's page,
 path the bug travels (`docs/rules/<id>.svg`), what the rule flags and leaves
 alone, how to fix a finding, and what to do when a finding is deliberate.
 
+`docs/rules/README.md` lists the same rules for someone browsing the folder
+on GitHub, which shows a folder's README and never its index.
+
 `render_files` returns every generated file by its path under `docs/`, so the
 command can write them all or compare them all.
 """
@@ -21,6 +24,8 @@ from rule_diagram import Diagram, render_svg
 #: Where the generated files go, under the guide's `docs/` folder.
 INDEX: Final[str] = "rules.md"
 RULE_FOLDER: Final[str] = "rules"
+#: The rule folder's README, for GitHub's folder view.
+FOLDER_README: Final[str] = f"{RULE_FOLDER}/README.md"
 PAGE_SUFFIX: Final[str] = ".md"
 IMAGE_SUFFIX: Final[str] = ".svg"
 REGENERATE: Final[str] = "python scripts/rule_docs.py"
@@ -84,6 +89,15 @@ CLOSING: Final[str] = (
     " repo alone, turn it off and write a local\n"
     "rule under a new id. See [Local rules](local-rules.md)."
 )
+
+FOLDER_INTRO: Final[str] = (
+    "One page and one drawing for each rule house-rules {version} ships."
+    " [The shipped rules](../rules.md) is the\n"
+    "index, and each page says why its rule exists, what it flags and how to"
+    " fix a finding. `house-rules rules <id>`\n"
+    "prints a page from the installed wheel."
+)
+FOLDER_TABLE_HEAD: Final[str] = "| Rule | Severity | Finds |\n|---|---|---|"
 
 BACK: Final[str] = (
     "[All rules](../rules.md) · **Severity** {severity} · **Revision** {revision}"
@@ -216,9 +230,9 @@ def render_files(page: RulePage) -> dict[str, str]:
         page: The rules' content.
 
     Returns:
-        The index, then each rule's page and drawing.
+        The index and the rule folder's README, then each rule's page and drawing.
     """
-    files = {INDEX: render_index(page)}
+    files = {INDEX: render_index(page), FOLDER_README: render_folder_readme(page)}
     for rule in page.rules:
         files[page_path(rule.id)] = render_rule(rule)
         files[image_path(rule.id)] = render_svg(rule.diagram, alt_text(rule))
@@ -248,6 +262,27 @@ def render_index(page: RulePage) -> str:
         "\n".join([TABLE_HEAD, *rows]),
         AFTER_TABLE,
         CLOSING,
+    ]
+    return "\n\n".join(parts) + "\n"
+
+
+def render_folder_readme(page: RulePage) -> str:
+    """Write the rule folder's README: each rule, linked to its page.
+
+    Args:
+        page: The rules' content.
+
+    Returns:
+        The README, ending in one newline.
+    """
+    rows = [
+        f"| [`{rule.id}`]({rule.id}{PAGE_SUFFIX}) | {rule.severity} | {rule.finds} |"
+        for rule in page.rules
+    ]
+    parts = [
+        GENERATED,
+        FOLDER_INTRO.format(version=page.version),
+        "\n".join([FOLDER_TABLE_HEAD, *rows]),
     ]
     return "\n\n".join(parts) + "\n"
 

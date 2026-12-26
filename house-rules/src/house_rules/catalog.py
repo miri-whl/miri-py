@@ -110,8 +110,15 @@ def rule_page(rule_id: str) -> Path | None:
 
     Returns:
         `docs/rules/<id>.md` in the installed package, or None when the rule
-        has no page there, as a local rule hasn't.
+        has no page there, as a local rule hasn't. An id the manifest doesn't
+        list gets None, so the folder's README is never taken for a rule.
+
+    Raises:
+        ConfigError: The shipped manifest can't be read.
     """
+    shipped = {rule.id for rule in read_manifest(shipped_dir() / MANIFEST_FILE)}
+    if rule_id not in shipped:
+        return None
     page = shipped_dir() / DOCS_DIR / RULES_DIR / f"{rule_id}{PAGE_SUFFIX}"
     return page if page.is_file() else None
 

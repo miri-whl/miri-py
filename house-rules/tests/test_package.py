@@ -90,6 +90,16 @@ def test_the_wheel_text_names_no_other_repo() -> None:
     assert named == []
 
 
+def test_the_guide_readme_links_every_page() -> None:
+    """GitHub shows docs/README.md, so it links each guide page, and each link lands."""
+    readme = DOCS / "README.md"
+    links = README_LINK.findall(readme.read_text("utf-8"))
+    pages = sorted(page.name for page in DOCS.glob("*.md") if page != readme)
+
+    assert [page for page in pages if page not in links] == []
+    assert [link for link in links if not (DOCS / link).exists()] == []
+
+
 def test_the_shipped_configs_name_folders_that_exist() -> None:
     """Both sgconfig files name the folders the package holds."""
     shipped = (PACKAGE / "src" / "house_rules" / "sgconfig.yml").read_text("utf-8")

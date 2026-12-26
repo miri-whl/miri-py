@@ -94,9 +94,12 @@ def test_every_page_link_leads_to_a_page() -> None:
 
 
 def test_the_index_lists_every_page() -> None:
-    """A reader who starts at the index can reach every page."""
+    """A reader who starts at the index can reach every page.
+
+    The README is GitHub's view of the folder, which lists the index itself.
+    """
     docs = get_docs_dir()
     listed = set(PAGE_LINK.findall((docs / INDEX).read_text("utf-8")))
-    pages = {page.name for page in docs.glob("*.md")} - {INDEX}
+    pages = {page.name for page in docs.glob("*.md")} - {INDEX, "README.md"}
 
     assert pages - listed == set()
