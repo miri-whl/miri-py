@@ -108,7 +108,7 @@ class TestArithmeticUnchanged:
     ) -> None:
         """Every profile × method × count case scores identically."""
         monkeypatch.setattr(
-            "miri_framework.scoring._severity_counts",
+            "miri_framework.scoring.health._severity_counts",
             lambda _outcomes: dict(counts),
         )
 
