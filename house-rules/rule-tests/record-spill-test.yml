@@ -1,0 +1,28 @@
+# A spill is two fields of one owner passed as separate arguments, positional,
+# keyword or mixed. Different owners, the skipped owners and calls, capitalised
+# names and a copy inside a `from_*` constructor are not.
+id: record-spill
+valid:
+  - "gap = distance_m(depot.lat, truck.lon)"
+  - "gap = depot.point.distance_m(truck.point)"
+  - "run(self.config.host, self.config.port)"
+  - "logger.info('%s %s', error.code, error.message)"
+  - "table.add_row(row.name, row.target)"
+  - "text = '{} {}'.format(span.start, span.end)"
+  - "widest = max(span.start, span.end)"
+  - "paint(Tone.PLAIN, Tone.BUG)"
+  - "fail(errno.ENOENT, errno.EEXIST)"
+  - "show(point.lat)"
+  - |
+    class Anchor:
+        @classmethod
+        def from_offset(cls, offset):
+            return cls(x_east_m=offset.east_m, y_north_m=offset.north_m)
+invalid:
+  - "gap = distance_m(depot.lat, depot.lon, truck.lat, truck.lon)"
+  - "emit_error(error.code, error.message, exit_code=error.exit_code)"
+  - "anchor = Anchor(x_east_m=offset.east_m, y_north_m=offset.north_m)"
+  - "tool = ReceiptTool(name=report.linter.name, version=report.linter.version)"
+  - "write_pdf(path, artifact.name, artifact.version)"
+  - "gap = distance_m(self.lat, self.lon, other.lat, other.lon)"
+  - "fail(errno.ENOENT, errno.EEXIST, span.start, span.end)"

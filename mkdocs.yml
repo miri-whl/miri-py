@@ -34,6 +34,7 @@ nav:
       - isinstance-shape-test: house-rules/rules/isinstance-shape-test.md
       - enum-no-str-alias: house-rules/rules/enum-no-str-alias.md
       - nested-if-in-loop: house-rules/rules/nested-if-in-loop.md
+      - record-spill: house-rules/rules/record-spill.md
     - "How it works: tools and life cycle": project/house-rules/explained.md
     - Configuration: house-rules/configuration.md
     - Commands: house-rules/commands.md
@@ -116,11 +117,6 @@ markdown_extensions:
       line_spans: __span
       pygments_lang_class: true
   - pymdownx.inlinehilite
-  # docs/house-rules/ includes each guide page from the house-rules wheel, so
-  # the wheel's copy is the only one. check_paths fails the build when an
-  # included file is missing, where the default renders an empty page.
-  - pymdownx.snippets:
-      check_paths: true
   - attr_list
   - def_list
   - tables

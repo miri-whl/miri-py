@@ -1,0 +1,256 @@
+id: record-spill
+snapshots:
+  "anchor = Anchor(x_east_m=offset.east_m, y_north_m=offset.north_m)":
+    labels:
+    - source: Anchor(x_east_m=offset.east_m, y_north_m=offset.north_m)
+      style: primary
+      start: 9
+      end: 65
+    - source: offset
+      style: secondary
+      start: 50
+      end: 56
+    - source: north_m
+      style: secondary
+      start: 57
+      end: 64
+    - source: offset.north_m
+      style: secondary
+      start: 50
+      end: 64
+    - source: offset
+      style: secondary
+      start: 25
+      end: 31
+    - source: east_m
+      style: secondary
+      start: 32
+      end: 38
+    - source: offset.east_m
+      style: secondary
+      start: 25
+      end: 38
+    - source: x_east_m=offset.east_m
+      style: secondary
+      start: 16
+      end: 38
+    - source: y_north_m=offset.north_m
+      style: secondary
+      start: 40
+      end: 64
+    - source: y_north_m=offset.north_m
+      style: secondary
+      start: 40
+      end: 64
+  "emit_error(error.code, error.message, exit_code=error.exit_code)":
+    labels:
+    - source: emit_error(error.code, error.message, exit_code=error.exit_code)
+      style: primary
+      start: 0
+      end: 64
+    - source: error
+      style: secondary
+      start: 23
+      end: 28
+    - source: message
+      style: secondary
+      start: 29
+      end: 36
+    - source: error
+      style: secondary
+      start: 11
+      end: 16
+    - source: code
+      style: secondary
+      start: 17
+      end: 21
+    - source: error.code
+      style: secondary
+      start: 11
+      end: 21
+    - source: error.message
+      style: secondary
+      start: 23
+      end: 36
+    - source: error.message
+      style: secondary
+      start: 23
+      end: 36
+  "fail(errno.ENOENT, errno.EEXIST, span.start, span.end)":
+    labels:
+    - source: fail(errno.ENOENT, errno.EEXIST, span.start, span.end)
+      style: primary
+      start: 0
+      end: 54
+    - source: span
+      style: secondary
+      start: 45
+      end: 49
+    - source: end
+      style: secondary
+      start: 50
+      end: 53
+    - source: span
+      style: secondary
+      start: 33
+      end: 37
+    - source: start
+      style: secondary
+      start: 38
+      end: 43
+    - source: span.start
+      style: secondary
+      start: 33
+      end: 43
+    - source: span.end
+      style: secondary
+      start: 45
+      end: 53
+    - source: span.end
+      style: secondary
+      start: 45
+      end: 53
+  "gap = distance_m(depot.lat, depot.lon, truck.lat, truck.lon)":
+    labels:
+    - source: distance_m(depot.lat, depot.lon, truck.lat, truck.lon)
+      style: primary
+      start: 6
+      end: 60
+    - source: depot
+      style: secondary
+      start: 28
+      end: 33
+    - source: lon
+      style: secondary
+      start: 34
+      end: 37
+    - source: depot
+      style: secondary
+      start: 17
+      end: 22
+    - source: lat
+      style: secondary
+      start: 23
+      end: 26
+    - source: depot.lat
+      style: secondary
+      start: 17
+      end: 26
+    - source: depot.lon
+      style: secondary
+      start: 28
+      end: 37
+    - source: depot.lon
+      style: secondary
+      start: 28
+      end: 37
+  "gap = distance_m(self.lat, self.lon, other.lat, other.lon)":
+    labels:
+    - source: distance_m(self.lat, self.lon, other.lat, other.lon)
+      style: primary
+      start: 6
+      end: 58
+    - source: other
+      style: secondary
+      start: 48
+      end: 53
+    - source: lon
+      style: secondary
+      start: 54
+      end: 57
+    - source: other
+      style: secondary
+      start: 37
+      end: 42
+    - source: lat
+      style: secondary
+      start: 43
+      end: 46
+    - source: other.lat
+      style: secondary
+      start: 37
+      end: 46
+    - source: other.lon
+      style: secondary
+      start: 48
+      end: 57
+    - source: other.lon
+      style: secondary
+      start: 48
+      end: 57
+  "tool = ReceiptTool(name=report.linter.name, version=report.linter.version)":
+    labels:
+    - source: ReceiptTool(name=report.linter.name, version=report.linter.version)
+      style: primary
+      start: 7
+      end: 74
+    - source: report.linter
+      style: secondary
+      start: 52
+      end: 65
+    - source: version
+      style: secondary
+      start: 66
+      end: 73
+    - source: report.linter.version
+      style: secondary
+      start: 52
+      end: 73
+    - source: report.linter
+      style: secondary
+      start: 24
+      end: 37
+    - source: name
+      style: secondary
+      start: 38
+      end: 42
+    - source: report.linter.name
+      style: secondary
+      start: 24
+      end: 42
+    - source: name=report.linter.name
+      style: secondary
+      start: 19
+      end: 42
+    - source: version=report.linter.version
+      style: secondary
+      start: 44
+      end: 73
+    - source: version=report.linter.version
+      style: secondary
+      start: 44
+      end: 73
+  "write_pdf(path, artifact.name, artifact.version)":
+    labels:
+    - source: write_pdf(path, artifact.name, artifact.version)
+      style: primary
+      start: 0
+      end: 48
+    - source: artifact
+      style: secondary
+      start: 31
+      end: 39
+    - source: version
+      style: secondary
+      start: 40
+      end: 47
+    - source: artifact
+      style: secondary
+      start: 16
+      end: 24
+    - source: name
+      style: secondary
+      start: 25
+      end: 29
+    - source: artifact.name
+      style: secondary
+      start: 16
+      end: 29
+    - source: artifact.version
+      style: secondary
+      start: 31
+      end: 47
+    - source: artifact.version
+      style: secondary
+      start: 31
+      end: 47

@@ -1,0 +1,143 @@
+# A call that takes a record apart: two or more fields of one object passed
+# as separate arguments, positional or keyword. The record kept those values
+# together and named them; the call drops both, and every caller repeats the
+# plumbing. Matching is by syntax, so it can't tell a record from any other
+# object: the checks below skip the owners and calls that are almost never
+# records, and the ceiling absorbs the rest.
+id: record-spill
+language: python
+severity: warning
+message: Two or more fields of one record are passed one by one; pass the record, or give it the method.
+note: |
+  Pass the record itself, and let the function read the fields it needs, or
+  make the function a method of the record: `a.distance_m(b)` in place of
+  `distance_m(a.lat, a.lon, b.lat, b.lon)`. When one record is built from
+  another, write that copy once, as a classmethod named `from_<source>`
+  on the target, and call it at each site:
+
+  ```python
+  @classmethod
+  def from_offset(cls, offset: EnuOffset) -> "ProjectedAnchor":
+      return cls(x_east_m=offset.east_m, y_north_m=offset.north_m)
+  ```
+
+  A call into code you don't own, such as a library's constructor, has to
+  take the values apart. Mark it with an ignore comment that says so.
+metadata:
+  revision: 1
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
+  # from these fields, the message and note above, and the rule's tests:
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
+  finds: "A call that passes two or more fields of one object as separate arguments"
+  why-short: "Values the record kept together are split at each call, so two of the same type can be swapped unseen"
+  details: |
+    It finds a call with two or more arguments read off the same owner,
+    such as `distance_m(a.lat, a.lon, b.lat, b.lon)` or
+    `Anchor(x=offset.east_m, y=offset.north_m)`, as positional or keyword
+    arguments. The owner is a lowercase name or a dotted path of them, and
+    the fields are lowercase names. It skips owners that are rarely records
+    (`self`, `cls`, `np`, `math`, `os`, `sys`, `logger`, `logging`,
+    `settings`, `session`), calls that log, print or format, collection
+    builders such as `dict`, `max` and `sorted`, and any call inside a
+    function named `from_*`, where the one copy belongs.
+  why: |
+    A record keeps related values together under names. A call that takes
+    it apart turns those names into positions, so two values of one type,
+    such as a latitude and a longitude, can be passed in the wrong order and
+    the type checker sees nothing wrong. Each caller also repeats the same
+    unpacking, so a field added to the record has to be threaded through
+    every call by hand. Passing the record, or asking it, keeps the names
+    to the point of use.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          gap = distance_m(depot.lat, depot.lon, truck.lon, truck.lat)
+        note: "The finding: two points taken apart into four floats. This caller swaps the truck's latitude and longitude."
+      callee:
+        row: 1
+        code: |
+          def distance_m(lat1: float, lon1: float,
+                         lat2: float, lon2: float) -> float: ...
+        note: All four are floats, so the type checker accepts the swap.
+      bug:
+        row: 2
+        tone: bug
+        code: |
+          if gap < GEOFENCE_M:
+              mark_arrived(truck)
+        note: The distance is measured to a point in the wrong place, so the truck is never marked arrived and no error is raised.
+      fix:
+        row: 3
+        tone: fix
+        code: |
+          @dataclass(frozen=True)
+          class Point:
+              lat: float
+              lon: float
+
+              def distance_m(self, other: "Point") -> float:
+                  return haversine_m(self, other)
+
+          gap = depot.point.distance_m(truck.point)
+        note: Give the record the method. Callers ask a point for its distance to another, and no call along the way takes a point apart.
+    calls:
+      - {from: finding, to: callee, passes: "lat2=truck.lon"}
+      - {from: callee, to: bug, passes: "gap: wrong distance"}
+utils:
+  # A field read off an owner that could be a record. The owner is a
+  # lowercase name or dotted path, not one of the owners that are almost
+  # never records, and the field is a lowercase name: a capitalised one is
+  # a class or a module constant, such as `errno.ENOENT`. These are checked
+  # while matching, not as `constraints`, so a skipped pair such as
+  # `self.lat, self.lon` doesn't hide a real one after it in the same call.
+  record-field:
+    kind: attribute
+    all:
+      - has:
+          field: object
+          regex: '^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*$'
+          not:
+            regex: '^(self|cls|np|math|os|sys|logger|logging|settings|session)(\.|$)'
+      - has:
+          field: attribute
+          regex: '^[a-z_][a-z0-9_]*$'
+  # One field of the owner, as a positional or a keyword argument.
+  field-a:
+    any:
+      - all: [{ pattern: $OWNER.$A }, { matches: record-field }]
+      - kind: keyword_argument
+        has:
+          field: value
+          all: [{ pattern: $OWNER.$A }, { matches: record-field }]
+  field-b:
+    any:
+      - all: [{ pattern: $OWNER.$B }, { matches: record-field }]
+      - kind: keyword_argument
+        has:
+          field: value
+          all: [{ pattern: $OWNER.$B }, { matches: record-field }]
+rule:
+  kind: call
+  # Two arguments of the call, the second after the first, read off one owner.
+  has:
+    field: arguments
+    has:
+      matches: field-b
+      follows: { matches: field-a, stopBy: end }
+  not:
+    any:
+      # The one place a copy belongs: a `from_<source>` constructor.
+      - inside:
+          kind: function_definition
+          has: { field: name, regex: ^from_ }
+          stopBy: end
+      # Calls that take values apart by design: logging, printing,
+      # formatting, table rows and collection builders.
+      - has:
+          field: function
+          regex: '(^|\.)(debug|info|warning|error|exception|critical|log|print|echo|secho|format|add_row|dict|list|tuple|set|frozenset|min|max|sum|sorted|zip|range)$'

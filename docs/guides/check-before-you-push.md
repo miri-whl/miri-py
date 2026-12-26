@@ -31,8 +31,8 @@ flowchart TB
 
   okp --> ci["CI · the full gate<br/>--execute · --previous-release"]
 
-  style stopc fill:#fde,stroke:#c44
-  style stopp fill:#fde,stroke:#c44
+  style stopc fill:#ffffff,stroke:#c8102e,stroke-width:2px,color:#c8102e
+  style stopp fill:#ffffff,stroke:#c8102e,stroke-width:2px,color:#c8102e
 ```
 
 The commit hook cannot verify a wheel, because at commit time there is no wheel. Building one on every

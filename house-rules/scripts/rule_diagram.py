@@ -78,11 +78,12 @@ class Colours:
 
 
 #: Grey for a step on the way, amber for the line the rule flags, red where
-#: the bug surfaces and green for the fix.
+#: the bug surfaces and green for the fix. The bug box is white inside a red
+#: border, because a pale fill of red reads as pink.
 PALETTE: Final[dict[Tone, Colours]] = {
     Tone.PLAIN: Colours(stroke="#d3d5dc", fill="#f5f5f7", note=BODY),
     Tone.FINDING: Colours(stroke="#b9852a", fill="#fbf6ec", note="#7a5410"),
-    Tone.BUG: Colours(stroke="#c8102e", fill="#fdf1f3", note="#c8102e"),
+    Tone.BUG: Colours(stroke="#c8102e", fill=PAPER, note="#c8102e"),
     Tone.FIX: Colours(stroke="#2d7a4f", fill="#eef7f1", note="#2d7a4f"),
 }
 

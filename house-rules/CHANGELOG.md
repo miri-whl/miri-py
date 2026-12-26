@@ -3,8 +3,17 @@
 What each release of house-rules changed, newest first. [Upgrading](src/house_rules/docs/upgrading.md) says how a
 release can change what `check` counts.
 
-**0.1.1**, prepared on December 25, 2026, and not tagged yet. No rule finds more than in 0.1.0, so every revision
-stays at 1 and no ceiling goes stale. A count can fall, and `check` then says to lower its ceiling.
+**0.1.1**, prepared on December 25, 2026, and not tagged yet. It adds one rule, `record-spill`, so `check` fails until
+a repo runs `house-rules baseline record-spill` and commits the ceiling. No other rule finds more than in 0.1.0, so
+every revision stays at 1 and no other ceiling goes stale. A count can fall, and `check` then says to lower its
+ceiling.
+
+- New rule, `record-spill`, a warning at revision 1: a call that passes two or more fields of one object as separate
+  arguments, such as `distance_m(a.lat, a.lon, b.lat, b.lon)` or `Anchor(x=offset.east_m, y=offset.north_m)`. The
+  values a record kept together under names become positions, and two of one type can be swapped with no error. It
+  skips owners that are rarely records, logging, formatting and collection calls, and the copy inside a `from_*`
+  constructor, where its note says the copy belongs. It counts 99 on miri-py.
+- The bug box in each rule's drawing is white inside a red border. Its pale red fill read as pink.
 
 - `any-in-annotation` leaves a plain `object` alone where Python fixes the type: `*args` and `**kwargs` under any
   name, the value an enum's `_missing_` is handed, and the input and return of a Pydantic `field_validator` or

@@ -21,7 +21,7 @@
   <text x="405" y="147" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">def preview() -&gt; None:</text>
   <text x="405" y="163" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    render(docs_path(&quot;dosc&quot;))</text>
   <text x="405" y="185" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Another caller passes a misspelled name.</text>
-  <rect x="16" y="265" width="728" height="75" rx="7" fill="#fdf1f3" stroke="#c8102e" stroke-width="1.3"/>
+  <rect x="16" y="265" width="728" height="75" rx="7" fill="#ffffff" stroke="#c8102e" stroke-width="1.3"/>
   <text x="27" y="287" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">def docs_path(name: str) -&gt; Path:</text>
   <text x="27" y="303" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    return ROOT / name</text>
   <text x="27" y="325" font-size="12" font-weight="400" fill="#c8102e" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Both calls type-check. The typo becomes a path that doesn&#x27;t exist, found only at runtime.</text>
