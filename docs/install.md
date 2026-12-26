@@ -13,15 +13,12 @@ hand only when you are building something else against the checklist.
 
 ## miri-py
 
-miri-py is not yet publicly available: it is not on PyPI, and the repository is private during incubation.
+miri-py is not on PyPI. Each [GitHub release](https://github.com/miri-whl/miri-py/releases) attaches the wheel and a
+`SHA256SUMS` file, and the repository is public.
 
-The parts of MIRI that are public today are the [standard](https://github.com/miri-whl/miri-standard) and the
-`miri-standard-checks` package below. Both are enough to read the checklist and build against it. Neither gives you
-the `miri` command.
+### From source
 
-### For members of the miri-whl organisation
-
-With access to the repository, install from source:
+Clone the repository and install from source:
 
 ```bash
 git clone https://github.com/miri-whl/miri-py.git
@@ -155,11 +152,11 @@ Three things let you check what you got without trusting the host:
 python -c "import miri_standard_checks as c; print(c.manifest())"
 ```
 
-- **The pin.** `manifest()` carries `checks_commit_sha`, the full 40-character commit. A tag is never used because a
+- The pin. `manifest()` carries `checks_commit_sha`, the full 40-character commit. A tag is never used because a
   tag can be moved.
-- **The content hash.** `content_digest()` covers the definition files themselves. A repackage under the same version
+- The content hash. `content_digest()` covers the definition files themselves. A repackage under the same version
   number does not match it.
-- **The file hash.** Run `sha256sum -c SHA256SUMS` beside the wheel. The build is reproducible, and two builds of one
+- The file hash. Run `sha256sum -c SHA256SUMS` beside the wheel. The build is reproducible, and two builds of one
   tag produce identical bytes.
 
 miri-py checks the definitions on every run. Its output ends with the standard version, the checklist version and
@@ -169,9 +166,9 @@ the commit: `MIRI Standard 0.9.0 · checklist 0.3-draft @ 20af27dd751b`. A misma
 
 The plugin ships inside the miri-py repository. The repository is also a Claude Code marketplace.
 
-### For members of the miri-whl organisation
+### From a clone
 
-Install it from your clone:
+Install it from a clone of the repository:
 
 ```bash
 claude plugin marketplace add /path/to/miri-py

@@ -1,15 +1,13 @@
 # Adding a check
 
-The repository is private during incubation, and access is by invitation.
-
 The Miri Standard defines every check that miri-py runs in a YAML file of its own. The standard publishes those
 files as the `miri-standard-checks` wheel, and miri-py implements what each definition describes.
 
 ## Where the definitions come from
 
-`pyproject.toml` pins `miri-standard-checks` to the 0.8.0 release wheel by URL and SHA-256. At run time
+`pyproject.toml` pins `miri-standard-checks` to the 0.12.0 release wheel by URL and SHA-256. At run time
 `miri_py.features.score.get_registry()` loads the definitions from that installed package and records the standard
-version and commit in its `provenance`. At 0.8.0 the Python wheel family has 45 definitions, of which 43 are active
+version and commit in its `provenance`. At 0.12.0 the Python wheel family has 45 definitions, of which 43 are active
 (`MIRI-PY-010` and `MIRI-PY-016` are withdrawn). Code must not hard-code that count, because it changes between
 releases; `get_registry().active()` returns the current set.
 
