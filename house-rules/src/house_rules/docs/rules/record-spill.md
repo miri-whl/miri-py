@@ -38,7 +38,9 @@ the fields are lowercase names. It skips owners that are rarely records
 builders such as `dict`, `max` and `sorted`, a classmethod's call to
 `cls(...)` whatever the method is named (`from_offset`, `of`, `load`),
 and any call inside a function named `from_*`. Those last two are where
-the one copy belongs.
+the one copy belongs. It also skips a pair whose two fields are both
+pathlib path parts (`parent`, `name`, `stem`, `suffix` and the like):
+a callee such as `make_archive` needs a path's folder and name apart.
 
 Flagged:
 
@@ -55,6 +57,10 @@ class Anchor:
     @classmethod
     def of(cls, offset):
         return Other(x_east_m=offset.east_m, y_north_m=offset.north_m)
+
+# One ordinary field beside a path part still counts.
+person = Person(p.name, p.age)
+box = Box(size=p.size, name=p.name)
 ```
 
 Left alone:
@@ -80,6 +86,10 @@ class Anchor:
     @classmethod
     def of(cls, offset):
         return cls(x_east_m=offset.east_m, y_north_m=offset.north_m)
+
+# A path split into its parts, for a callee that needs them apart.
+archive = make_archive(str(out), 'zip', root_dir=out.parent, base_dir=out.name)
+target = join(path.parent, path.stem)
 ```
 
 These examples are the cases the rule is tested on.

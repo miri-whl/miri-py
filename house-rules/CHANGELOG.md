@@ -3,7 +3,14 @@
 What each release of house-rules changed, newest first. [Upgrading](src/house_rules/docs/upgrading.md) says how a
 release can change what `check` counts.
 
-**0.1.2**, prepared on December 26, 2026. `record-spill` finds less than in 0.1.1, so its revision stays at 1 and
+**0.2.0**, in progress.
+
+- `record-spill` skips a pair of arguments whose two fields are both pathlib path parts (`parent`, `name`, `stem`,
+  `suffix`, `parts` and the like), such as `make_archive(..., root_dir=out.parent, base_dir=out.name)`. A path split
+  for a callee that needs its parts is not a record taken apart. A pair with one ordinary field, such as
+  `Person(p.name, p.age)`, still counts. The rule finds less, so its revision stays at 1.
+
+**0.1.2**, tagged `house-rules-v0.1.2` on December 26, 2026. `record-spill` finds less than in 0.1.1, so its revision stays at 1 and
 no ceiling goes stale. A repo whose count falls sees `check` say to lower its ceiling.
 
 - `record-spill` skips a classmethod's `cls(...)` whatever the method is named. 0.1.1 skipped a copy only inside a

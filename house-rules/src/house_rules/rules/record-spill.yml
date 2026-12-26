@@ -45,7 +45,9 @@ metadata:
     builders such as `dict`, `max` and `sorted`, a classmethod's call to
     `cls(...)` whatever the method is named (`from_offset`, `of`, `load`),
     and any call inside a function named `from_*`. Those last two are where
-    the one copy belongs.
+    the one copy belongs. It also skips a pair whose two fields are both
+    pathlib path parts (`parent`, `name`, `stem`, `suffix` and the like):
+    a callee such as `make_archive` needs a path's folder and name apart.
   why: |
     A record keeps related values together under names. A call that takes
     it apart turns those names into positions, so two values of one type,
@@ -125,14 +127,45 @@ utils:
         has:
           field: value
           all: [{ pattern: $OWNER.$B }, { matches: record-field }]
+  # The same two, limited to a field that isn't one of pathlib's path parts.
+  # A path split into its folder and its name, as in
+  # `make_archive(..., root_dir=out.parent, base_dir=out.name)`, is not a
+  # record taken apart: the callee needs the parts, and no type holds them.
+  # A pair counts when at least one of its fields is an ordinary one, so
+  # `Person(p.name, p.age)` still does.
+  plain-field:
+    kind: attribute
+    has:
+      field: attribute
+      not:
+        regex: '^(parent|parents|name|stem|suffix|suffixes|parts|anchor|root|drive)$'
+  field-a-plain:
+    any:
+      - all: [{ pattern: $OWNER.$A }, { matches: record-field }, { matches: plain-field }]
+      - kind: keyword_argument
+        has:
+          field: value
+          all: [{ pattern: $OWNER.$A }, { matches: record-field }, { matches: plain-field }]
+  field-b-plain:
+    any:
+      - all: [{ pattern: $OWNER.$B }, { matches: record-field }, { matches: plain-field }]
+      - kind: keyword_argument
+        has:
+          field: value
+          all: [{ pattern: $OWNER.$B }, { matches: record-field }, { matches: plain-field }]
 rule:
   kind: call
-  # Two arguments of the call, the second after the first, read off one owner.
+  # Two arguments of the call, the second after the first, read off one owner,
+  # at least one of them an ordinary field rather than a path part.
   has:
     field: arguments
-    has:
-      matches: field-b
-      follows: { matches: field-a, stopBy: end }
+    any:
+      - has:
+          matches: field-b-plain
+          follows: { matches: field-a, stopBy: end }
+      - has:
+          matches: field-b
+          follows: { matches: field-a-plain, stopBy: end }
   not:
     any:
       # A classmethod building its own class: that copy is the constructor,

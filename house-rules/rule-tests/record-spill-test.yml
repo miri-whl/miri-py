@@ -1,6 +1,7 @@
 # A spill is two fields of one owner passed as separate arguments, positional,
 # keyword or mixed. Different owners, the skipped owners and calls, capitalised
-# names and a copy inside a `from_*` constructor are not.
+# names, a copy inside a `from_*` constructor and a path split into its parts
+# are not.
 id: record-spill
 valid:
   - "gap = distance_m(depot.lat, truck.lon)"
@@ -23,6 +24,9 @@ valid:
         @classmethod
         def of(cls, offset):
             return cls(x_east_m=offset.east_m, y_north_m=offset.north_m)
+  # A path split into its parts, for a callee that needs them apart.
+  - "archive = make_archive(str(out), 'zip', root_dir=out.parent, base_dir=out.name)"
+  - "target = join(path.parent, path.stem)"
 invalid:
   - "gap = distance_m(depot.lat, depot.lon, truck.lat, truck.lon)"
   - "emit_error(error.code, error.message, exit_code=error.exit_code)"
@@ -36,3 +40,6 @@ invalid:
         @classmethod
         def of(cls, offset):
             return Other(x_east_m=offset.east_m, y_north_m=offset.north_m)
+  # One ordinary field beside a path part still counts.
+  - "person = Person(p.name, p.age)"
+  - "box = Box(size=p.size, name=p.name)"
