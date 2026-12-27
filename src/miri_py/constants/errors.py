@@ -55,3 +55,9 @@ COMMAND_ERROR_CODES: Final[dict[str, frozenset[str]]] = {
     "upgrade-metadata": frozenset({"NOT_IMPLEMENTED"}),
     "validate": frozenset({"VALIDATION_ERROR"}),
 }
+#: What a gated MCP tool adds to its command's codes: the gate's refusal,
+#: and the refusal while another gated run is under way (BUSY, published
+#: as TRANSIENT). `miri_describe` lists them for each gated tool.
+GATED_TOOL_ERROR_CODES: Final[frozenset[str]] = frozenset(
+    {"CONFIRMATION_REQUIRED", "TRANSIENT"}
+)

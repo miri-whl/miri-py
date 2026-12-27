@@ -116,6 +116,31 @@ class TestPathsInside:
         assert raised.value.code is ErrorCode.USAGE_ERROR
 
 
+@pytest.mark.unit
+class TestNamingPathsBack:
+    """A plan names what a run reads as an agent would name it."""
+
+    def test_paths_are_relative_with_slashes(self, tmp_path: Path) -> None:
+        """The project is `.`; a nested file keeps `/` on every platform.
+
+        Args:
+            tmp_path: pytest's per-test folder, standing in for the project.
+        """
+        workspace = Workspace(tmp_path.resolve())
+        wheel = workspace.root / "dist" / "a.whl"
+        assert workspace.relative([workspace.root, wheel]) == [".", "dist/a.whl"]
+
+    def test_each_path_is_named_once_in_the_order_given(self, tmp_path: Path) -> None:
+        """A release listed twice is read once.
+
+        Args:
+            tmp_path: pytest's per-test folder, standing in for the project.
+        """
+        workspace = Workspace(tmp_path.resolve())
+        a, b = workspace.root / "b", workspace.root / "a"
+        assert workspace.relative([a, b, a]) == ["b", "a"]
+
+
 def _project_with_a_door(tmp_path: Path) -> tuple[Workspace, Path]:
     """A project whose `agent-metadata` folder is a link out of it.
 

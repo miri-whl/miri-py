@@ -13,6 +13,13 @@ that writes can never be advertised as a read. A tool that serves only a
 command's reading form (`score` without `--execute` or `--output`,
 `validate` without `--fix-auto`) says so with `Access.READS`; a test holds
 every other row to the command's own `--describe` annotations.
+
+Each tool also says which command it is (`miri.command`, MCP Conformance
+§3.2): `miri <command>` when its hints agree with that command's row in
+`--describe`, and null for a tool no command mirrors or one that serves
+only part of its command. `miri_describe` serves the server's own
+describe document, built from this table, whose `command_line` names
+miri's command line as the twin.
 """
 
 from __future__ import annotations
@@ -20,20 +27,30 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TypeAlias
+from typing import Final, TypeAlias, TypedDict
 
 from pydantic import BaseModel, JsonValue
+
+from miri_framework.cli.describe import DescribeCommand
 
 from ...constants.effects import (
     DESTRUCTIVE_COMMANDS,
     DESTRUCTIVE_FLAGS,
+    MODEL_COMMANDS,
     MUTATING_COMMANDS,
     MUTATING_FLAGS,
     OPEN_WORLD_COMMANDS,
     OPEN_WORLD_FLAGS,
 )
+from ...constants.errors import (
+    COMMAND_ERROR_CODES,
+    GATED_TOOL_ERROR_CODES,
+    SHARED_ERROR_CODES,
+)
 from ...core.json_types import JsonObject
+from ...core.mcp.confirm import GatedTool
 from ...core.mcp.origin import Relaying
+from ...core.mcp.workspace import Workspace
 from ...features.analyze import mcp as analyze
 from ...features.build import mcp as build
 from ...features.doctor import mcp as doctor
@@ -43,6 +60,8 @@ from ...features.meta import mcp as meta
 from ...features.score import mcp as score
 from ...features.validate import mcp as validate
 from . import runs
+from .clientconfig import EXECUTABLE
+from .describe import server_document
 
 __all__ = ["TOOLS", "Access", "ToolAnswer", "ToolEffects", "ToolSpec"]
 
@@ -58,6 +77,7 @@ RelayFinder: TypeAlias = Callable[
 ERROR_UNDECLARED_ACCESS = (
     "tool {name} mirrors no command, so it must declare what it does"
 )
+GATED_TOOLS: Final[frozenset[str]] = frozenset(tool.value for tool in GatedTool)
 
 
 class Access(StrEnum):
@@ -69,6 +89,18 @@ class Access(StrEnum):
     READS = "reads"
     #: Stops a run the server started; writes nothing itself.
     STOPS = "stops"
+
+
+class DescribeMarks(TypedDict):
+    """A tool's effects under the names a describe-v2 command entry uses.
+
+    Attributes:
+        mutating: Whether it changes anything.
+        destructive: Whether it runs project code or overwrites data.
+    """
+
+    mutating: bool
+    destructive: bool
 
 
 @dataclass(frozen=True)
@@ -83,6 +115,14 @@ class ToolEffects:
 
     mutating: bool = False
     destructive: bool = False
+
+    def marks(self) -> DescribeMarks:
+        """The two marks, as a describe-v2 command entry names them.
+
+        Returns:
+            `mutating` and `destructive`, ready to pass to `DescribeCommand`.
+        """
+        return {"mutating": self.mutating, "destructive": self.destructive}
 
 
 @dataclass(frozen=True)
@@ -106,6 +146,12 @@ class ToolSpec:
         relays: Splits the tool's document by author, so the strings the
             server copied rather than wrote go back in blocks of their
             own; None for a tool whose document is all the server's.
+        twin: Whether the tool names its command as `miri.command`.
+            False for a tool that serves only part of its command, such
+            as its reading form or its dry run, where the command's
+            `--describe` row also covers what the tool never does, so
+            the pair would disagree. A test holds every row's value to
+            the command's row.
     """
 
     name: str
@@ -116,6 +162,7 @@ class ToolSpec:
     open_world: bool = False
     flags: tuple[str, ...] = ()
     relays: RelayFinder | None = None
+    twin: bool = True
 
     def __post_init__(self) -> None:
         """Refuse a row that would have no hints to take.
@@ -165,6 +212,56 @@ class ToolSpec:
             flag in OPEN_WORLD_FLAGS for flag in self.flags
         )
 
+    def miri_command(self) -> str | None:
+        """The command-line invocation the tool declares it is (`miri.command`).
+
+        Returns:
+            `miri <command>`, or None for a tool no command mirrors or one
+            that serves only part of its command.
+        """
+        if not self.commands or not self.twin:
+            return None
+        return f"{EXECUTABLE} {self.commands[0]}"
+
+    def error_codes(self) -> list[str]:
+        """The codes the tool can raise, in their published names.
+
+        Returns:
+            Every command's shared codes, the mirrored commands' own, and
+            for a gated tool the gate's, sorted.
+        """
+        codes = set(SHARED_ERROR_CODES)
+        for command in self.commands:
+            codes |= COMMAND_ERROR_CODES.get(command, frozenset())
+        if self.name in GATED_TOOLS:
+            codes |= GATED_TOOL_ERROR_CODES
+        return sorted(codes)
+
+    def uses_model(self) -> bool:
+        """Whether a call can reach a language model.
+
+        Returns:
+            True when a mirrored command does; no miri command does.
+        """
+        return any(command in MODEL_COMMANDS for command in self.commands)
+
+    def describe(self) -> DescribeCommand:
+        """The tool as an entry of the server's describe document.
+
+        Returns:
+            Its name, title, marks and error codes. The marks are the
+            tool's effects, so `mutating: false` with `destructive: false`
+            is exactly a tool advertised as read-only.
+        """
+        return DescribeCommand(
+            name=self.name,
+            description=self.title,
+            **self.effects().marks(),
+            open_world=self.reaches(),
+            uses_model=self.uses_model(),
+            error_codes=self.error_codes(),
+        )
+
     def command(self) -> str | None:
         """The command an error's suggestions should name.
 
@@ -174,6 +271,26 @@ class ToolSpec:
             not a command.
         """
         return self.commands[0] if self.commands else None
+
+
+def miri_describe(workspace: Workspace) -> JsonObject:
+    """Describe this server: who it is, how it is supported, and each tool it serves.
+
+    Returns the describe-v2 document (Discovery Contract §6.4): miri's
+    identity, support status and advisory sources, as `miri --describe`
+    states them, and one entry per tool with what it changes, whether it
+    can destroy data or reach the network, and the error codes it can
+    raise. `command_line` names miri's command line, which ships beside
+    this server; each tool's `miri.command` names its command there.
+
+    Args:
+        workspace: The project the server serves.
+
+    Returns:
+        The describe document.
+    """
+    del workspace  # It describes the server, not the project.
+    return server_document(TOOLS)
 
 
 TOOLS: tuple[ToolSpec, ...] = (
@@ -186,6 +303,8 @@ TOOLS: tuple[ToolSpec, ...] = (
         access=Access.READS,
         open_world=True,
         relays=score.relayed_from_wheel,
+        # --describe marks score destructive for --execute, never taken here.
+        twin=False,
     ),
     # --- the project ---
     ToolSpec(
@@ -203,6 +322,12 @@ TOOLS: tuple[ToolSpec, ...] = (
     ),
     # --- miri itself ---
     ToolSpec(
+        name="miri_describe",
+        title="Describe this server and its tools",
+        answer=miri_describe,
+        access=Access.READS,
+    ),
+    ToolSpec(
         name="doctor",
         title="Diagnose the miri installation",
         answer=doctor.doctor,
@@ -213,6 +338,8 @@ TOOLS: tuple[ToolSpec, ...] = (
         title="Run a behavioural check family against miri",
         answer=meta.conformance,
         commands=("conformance",),
+        # --describe marks conformance destructive for --subject, never taken here.
+        twin=False,
     ),
     ToolSpec(
         name="version",
@@ -233,12 +360,15 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("check-update",),
     ),
     # --- what a gated tool would do (its dry run), with its token ---
+    # A plan runs nothing, and its command's --describe row says what the
+    # run does, so a plan tool names no command as its twin.
     ToolSpec(
         name="plan_init",
         title="Plan setting the project up for MIRI",
         answer=init.plan_init,
         commands=("init",),
         access=Access.READS,
+        twin=False,
     ),
     ToolSpec(
         name="plan_generate",
@@ -246,6 +376,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         answer=generate.plan_generate,
         commands=("generate",),
         access=Access.READS,
+        twin=False,
     ),
     ToolSpec(
         name="plan_build",
@@ -253,6 +384,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         answer=build.plan_build,
         commands=("build",),
         access=Access.READS,
+        twin=False,
     ),
     ToolSpec(
         name="plan_score_execute",
@@ -260,6 +392,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         answer=score.plan_score_execute,
         commands=("score",),
         access=Access.READS,
+        twin=False,
     ),
     ToolSpec(
         name="plan_analyze_code",
@@ -267,6 +400,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         answer=analyze.plan_analyze_code,
         commands=("analyze-code",),
         access=Access.READS,
+        twin=False,
     ),
     # --- the gated tools: each needs its plan's confirm token ---
     ToolSpec(
@@ -296,6 +430,8 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("score",),
         flags=("--execute",),
         open_world=True,
+        # It takes `network`; score's --describe row reaches nothing without it.
+        twin=False,
     ),
     ToolSpec(
         name="analyze_code",

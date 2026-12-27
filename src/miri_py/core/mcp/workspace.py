@@ -269,6 +269,20 @@ class Workspace:
             )
         return resolved
 
+    def relative(self, paths: Iterable[Path]) -> list[str]:
+        """Paths inside the project, as an agent names them, each once.
+
+        Args:
+            paths: Absolute paths, each inside the project, as `path`
+                returns them.
+
+        Returns:
+            Each relative to the project, with `/` between parts and `.`
+            for the project itself, in the order given.
+        """
+        named = (path.relative_to(self.root).as_posix() for path in paths)
+        return list(dict.fromkeys(named))
+
     def refuse_writes_outside(self, paths: Iterable[str]) -> None:
         """Refuse a plan that writes anywhere a symbolic link leads out of the project.
 

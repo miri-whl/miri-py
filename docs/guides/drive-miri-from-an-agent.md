@@ -66,10 +66,22 @@ The tools fall into four groups.
 
 | Group | Tools |
 |---|---|
-| Read the project | `score`, `check`, `validate`, `doctor`, `conformance`, `version`, `changelog`, `check_update` |
+| Read the project | `score`, `check`, `validate`, `doctor`, `conformance`, `version`, `changelog`, `check_update`, `miri_describe` |
 | Plan a change | `plan_init`, `plan_generate`, `plan_build`, `plan_score_execute`, `plan_analyze_code` |
 | Make the change | `init`, `generate`, `build`, `score_execute`, `analyze_code` |
 | Follow a run | `run_status`, `cancel_run` |
+
+`miri_describe` answers with the server's own describe document, which follows the same schema as `miri --describe`.
+It names miri's identity and advisory sources, lists each tool with its marks and the error codes it can raise, and
+says in `command_line` that miri's command line ships beside the server. Each tool also names its command in its
+`_meta`, as `"miri": {"command": "miri build"}`. A tool that serves only part of a command, such as a plan tool,
+names `null` there.
+
+Every content block in a tool's answer names its author in `_meta["miri-whl.github.io/origin"]`. The server's own
+blocks say `server`. A score report copies the wheel's summary, author, license and homepage from its metadata, and
+the server returns those in blocks of their own, marked `project` with the wheel's path. In the first block, a
+pointer such as `[relayed in content block 1]` stands where each one was. The structured content holds the whole
+report.
 
 Beside the tools, the server keeps two resources. The first, `miri://project/score/last`, holds the last score
 report the server produced. With it, the agent reads the report back without knowing where it was written. The second,
@@ -108,16 +120,18 @@ backend. Here is `plan_build` on a small project called greet, trimmed to its fi
     "build_command": ["/home/you/.venv/bin/python", "-m", "build", "--wheel", "--outdir", "/home/you/greet/dist"]
   },
   "confirm": "eyJhcmd1bWVudHMiOiAi…",
-  "confirm_expires_utc": "2026-12-19T23:28:58+00:00"
+  "confirm_expires_utc": "2026-12-19T23:28:58+00:00",
+  "reads": ["."]
 }
 ```
 
 The agent shows you that plan and calls `build` with the token only once you agree. The token is bound to the tool, to
 the arguments the plan was made with, and to the plan itself. It is also bound to the contents of every file the run
-reads: the project's files for `init`, `generate`, `build` and `analyze_code`, and the wheel for `score_execute`. It
-lasts ten minutes and starts one run. `build` refuses the token for other arguments, or once a file in the project has
-been edited since the plan, even when the plan still lists the same files. When the server restarts, every token it
-handed out lapses.
+reads: the project's files for `init`, `generate`, `build` and `analyze_code`, and the wheel for `score_execute`. The
+plan names those paths in `reads`, relative to the project, and a folder there stands for every file under it. The
+token lasts ten minutes and starts one run. `build` refuses the token for other arguments, or once a file in the
+project has been edited since the plan, even when the plan still lists the same files. When the server restarts, every
+token it handed out lapses.
 
 miri itself writes only inside the project. If a symbolic link would carry one of its writes out, the plan is refused,
 and the run checks again when it starts. A plan is also refused when it would write into an installed package or a

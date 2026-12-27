@@ -5,7 +5,9 @@ initiative. A plan tool returns, beside the command's dry run, a
 `confirm` token that binds the tool it is for, the arguments the plan was
 made with, the plan itself (every file the run would touch, every example
 it would execute) and a fingerprint of the contents of every file the run
-reads (`fingerprint.py`). The gated tool prepares again from its own
+reads (`fingerprint.py`). The plan names those files in `reads`, paths
+relative to the project (MCP Conformance §6.2): a folder there stands for
+every file under it. The gated tool prepares again from its own
 arguments and runs only when the token matches all four and has not
 lapsed. So a token cannot be used for other arguments, for a plan that
 moved, or for a wheel or project whose files were edited after the plan,
@@ -28,20 +30,21 @@ import json
 import secrets
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from miri_framework.cli.output import ErrorCode, build_success_envelope
 
 from ..json_types import JsonObject
 from ..service import ServiceError
 from .fingerprint import fingerprint
+from .workspace import Workspace
 
 #: How long a plan's token stays good: long enough to read it and ask.
 TOKEN_TTL: Final[timedelta] = timedelta(minutes=10)
@@ -95,17 +98,23 @@ class GatedTool(StrEnum):
 
 
 class Confirmation(BaseModel):
-    """A token, and when it lapses.
+    """A token, when it lapses, and the files it is bound to.
 
     Attributes:
         confirm: Pass to the gated tool, unchanged, with the same arguments.
         confirm_expires_utc: When it stops being accepted.
+        reads: What the run reads, relative to the project, in the order
+            the run reads them; a folder stands for every file under it.
+            The token is bound to their contents as they were when the
+            plan was made, and is refused once one changes (MCP
+            Conformance §6.2). Empty when the run reads nothing.
     """
 
     model_config = ConfigDict(frozen=True)
 
     confirm: str
     confirm_expires_utc: str
+    reads: list[str] = Field(default_factory=list)
 
 
 def _encode(raw: bytes) -> str:
@@ -173,7 +182,12 @@ class Confirmer:
         return _encode(hmac.new(self.key, body, hashlib.sha256).digest())
 
     def issue(
-        self, tool: GatedTool, arguments: JsonValue, plan: JsonValue, inputs: str
+        self,
+        tool: GatedTool,
+        arguments: JsonValue,
+        plan: JsonValue,
+        inputs: str,
+        reads: Sequence[str] = (),
     ) -> Confirmation:
         """A token for `tool` to carry out this plan with these arguments.
 
@@ -182,9 +196,10 @@ class Confirmer:
             arguments: What the plan was made from.
             plan: The plan, as JSON.
             inputs: The fingerprint of every file the run reads.
+            reads: Those files, as the plan names them.
 
         Returns:
-            The token, and when it lapses.
+            The token, when it lapses, and what it is bound to.
         """
         expires = time.time() + TOKEN_TTL.total_seconds()
         body = json.dumps(
@@ -200,6 +215,7 @@ class Confirmer:
         return Confirmation(
             confirm=f"{_encode(body)}{TOKEN_SEPARATOR}{self._sign(body)}",
             confirm_expires_utc=datetime.fromtimestamp(expires, UTC).isoformat(),
+            reads=list(reads),
         )
 
     def check(
@@ -285,6 +301,7 @@ def confirmable(
     arguments: BaseModel,
     payload: BaseModel,
     inputs: Iterable[Path],
+    workspace: Workspace,
 ) -> JsonObject:
     """The command's dry-run document, with the token for its gated tool.
 
@@ -292,16 +309,21 @@ def confirmable(
         tool: The gated tool the token is for.
         arguments: What the plan was made from.
         payload: The dry run.
-        inputs: Every file and folder the run reads.
+        inputs: Every file and folder the run reads, each inside the
+            project.
+        workspace: The project, which `reads` is relative to.
 
     Returns:
-        The document, with `confirm` and `confirm_expires_utc` beside it.
+        The document, with `confirm`, `confirm_expires_utc` and `reads`
+        beside it.
     """
+    read = tuple(inputs)
     confirmation = CONFIRMER.issue(
         tool,
         arguments.model_dump(mode="json"),
         payload.model_dump(mode="json"),
-        fingerprint(inputs),
+        fingerprint(read),
+        reads=workspace.relative(read),
     )
     return {**build_success_envelope(payload), **confirmation.model_dump()}
 

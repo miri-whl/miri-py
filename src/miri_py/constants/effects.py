@@ -24,7 +24,13 @@ DESTRUCTIVE_FLAGS: Final[frozenset[str]] = frozenset(
 # row builds the project, and pyroma builds a source folder to read it
 # (features/analyze/service/plan.py). MIRI-CLI-040 counts running a
 # project's build code as destructive, whatever the command writes.
-DESTRUCTIVE_COMMANDS: Final[frozenset[str]] = frozenset({"build", "analyze-code"})
+# `generate` runs no project code, but every run rewrites the
+# agent-metadata documents in place and deletes a withdrawn
+# `api-graph.json`, so what was there before is gone: an agent's client
+# has to be told that before it lets the agent call the tool unasked.
+DESTRUCTIVE_COMMANDS: Final[frozenset[str]] = frozenset(
+    {"build", "analyze-code", "generate"}
+)
 # Mutating flags write a file the command would not otherwise write:
 # `--output` on score, analyze-code and validate, and `mcp --log`.
 MUTATING_FLAGS: Final[frozenset[str]] = frozenset(

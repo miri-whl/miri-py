@@ -614,6 +614,28 @@ that fails on miri's 0.10.0 behaviour; and `miri score` on miri's own wheel repo
 
 **Done when:** each rule has a test, and J5's checks, once built, pass `miri serve`.
 
+**Status, December 25:** complete. The origin marker merged in #100 (`5b478b9`, merge `b32ccf0`), and the other
+three rules are built on `feat/s3-mcp-steps-2-4`. What it changed:
+- §5.2: every content block carries the origin marker (`src/miri_py/core/mcp/origin.py`). The one tool found to
+  relay project text is `score`, whose report copies the wheel's summary, author, license and homepage. Those
+  move into blocks of their own, marked `project` with the wheel as `source`, and the server's block keeps a
+  pointer in their place. `structuredContent` is unchanged.
+- §6.2: every plan lists `reads`, relative to the project, and empty when the run reads nothing. They are the
+  paths the token already fingerprints, and `tests/integration/test_a_plan_says_what_the_run_reads.py` edits a
+  declared file and checks that the gated call is refused.
+- §3.2: a new `miri_describe` tool serves the describe document with `command_line` set to miri's purl, and each
+  tool's `_meta` carries `miri.command`. The MCP SDK drops a tool field the protocol doesn't define, so the key
+  can't sit at the top level as the standard's example has it; the owner chose `_meta`, and the feedback to the
+  standard is drafted apart from this step. Eight tools serve only part of their command and declare `null`:
+  `score`, `conformance`, `score_execute` and the five plan tools. `run_status`, `cancel_run` and `miri_describe`
+  mirror no command, so they declare `null` too.
+- The owner decided that `generate` is destructive: every run rewrites the agent-metadata documents and deletes a
+  withdrawn `api-graph.json`. `miri --describe` now marks it so, and its tool's `destructiveHint` follows.
+- §6: all five gated tools stay gated. `build`, `score_execute` and `analyze_code` run project code, `generate`
+  rewrites and deletes metadata documents, and `init` edits `pyproject.toml` and `__init__.py`.
+
+J5 isn't built and `miri conformance` has no MCP family, so the score under J5's checks can't be measured yet.
+
 MIRI-GEN, the sixth family 0.12.0 adds, judges a program that turns `[tool.miri.consume]` into `.mcp.json`. miri has
 no such program (no match for `tool.miri.consume` under `src/`), so it needs nothing from miri unless miri should
 score other teams' generators. The owner decided on December 23 that it should, as a step of its own after S3, to

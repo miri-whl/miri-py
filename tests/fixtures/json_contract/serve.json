@@ -22,6 +22,7 @@
       "doctor",
       "generate",
       "init",
+      "miri_describe",
       "plan_analyze_code",
       "plan_build",
       "plan_generate",

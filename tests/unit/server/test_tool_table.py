@@ -14,12 +14,16 @@ from typing import Any, Final
 import pytest
 from click.testing import CliRunner
 
+from miri_framework.cli.describe import DescribeCommand
+from miri_framework.json_types import JsonObject
 from miri_py.app.cli import miri
 from miri_py.app.mcp import TOOLS, Access, ToolSpec
 from miri_py.app.mcp.tools import ToolEffects
 from miri_py.core.mcp.confirm import GatedTool
 
 WORKSPACE_PARAMETER: Final[str] = "workspace"
+#: The program a tool's `miri.command` starts with.
+PROGRAM: Final[str] = "miri"
 
 
 @pytest.fixture(scope="module")
@@ -157,3 +161,89 @@ class TestAgainstDescribe:
     ) -> None:
         """READS narrows a risky command; on a safe one it would hide a change."""
         assert any(_risky(described[command]) for command in spec.commands)
+
+
+def _disagreements(spec: ToolSpec, row: DescribeCommand) -> list[str]:
+    """Where a tool and its command's `--describe` row contradict each other.
+
+    The three pairs MCP Conformance §3.2 compares: a read-only tool whose
+    command is mutating, and any difference in destructive or open world.
+
+    Args:
+        spec: The tool's row.
+        row: Its command's `--describe` row.
+
+    Returns:
+        The fields that disagree; empty when the pair agrees.
+    """
+    effects = spec.effects()
+    read_only = not (effects.mutating or effects.destructive)
+    found: list[str] = []
+    if read_only and row.mutating:
+        found.append("mutating")
+    if effects.destructive != row.destructive:
+        found.append("destructive")
+    if spec.reaches() != row.open_world:
+        found.append("open_world")
+    return found
+
+
+@pytest.fixture(scope="module")
+def rows(described: dict[str, JsonObject]) -> dict[str, DescribeCommand]:
+    """Each command's `--describe` row, read as the describe-v2 model.
+
+    Args:
+        described: The rows as JSON, by name.
+
+    Returns:
+        The rows, by name.
+    """
+    return {
+        name: DescribeCommand.model_validate(row) for name, row in described.items()
+    }
+
+
+@pytest.mark.unit
+class TestEachToolNamesItsTwin:
+    """`miri.command` pairs a tool with a command only where the two agree (§3.2)."""
+
+    @pytest.mark.parametrize(
+        "spec",
+        [spec for spec in TOOLS if spec.miri_command() is not None],
+        ids=lambda spec: spec.name,
+    )
+    def test_a_paired_tool_agrees_with_its_command(
+        self, spec: ToolSpec, rows: dict[str, DescribeCommand]
+    ) -> None:
+        """MIRI-MCP-002 compares the pair; it must find nothing.
+
+        Args:
+            spec: The tool's row.
+            rows: Each command's `--describe` row.
+        """
+        program, command = str(spec.miri_command()).split(" ", 1)
+        assert program == PROGRAM
+        assert command in rows, "a command the twin does not list"
+        assert _disagreements(spec, rows[command]) == []
+
+    @pytest.mark.parametrize(
+        "spec",
+        [spec for spec in TOOLS if spec.commands and spec.miri_command() is None],
+        ids=lambda spec: spec.name,
+    )
+    def test_a_tool_names_no_command_only_where_the_pair_would_disagree(
+        self, spec: ToolSpec, rows: dict[str, DescribeCommand]
+    ) -> None:
+        """Once `--describe` and the tool agree, the tool must name its command.
+
+        Args:
+            spec: The tool's row.
+            rows: Each command's `--describe` row.
+        """
+        assert _disagreements(spec, rows[spec.commands[0]])
+
+    def test_a_tool_no_command_mirrors_names_none(self) -> None:
+        """run_status, cancel_run and miri_describe have no command line form."""
+        for spec in TOOLS:
+            if not spec.commands:
+                assert spec.miri_command() is None, spec.name

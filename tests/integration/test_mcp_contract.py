@@ -98,7 +98,7 @@ TOOL_CASES: Final[tuple[ToolCase, ...]] = (
 )
 
 #: What a plan tool adds to its command's dry run.
-CONFIRM_FIELDS: Final[tuple[str, ...]] = ("confirm", "confirm_expires_utc")
+CONFIRM_FIELDS: Final[tuple[str, ...]] = ("confirm", "confirm_expires_utc", "reads")
 
 #: Tools with no case here, and why.
 NOT_COMPARED: Final[dict[str, str]] = {
@@ -110,6 +110,10 @@ NOT_COMPARED: Final[dict[str, str]] = {
         tool: "mirrors no command: follows a gated run; held in test_mcp_gated.py"
         for tool in ("run_status", "cancel_run")
     },
+    "miri_describe": (
+        "mirrors no command: describes the server itself; held in "
+        "tests/unit/server/test_the_server_describes_itself.py"
+    ),
 }
 
 

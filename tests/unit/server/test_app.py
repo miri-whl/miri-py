@@ -68,15 +68,30 @@ class TestListing:
         }
         assert writers == {tool.value for tool in GatedTool} | {"cancel_run"}
 
-    def test_running_code_is_advertised_as_destructive(self, tmp_path: Path) -> None:
-        """build and analyze_code run the project's build, score_execute the examples; init can --force."""
+    def test_running_code_or_losing_data_is_advertised_as_destructive(
+        self, tmp_path: Path
+    ) -> None:
+        """build and analyze_code run the project's build, score_execute the examples.
+
+        init can --force, and generate rewrites the agent-metadata
+        documents and deletes a withdrawn one.
+
+        Args:
+            tmp_path: The folder the server serves.
+        """
         listed = _listed(tmp_path)
         destructive = {
             name
             for name, tool in listed.items()
             if tool.annotations is not None and tool.annotations.destructive_hint
         }
-        assert destructive == {"init", "build", "score_execute", "analyze_code"}
+        assert destructive == {
+            "init",
+            "generate",
+            "build",
+            "score_execute",
+            "analyze_code",
+        }
 
     def test_only_the_network_tools_are_open_world(self, tmp_path: Path) -> None:
         """What --describe says of each tool's command, plus score's network switch.
