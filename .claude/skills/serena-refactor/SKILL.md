@@ -28,7 +28,23 @@ call returns a result, you can still read and edit through Serena, but don't tru
 
 ## 2. Which tool for which job
 
-| Job | Use |
+Start by picking between Serena and grep:
+
+| You want to | Use | Why |
+|---|---|---|
+| Rename, move or delete code | Serena, then `git grep` for the name | Serena links real uses, and grep finds names written as text |
+| Find the users of a common name, such as `failed` | Serena | Grep can't tell which class a match belongs to |
+| Take a quick look, or find a unique name | grep | It is faster, and there is little to sort through |
+| Find a constant, or a name in Markdown, YAML or a template | grep | These are text searches |
+
+We measured both on December 27, 2026, by asking who uses the 123 top-level classes and functions of
+`src/miri_py/linter/` from outside it. Grep took 3 seconds, and 121 of its 313 matches were comments or unrelated
+names. Serena took 12 seconds and returned 186 matches. It missed 5 uses, all of them class names inside
+`@patch("...")` strings.
+
+For the Serena jobs, these are the calls:
+
+| Job | Call |
 |---|---|
 | What is in this file? | `s.lsp.get_symbols_overview(path)` |
 | Read one function or class | `s.lsp.find_symbol(name, relative_path=path, include_body=True)` |
@@ -41,7 +57,9 @@ call returns a result, you can still read and edit through Serena, but don't tru
 | Markdown, YAML, TOML, templates, logs | grep, Read and Edit |
 
 Put several questions in one call. The REPL runs Python, so loop over the functions and return only the lines you
-need. Serena counts lines from 0, so add 1 before you cite one.
+need. The full answer for eight widely used classes was 56 KB, because it quotes the code around every use. To get
+only the files, return `{r.symbol.relative_path for r in s.lsp.find_referencing_symbols(name, path).references}`.
+Serena counts lines from 0, so add 1 before you cite one.
 
 Don't change existing Python code with `sed`, a script or `Edit` when a Serena call does the job. If you have to,
 say why.
@@ -64,6 +82,7 @@ One pattern, one commit.
 "Serena found no callers" is not enough. Some callers name Python code as text, and Serena doesn't link them:
 
 - HTML templates: `report.html.j2` reads `row.failed`, which Serena reports as unused.
+- Tests that patch by path: `@patch("miri_py.features.validate.service.validate.MiriValidator")`.
 - Rule YAML: `binding: module:function` under `src/miri_py/features/score/engine/policy/rules`.
 - `src/miri_py/_aliases.py`, which maps old module paths until 0.14.0.
 - Pydantic validators and serializers, which the framework calls.
