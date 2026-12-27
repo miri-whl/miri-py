@@ -62,6 +62,10 @@ ADVISORY_SOURCES: Final[tuple[AdvisorySource, ...]] = (
 # where the MCP server reads them too, so both fronts say the same thing.
 DESCRIBE_CONFIG: Final[DescribeConfig] = DescribeConfig(
     purl_template=PURL_TEMPLATE,
+    # Private by the standard's meaning, though the repository is public:
+    # public OSV has no record of pkg:generic/miri-py, and the authority
+    # is the osv-local archive each release attaches (CLI Lifecycle §8).
+    # It becomes open-source once advisories reach a channel OSV indexes.
     distribution=Distribution.PRIVATE,
     sbom_template=SBOM_URL_TEMPLATE,
     update_check=UPDATE_CHECK,

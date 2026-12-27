@@ -40,7 +40,13 @@ FIELD_COMMAND_LINE: Final[str] = "command_line"
 
 
 class Distribution(StrEnum):
-    """How a CLI is licensed and shipped: `identity.distribution`'s enum."""
+    """Which advisory and update defaults apply: `identity.distribution`'s enum.
+
+    `open-source` names a product on a channel public OSV indexes, which
+    its consumers query; `private` names one that serves its own
+    OSV-format source (CLI Lifecycle §7 and §8). The licence and whether
+    the source is public don't decide it.
+    """
 
     OPEN_SOURCE = "open-source"
     PRIVATE = "private"
@@ -319,7 +325,8 @@ class DescribeConfig(BaseModel):
 
     Attributes:
         purl_template: The product purl with a ``{version}`` slot.
-        distribution: How the product is licensed and shipped.
+        distribution: Which advisory and update defaults apply: public
+            OSV, or the product's own source (`Distribution`).
         sbom_template: Where the release's SBOM is, with a ``{version}``
             slot; empty when the product publishes none.
         update_check: Where a consumer checks for a newer release.

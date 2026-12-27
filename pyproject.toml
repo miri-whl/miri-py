@@ -438,6 +438,8 @@ exclude = ["features/*/cli.py", "features/*/cli/*"]
 # osv-local archive each release attaches is authoritative, and public
 # OSV covers the dependency tree only. miri ships an import API as well
 # as its commands, so it is a library and declares no artifact_kind.
+# distribution stays private though the repository is public: it names
+# the advisory channel, and public OSV has no record of this purl.
 [tool.miri.lifecycle]
 distribution = "private"
 purl = "pkg:generic/miri-py@{version}?repository_url=https://github.com/miri-whl/miri-py"
