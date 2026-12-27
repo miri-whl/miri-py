@@ -31,6 +31,8 @@ from .mcp import (
     running_executable,
 )
 from .mcp.http import HttpSettings
+from .mcp.sandbox import ServerInstall
+from .mcp.sandbox_runtimes import SandboxConfig, SandboxRuntime
 
 COMMAND_NAME: Final[str] = "serve"
 TRANSPORT_STDIO: Final[str] = "stdio"
@@ -45,6 +47,14 @@ ACCESS_LOOPBACK: Final[str] = (
     "MCP_TOKEN is not set, so only this machine can reach it, without a token"
 )
 ERROR_NEEDS_HTTP: Final[str] = "{options} only apply with --http"
+ERROR_SANDBOX_NEEDS_PRINT_CONFIG: Final[str] = (
+    "--sandbox only applies with --print-config: it prints the profile, and "
+    "the client starts the server inside it"
+)
+ERROR_SANDBOX_OVER_HTTP: Final[str] = (
+    "--sandbox prints a config that starts the server over stdio; it does "
+    "not apply with --http"
+)
 
 
 class ServeDescriptor(BaseModel):
@@ -117,6 +127,16 @@ class ServeDescriptor(BaseModel):
     "host.docker.internal; its Host header is refused otherwise. Repeatable; "
     "with --host 0.0.0.0 the first is the one --print-config gives.",
 )
+@click.option(
+    "--sandbox",
+    "sandbox",
+    type=click.Choice([runtime.value for runtime in SandboxRuntime]),
+    default=None,
+    help="With --print-config, print the sandbox profile the server runs "
+    "under, in this runtime's form, and the config that starts it there: "
+    "it reads the project, writes only inside it, and can't change miri's "
+    "rules or install.",
+)
 @json_output_option
 @click.pass_context
 def serve(
@@ -127,6 +147,7 @@ def serve(
     host: str | None,
     port: int | None,
     allow_hosts: tuple[str, ...],
+    sandbox: str | None,
 ) -> None:
     """🛠️ Serve this project to an agent as MCP tools (stdio or HTTP).
 
@@ -152,6 +173,7 @@ def serve(
         miri serve --print-config
         claude mcp add miri-producer -- /path/to/miri serve -C /path/to/project
         MCP_TOKEN=... miri serve --http --print-config
+        miri serve --print-config --sandbox srt
 
     Args:
         ctx: The Click context.
@@ -161,10 +183,12 @@ def serve(
         host: The address to listen on, with --http.
         port: The port to listen on, with --http.
         allow_hosts: Further names clients use, with --http.
+        sandbox: The runtime to print the sandbox profile for.
     """
     miri_ctx = MIRIContext.of(ctx)
     try:
         settings = _http_settings(http, host, port, allow_hosts)
+        _check_sandbox(sandbox, print_config, http)
     except ServiceError as error:
         report_service_error(miri_ctx, error, COMMAND_NAME)
     if miri_ctx.json_output and not print_config:
@@ -186,6 +210,16 @@ def serve(
     except ServiceError as error:
         report_service_error(miri_ctx, error, COMMAND_NAME)
 
+    if sandbox:
+        _print_sandbox(
+            miri_ctx,
+            SandboxConfig.of(
+                SandboxRuntime(sandbox),
+                workspace.root,
+                ServerInstall.current(running_executable()),
+            ),
+        )
+        return
     if print_config:
         config = (
             ClientConfig.over_http(
@@ -252,6 +286,32 @@ def _http_settings(
     return HttpSettings.choose(host, port, allow_hosts, os.environ)
 
 
+def _check_sandbox(sandbox: str | None, print_config: bool, http: bool) -> None:
+    """Refuse --sandbox where it would be ignored.
+
+    Args:
+        sandbox: `--sandbox`, if given.
+        print_config: Whether --print-config was given.
+        http: Whether --http was given.
+
+    Raises:
+        ServiceError: USAGE_ERROR for --sandbox without --print-config, or
+            with --http.
+    """
+    if not sandbox:
+        return
+    if not print_config:
+        raise ServiceError(
+            ErrorCode.USAGE_ERROR,
+            ERROR_SANDBOX_NEEDS_PRINT_CONFIG,
+            exit_code=USAGE_EXIT,
+        )
+    if http:
+        raise ServiceError(
+            ErrorCode.USAGE_ERROR, ERROR_SANDBOX_OVER_HTTP, exit_code=USAGE_EXIT
+        )
+
+
 def _serve_http(workspace: Workspace, settings: HttpSettings) -> None:
     """Say where the server listens, then serve until interrupted.
 
@@ -289,3 +349,30 @@ def _print_config(miri_ctx: MIRIContext, config: ClientConfig) -> None:
     click.echo("\nAnother client, in its MCP settings file:")
     entries = config.model_dump(mode="json", include={"mcp_servers"})
     click.echo(json.dumps(entries, indent=2))
+
+
+def _print_sandbox(miri_ctx: MIRIContext, config: SandboxConfig) -> None:
+    """Show the sandbox profile, its runtime form and the client config.
+
+    Args:
+        miri_ctx: The shared CLI context.
+        config: The profile, rendered.
+    """
+    if miri_ctx.json_output:
+        emit_success(config)
+        return
+    click.echo(f"Serves the project at {config.client.project} in {config.runtime}.\n")
+    click.echo("The profile:")
+    click.echo(config.profile.model_dump_json(indent=2))
+    if config.settings is not None:
+        click.echo(f"\nSave srt's settings to {config.settings_path}:")
+        click.echo(config.settings.model_dump_json(indent=2))
+    click.echo("\nClaude Code:")
+    click.echo(f"  {config.client.claude_code}")
+    click.echo("\nAnother client, in its MCP settings file:")
+    entries = config.client.model_dump(mode="json", include={"mcp_servers"})
+    click.echo(json.dumps(entries, indent=2))
+    if config.limits:
+        click.echo("\nWhat the runtime can't hold to:")
+    for limit in config.limits:
+        click.echo(f"  - {limit}")

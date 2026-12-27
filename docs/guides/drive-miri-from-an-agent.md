@@ -250,6 +250,85 @@ Claude Code:
 No client can send `0.0.0.0` as a host name, so the URL names the first `--allow-host` instead, or `127.0.0.1` when
 there is none. Give the client the same `MCP_TOKEN`.
 
+## Run the server in a sandbox
+
+The confirmation step stops an agent from writing on its own, but once you say yes the agent holds the token. A
+sandbox keeps the server to the places it needs, whatever the agent asks of it. Add `--sandbox` to `--print-config`
+to get the sandbox profile and the configuration that starts the server inside it:
+
+```bash
+miri serve --print-config --sandbox srt
+miri serve --print-config --sandbox docker
+```
+
+Both runtimes get the same profile:
+
+| Field | What it grants |
+|---|---|
+| `read` | the project, and the install miri runs from |
+| `write` | the project and the temporary folder, since every plan writes inside the project |
+| `read_only` | miri's rules, scoring code and schemas, the standard's checks, and the environment miri is installed in, even inside the project |
+| `network` | by command: no host for `score`, the package index for `build`, and the hosts the project's `lifecycle.json` names for `score --network` |
+| `programs` | the `miri` and the Python that the client starts |
+| `env` | the variables the server needs passed in, none over stdio |
+
+For `srt`, Anthropic's sandbox runtime, miri prints a settings file and the line that starts the server under it.
+Save the settings where the output says. That folder is outside the project, so the server can't change its own
+sandbox:
+
+```console
+$ miri serve --print-config --sandbox srt
+...
+Save srt's settings to /home/you/.config/miri/sandbox/greet.srt.json:
+...
+Another client, in its MCP settings file:
+{
+  "mcpServers": {
+    "miri-producer": {
+      "command": "srt",
+      "args": [
+        "--settings",
+        "/home/you/.config/miri/sandbox/greet.srt.json",
+        "env",
+        "PIP_USE_DEPRECATED=legacy-certs",
+        "/home/you/.venv/bin/miri",
+        "serve",
+        "-C",
+        "/home/you/greet"
+      ]
+    }
+  }
+}
+```
+
+The `claude mcp add` line above that block starts the same command.
+
+With `--json`, the file to save is the `settings` field. The settings deny reads of your home folder and allow
+back the folders the profile reads. They allow writes to the project and the temporary folder only, and keep the
+judge read-only inside them. The server reaches only the hosts the profile names. The `env` before `miri` has
+pip check certificates against its own bundle, because srt keeps the sandbox away from the macOS trust store.
+
+For `docker`, the configuration is one `docker run` line. The image's own install is the judge, read-only with the
+rest of the container, and the project is the one folder it mounts. Build the image from the miri you mean to run:
+
+```dockerfile
+FROM python:3.11-slim
+COPY miri_py-0.12.0-py3-none-any.whl /tmp/
+RUN pip install --no-cache-dir "/tmp/miri_py-0.12.0-py3-none-any.whl[mcp]" && rm /tmp/*.whl
+```
+
+```bash
+docker build -t miri-py:0.12.0 .
+```
+
+Each runtime falls short of the profile somewhere, and miri prints where under the configuration:
+
+- srt grants one list of hosts to the whole server, so `score` can reach the hosts `build` needs.
+- srt looks up host names in its proxy. miri looks up each URL a package declares before it fetches it, to refuse
+  private addresses, so under srt `score --network` reports those hosts unreachable.
+- docker can't allow single hosts, so the container has no network. `build` can't install its backend there, and
+  `score --network` reaches nothing.
+
 ## Without MCP
 
 Every command the producer mirrors also runs from the shell with `--json`, and prints the same document the tool

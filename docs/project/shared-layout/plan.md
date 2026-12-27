@@ -891,6 +891,18 @@ for `score --network`.
 **Done when:** the server starts inside each profile, a `score` runs, and a write into the judge or a fetch
 to an unlisted host fails.
 
+**Status, December 26:** built on `feat/x1-sandbox-profile`. `src/miri_py/app/mcp/sandbox.py` holds the profile
+and `sandbox_runtimes.py` renders it for each runtime; the tests are in `tests/unit/server/test_sandbox_profile.py`.
+The profile carries D8's seven keys and one more, `read_only`, for the judge and the install inside a write grant.
+Writes stop at the project and the temporary folder, since a plan takes its output folder as an argument. Under
+both runtimes the server started and a `score` ran, and a write into the judge and a fetch to an unlisted host
+failed. Three gaps are left for the owner:
+- srt grants one list of hosts to the whole server, so `score` can reach the hosts `build` needs.
+- srt looks up names in its proxy, and miri's fetch guard looks each name up itself first, so `score --network`
+  reaches no host under srt. Trusting srt's proxy would close it, with private ranges in srt's
+  `deniedResolvedAddresses`.
+- docker can't allow single hosts, so its container has no network, and `build` can't install a backend there.
+
 ### Step L1 · The layout, after 0.14.0 (6.5 to 9 days, D13)
 
 After 0.14.0 deletes `linter/` and `_aliases.py`: `data/` with loaders (schemas, templates, the rule YAML, the

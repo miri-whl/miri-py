@@ -313,6 +313,12 @@ RELEASES: Final[tuple[Release, ...]] = (
             "--dry-run, must warn on stderr and keep stdout to one JSON "
             "document; a run that exits non-zero without a warning is not "
             "judged, since it may not have reached the surface",
+            "serve --print-config --sandbox srt|docker prints the sandbox "
+            "profile the producer server runs under (read the project and "
+            "miri's install, write only the project and the temporary "
+            "folder, the judge and the install read-only, and the network by "
+            "command) in that runtime's form, with the client config that "
+            "starts the server inside it",
         ],
         changed=[
             "errors use the standard's code where one of its five covers "

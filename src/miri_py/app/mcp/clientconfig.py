@@ -98,16 +98,29 @@ class ClientConfig(BaseModel):
         Returns:
             The `claude mcp add` line and the `mcpServers` block.
         """
-        where = str(project.resolve())
-        args = [SERVE_COMMAND, WORKSPACE_OPTION, where]
-        line = shlex.join(
-            ["claude", "mcp", "add", SERVER_NAME, "--", executable, *args]
-        )
+        return cls.starting(project, [executable, *serve_arguments(project)])
+
+    @classmethod
+    def starting(cls, project: Path, argv: list[str]) -> ClientConfig:
+        """The config that starts the server by a command line of its own.
+
+        A sandbox starts the server inside a runtime, so the command a
+        client runs is the runtime's, with `miri serve` at its end.
+
+        Args:
+            project: The project folder; made absolute.
+            argv: The command and its arguments.
+
+        Returns:
+            The `claude mcp add` line and the `mcpServers` block.
+        """
+        command, *args = argv
+        line = shlex.join(["claude", "mcp", "add", SERVER_NAME, "--", *argv])
         return cls(
             name=SERVER_NAME,
-            project=where,
+            project=str(project.resolve()),
             claude_code=line,
-            mcp_servers={SERVER_NAME: ClientEntry(command=executable, args=args)},
+            mcp_servers={SERVER_NAME: ClientEntry(command=command, args=args)},
         )
 
     @classmethod
@@ -139,6 +152,18 @@ class ClientConfig(BaseModel):
             claude_code=line,
             mcp_servers={SERVER_NAME: HttpClientEntry(url=url, headers=headers)},
         )
+
+
+def serve_arguments(project: Path) -> list[str]:
+    """The arguments after `miri` that serve one project over stdio.
+
+    Args:
+        project: The project folder; made absolute.
+
+    Returns:
+        `serve -C <project>`.
+    """
+    return [SERVE_COMMAND, WORKSPACE_OPTION, str(project.resolve())]
 
 
 def running_executable() -> str:
