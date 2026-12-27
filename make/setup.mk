@@ -116,3 +116,11 @@ setup-help: ## Show help for setup targets
 	@echo "  make setup-check        # Verify environment is working"
 	@echo "  make qa-dashboard       # Check code quality"
 	@echo ""
+
+.PHONY: serena-setup
+serena-setup: ## Set up Serena for this checkout, prove it finds callers, and turn its Claude Code hooks on
+	@poetry run python scripts/setup/serena.py setup
+
+.PHONY: serena-check
+serena-check: ## Check that Serena finds callers in this checkout (changes nothing)
+	@poetry run python scripts/setup/serena.py check

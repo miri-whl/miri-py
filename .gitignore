@@ -246,8 +246,10 @@ budget/
 
 # Editor working directories
 .cursor/
-# Serena's project config, memories and caches: its memories can hold local paths.
-.serena/
+# Serena's memories, caches and personal settings can hold local paths. Its project
+# settings are shared.
+.serena/*
+!.serena/project.yml
 scripts/generate_openapi_specs.py
 
 # Superseded standards drafts (schemas now vendored from upstream into

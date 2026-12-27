@@ -72,6 +72,8 @@ tests/unit/test_layout.py for a new module).
 - An owner decision (a new CLI flag or config key, a changed public name, which tools are gated): take the
   narrowest option the plan allows and list it as an open question in your report.
 - Stay in scope. Other agents are working on: <one line per other agent and the files it shares with you>.
+- For Python code, follow `.claude/skills/serena-refactor/SKILL.md`. Your Serena may serve the main checkout: use it
+  only if its active project is your worktree, never edit through it otherwise, and say in your report which you used.
 - For a bug, write the failing test first and show it failing on <BASE>.
 - Update the plan's checklist and add a dated status note in its style. Every prose file you change must pass
   `arghos lint --ban-em-dash --each --allow harness <file>` with 0 findings and
