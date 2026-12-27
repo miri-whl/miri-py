@@ -7,186 +7,233 @@
   "output": {
     "schema_version": "1",
     "ok": true,
-    "format": "conformance-preview-2",
+    "format": "conformance-preview-3",
     "family": "cli",
+    "profile": "full",
     "subject": null,
+    "accepted_codes": {
+      "codes": [
+        "ANALYSIS_FAILED",
+        "INTERNAL_ERROR",
+        "BUILD_FAILED",
+        "CONFLICT",
+        "GENERATION_FAILED",
+        "VALIDATION_ERROR",
+        "VERIFICATION_FAILED",
+        "DIAGNOSTICS_FAILED",
+        "INIT_FAILED",
+        "RENDER_FAILED",
+        "NOT_IMPLEMENTED"
+      ],
+      "source": "describe",
+      "path": null
+    },
     "checks": 44,
-    "covered": 32,
-    "passed": 31,
+    "covered": 33,
+    "passed": 32,
     "failed": 1,
-    "must_forfeited": 8,
+    "must_forfeited": 7,
     "grade": "undetermined",
     "outcomes": [
       {
         "check_id": "MIRI-CLI-001",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-002",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-003",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-004",
+        "level": "SHOULD",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-005",
+        "level": "SHOULD",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-006",
-        "status": "skipped",
+        "level": "MUST",
+        "status": "passed",
         "violations": [],
-        "skip_reason": "not_implemented"
+        "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-007",
+        "level": "SHOULD",
         "status": "skipped",
         "violations": [],
         "skip_reason": "not_implemented"
       },
       {
         "check_id": "MIRI-CLI-008",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-009",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-010",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-011",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-012",
+        "level": "SHOULD",
         "status": "skipped",
         "violations": [],
         "skip_reason": "not_implemented"
       },
       {
         "check_id": "MIRI-CLI-013",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-014",
+        "level": "SHOULD",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-015",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-016",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-017",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-018",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-019",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-020",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-021",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-022",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-023",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-024",
+        "level": "MUST",
         "status": "skipped",
         "violations": [],
         "skip_reason": "network_unavailable"
       },
       {
         "check_id": "MIRI-CLI-025",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-026",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-027",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-028",
+        "level": "MUST",
         "status": "skipped",
         "violations": [],
         "skip_reason": "network_unavailable"
       },
       {
         "check_id": "MIRI-CLI-029",
+        "level": "MUST",
         "status": "failed",
         "violations": [
           "lists 0.14.0, newer than the current version 0.12.0"
@@ -195,90 +242,105 @@
       },
       {
         "check_id": "MIRI-CLI-030",
+        "level": "MUST",
         "status": "skipped",
         "violations": [],
         "skip_reason": "previous_release_unavailable"
       },
       {
         "check_id": "MIRI-CLI-031",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-032",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-033",
+        "level": "MUST",
         "status": "skipped",
         "violations": [],
         "skip_reason": "previous_release_unavailable"
       },
       {
         "check_id": "MIRI-CLI-034",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-035",
+        "level": "MUST",
         "status": "skipped",
         "violations": [],
         "skip_reason": "previous_release_unavailable"
       },
       {
         "check_id": "MIRI-CLI-036",
+        "level": "MUST",
         "status": "skipped",
         "violations": [],
         "skip_reason": "previous_release_unavailable"
       },
       {
         "check_id": "MIRI-CLI-037",
+        "level": "MUST",
         "status": "skipped",
         "violations": [],
         "skip_reason": "previous_release_unavailable"
       },
       {
         "check_id": "MIRI-CLI-038",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-039",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-040",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-041",
+        "level": "MUST",
         "status": "passed",
         "violations": [],
         "skip_reason": null
       },
       {
         "check_id": "MIRI-CLI-042",
+        "level": "SHOULD",
         "status": "skipped",
         "violations": [],
         "skip_reason": "not_implemented"
       },
       {
         "check_id": "MIRI-CLI-043",
+        "level": "SHOULD",
         "status": "skipped",
         "violations": [],
         "skip_reason": "not_implemented"
       },
       {
         "check_id": "MIRI-CLIX-001",
+        "level": "SHOULD",
         "status": "passed",
         "violations": [],
         "skip_reason": null

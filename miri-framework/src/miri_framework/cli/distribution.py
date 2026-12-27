@@ -473,8 +473,66 @@ class UpdatePayload(BaseModel):
         return UpdateState.CURRENT
 
 
+#: The standard's names for a schema bump's two versions (CLI spec §5.2).
+WIRE_FROM: Final[str] = "from"
+WIRE_TO: Final[str] = "to"
+
+
+class SchemaVersionChange(BaseModel):
+    """A release's bump of a document's `schema_version` (CLI spec §5.2).
+
+    The standard spells the pair `from` and `to`, which the fields take
+    as aliases: a published change reads back as the same model, which
+    the MCP server checks every changelog answer against. Code names
+    them `before` and `after`.
+
+    Attributes:
+        before: The version the previous release wrote (`from`).
+        after: The version this release writes (`to`).
+    """
+
+    model_config = ConfigDict(frozen=True, validate_by_name=True)
+
+    before: str = Field(alias=WIRE_FROM)
+    after: str = Field(alias=WIRE_TO)
+
+    def to_wire(self) -> dict[str, str]:
+        """The change as the standard spells it.
+
+        Returns:
+            `{"from": before, "to": after}`.
+        """
+        return {WIRE_FROM: self.before, WIRE_TO: self.after}
+
+
+class ExitCodeChange(BaseModel):
+    """A release's change to what an exit code means (CLI spec §5.2).
+
+    Attributes:
+        code: The exit status.
+        was: What it meant before.
+        now: What it means from this release.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    code: int
+    was: str
+    now: str
+
+
 class Release(BaseModel):
-    """One release's machine-readable changes."""
+    """One release's machine-readable changes.
+
+    Attributes:
+        version: The release.
+        added: Surfaces it added, each named first in its entry.
+        changed: Behaviour it changed, in words.
+        deprecated: Surfaces it deprecated.
+        removed: Surfaces it removed.
+        schema_version_change: Its `schema_version` bump, or None.
+        exit_code_changes: The exit codes whose meaning it changed.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -483,6 +541,8 @@ class Release(BaseModel):
     changed: list[str] = Field(default_factory=list)
     deprecated: list[DeprecatedSurface] = Field(default_factory=list)
     removed: list[str] = Field(default_factory=list)
+    schema_version_change: SchemaVersionChange | None = None
+    exit_code_changes: list[ExitCodeChange] = Field(default_factory=list)
 
     def deprecations(self) -> tuple[DeprecatedSurface, ...]:
         """What this release deprecated, as an immutable copy.
@@ -511,6 +571,20 @@ class Release(BaseModel):
             One wire object per record.
         """
         return [entry.to_wire() for entry in entries]
+
+    @field_serializer("schema_version_change")
+    def _serialize_schema_change(
+        self, change: SchemaVersionChange | None
+    ) -> dict[str, str] | None:
+        """Publish a schema bump under the standard's `from` and `to`.
+
+        Args:
+            change: The bump, or None.
+
+        Returns:
+            The wire object, or None.
+        """
+        return change.to_wire() if change is not None else None
 
 
 class ChangelogPayload(BaseModel):

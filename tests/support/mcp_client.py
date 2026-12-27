@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, Final, TypeVar
 
 import anyio
 from mcp import Client
@@ -23,6 +23,38 @@ from miri_py.app.mcp.server import build_server
 from miri_py.core.mcp.origin import ORIGIN_KEY, RELAYED_POINTER
 
 T = TypeVar("T")
+
+#: The JSON contract's recording of `miri score --json`: a real
+#: lint-report-v1 document. A client checks a tool's result against the
+#: tool's output schema, so a test that stands in for the scorer has to
+#: hand back a whole report.
+RECORDED_SCORE: Final[Path] = (
+    Path(__file__).parents[1] / "fixtures" / "json_contract" / "score.json"
+)
+RECORDING_OUTPUT: Final[str] = "output"
+#: The recording masks what differs between runs (the JSON contract test's
+#: MASKED_KEYS). A report read back as a document gets valid stand-ins, so it
+#: still passes lint-report-v1: a digest of the right shape, and a time.
+RECORDED_MASKS: Final[tuple[tuple[str, str], ...]] = (
+    ('"sha256": "<SHA256>"', '"sha256": "' + "0" * 64 + '"'),
+    ('"elapsed_ms": "<DURATION>"', '"elapsed_ms": 0'),
+)
+
+
+def recorded_score_report() -> dict[str, JsonValue]:
+    """A whole lint-report-v1 document, as `miri score --json` printed it.
+
+    The fields the recording masks get valid stand-ins (`RECORDED_MASKS`).
+
+    Returns:
+        A fresh copy of the recorded report.
+    """
+    text = RECORDED_SCORE.read_text(encoding="utf-8")
+    for masked, stand_in in RECORDED_MASKS:
+        text = text.replace(masked, stand_in)
+    recording = json.loads(text)
+    report: dict[str, JsonValue] = recording[RECORDING_OUTPUT]
+    return report
 
 
 def with_client(project: Path, act: Callable[[Client], Awaitable[T]]) -> T:

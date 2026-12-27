@@ -29,7 +29,7 @@ from ..operators.described import (
     Identity,
     Support,
 )
-from .blocks import fail, judged
+from .blocks import fail, judged, unreadable
 from .describe import LOCATION_DESCRIBE, subject_of
 
 #: Where the standard keeps the support shape for each describe version.
@@ -174,7 +174,7 @@ def check_support_block(
     reading = subject_of(context).describe()
     declared = reading.blocks()
     if declared is None:
-        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     support = declared.support
     if support is None:
         return fail(definition, [NO_SUPPORT], LOCATION_SUPPORT)
@@ -217,7 +217,7 @@ def check_successor_named(
     reading = subject_of(context).describe()
     declared = reading.blocks()
     if declared is None:
-        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     support = declared.support or Support()
     replacement = support.replacement
     written = support.written(KEY_REPLACEMENT)
@@ -272,7 +272,7 @@ def check_advisory_sources(
     reading = subject_of(context).describe()
     declared = reading.blocks()
     if declared is None:
-        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     if not declared.advisory_sources and not declared.dropped(LOCATION_SOURCES):
         return fail(definition, [NO_SOURCES], LOCATION_SOURCES)
     entries = declared.indexed(LOCATION_SOURCES, declared.advisory_sources or ())
@@ -367,7 +367,7 @@ def check_private_source(
     reading = subject_of(context).describe()
     declared = reading.blocks()
     if declared is None:
-        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     if declared.identity.distribution is not Distribution.PRIVATE:
         return CheckOutcome.passed(definition)
     entries = declared.advisory_sources or ()

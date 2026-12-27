@@ -13,6 +13,8 @@ import pytest
 from click.testing import CliRunner
 from packaging.version import Version
 
+from miri_framework.cli.describe import DescribeCommand, DescribeDocument
+from miri_framework.json_types import JsonValue
 from miri_py.app.cli import miri
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -224,6 +226,67 @@ class TestDescribeV2:
         assert by_name["version"]["destructive"] is False
         assert by_name["version"]["open_world"] is False
         assert not any(command["uses_model"] for command in document["commands"])
+
+    @pytest.mark.parametrize("name", ["score", "validate", "analyze-code", "mcp"])
+    def test_a_flag_that_writes_is_marked_on_the_flag(
+        self, document: dict[str, JsonValue], name: str
+    ) -> None:
+        """A writing flag carries the mark; its command does not (owner, C4).
+
+        None of these writes on a bare run, and each writes a file through
+        a flag: `--output` and score's `--format pdf|html`, validate's
+        `--fix-auto`, mcp's `--log`. A command's `mutating` says its
+        primary action writes, and MIRI-CLI-039 asks every such command
+        for `--dry-run`, so a flag's write stays on the flag.
+
+        Args:
+            document: miri's own --describe.
+            name: The command.
+        """
+        command = _command(document, name)
+        writers = [flag.name for flag in command.flags if flag.mutating]
+        assert writers, name
+        assert command.mutating is False, name
+
+    def test_format_writes_a_file_on_score_alone(
+        self, document: dict[str, JsonValue]
+    ) -> None:
+        """`--format pdf|html` writes the report to a file on score alone.
+
+        Args:
+            document: miri's own --describe.
+        """
+        score = {flag.name: flag for flag in _command(document, "score").flags}
+        analyze = {flag.name: flag for flag in _command(document, "analyze-code").flags}
+        assert score["--format"].mutating is True
+        assert analyze["--format"].mutating is False
+
+    def test_a_command_with_no_writing_flag_stays_read_only(
+        self, document: dict[str, JsonValue]
+    ) -> None:
+        """A command with no writing flag has none marked.
+
+        Args:
+            document: miri's own --describe.
+        """
+        for name in ("check", "doctor", "version", "conformance", "consume"):
+            command = _command(document, name)
+            assert not any(flag.mutating for flag in command.flags), name
+            assert command.mutating is False, name
+
+
+def _command(document: dict[str, JsonValue], name: str) -> DescribeCommand:
+    """One command's row in a describe document.
+
+    Args:
+        document: The describe document.
+        name: The command.
+
+    Returns:
+        Its row, read as the describe-v2 model.
+    """
+    rows = DescribeDocument.model_validate(document).commands
+    return next(row for row in rows if row.name == name)
 
 
 class TestDeprecationCoherence:

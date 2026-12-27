@@ -21,10 +21,14 @@ from miri_py.core.mcp.background import LiveRun  # noqa: E402
 from miri_py.core.mcp.confirm import GatedTool  # noqa: E402
 from miri_py.core.mcp.reports import LastReport  # noqa: E402
 from miri_py.features.score import mcp as score_tools  # noqa: E402
-from tests.support.mcp_client import with_client  # noqa: E402
+from tests.support.mcp_client import (  # noqa: E402
+    recorded_score_report,
+    with_client,
+)
 
 WHEEL = "dist/sample_pkg-1.0.0-py3-none-any.whl"
-REPORT: JsonObject = {"schema_version": "lint-report-v1", "first_move": None}
+#: A whole report: the client checks a result against its output schema.
+REPORT: JsonObject = recorded_score_report()
 
 
 @dataclass

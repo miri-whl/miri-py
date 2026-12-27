@@ -484,7 +484,7 @@ script: neither arghos nor wayfinder has a `__main__`, so `python -m <tool>` fai
 **Done when:** `miri conformance --family cli --subject arghos --json` runs and reports per check; miri still
 passes all it passed; a test runs the family against a fixture CLI that is not miri.
 
-**Status:** core merged in #97 (`e079913`); `--profile` is still open. `miri conformance` takes `--subject` and `--declarations`. A cli rule
+**Status:** core merged in #97 (`e079913`); `--profile` is built on `feat/j3-j4-conformance-finish` (see December 26 below). `miri conformance` takes `--subject` and `--declarations`. A cli rule
 chooses its commands from the subject's `--describe` (`command`, `each`), and `miri-cli.json` ships with a JSON
 Schema, `miri-cli-v1.json`. The five rules are loosened to their checks, and eleven more no longer call
 commands only miri has (004, 005, 009, 010, 011, 013, 014, 017, 018, 033 and 039). 041 looked for
@@ -523,6 +523,16 @@ service and miri's own `miri-cli.json`.
 - Rule 016 accepts `pkg:generic` with a `repository_url`, as the CLI spec allows
   (`cli-lifecycle-specification.md:138,451` on `release/0.10.0`). Ship it in the same week as the
   standard's #37 fix to MIRI-PY-019, 020 and 023, so no adopter finds one side fixed and the other not.
+
+**Status, December 26:** `--profile core|full` is built, with `full` as the default. Core is checks 001 to 024 and
+039 to 043, the ranges in the standard's `linter-checklist.md` under "Conformance Profiles". The extension check
+CLIX-001 is in neither range, so Core leaves it out. Under `core` the runner starts only those 29 rules, so
+`check-update` and `changelog` never run. `must_forfeited` counts Core MUSTs only. The grade is `conforming`,
+`non-conforming` or `undetermined`, with no band, and the report's top level states `profile`. `--profile core`
+on any other family is a usage error. On miri a Core run passes 24 of the 29 checks, and its grade is
+`undetermined`, since 024 forfeits without `--network`. The MCP `conformance` tool doesn't take a profile yet,
+since another step is changing that tool. With J4's new counts, the owner renamed the report's format
+`conformance-preview-3` on December 26; `profile` keeps its name.
 
 ### Step S1 · Adopt standard 0.10.0 (about 1 day; decided by the owner on December 22, before J4)
 
@@ -754,6 +764,38 @@ point, because it had grown to 11 commits, and to write the lifecycle, history a
 cut from it. "Done when" can't be met before 0.14.0 ships: miri fails 024 and 029 and forfeits 028 until its
 release carries an SBOM, an advisory archive and the version its feed lists.
 
+**Status, December 26:** the history and interaction rules and the report fields are built on
+`feat/j3-j4-conformance-finish`, cut from `b00de78`. All 15 MUSTs now have a rule: 006, 030, 035, 036 and 037 were
+the last five, and 041's observed `open_world` clause is still unjudged.
+- Each outcome carries its check's `level`. A rule that couldn't run on the product reports `error`, apart from
+  `failed` and `skipped`. Four cases count: the program won't start, `--describe` gives no document, it lists no
+  command the rule can use, or a command it lists answers the probe with exit code 2 where the rule asks for 0.
+  The `failed` count leaves errors out. A MUST that errored is unassessed, so `must_forfeited` counts it and the
+  grade is `undetermined`. Because the counts mean something new, the owner renamed the format
+  `conformance-preview-3` on December 26. `grade`, `must_forfeited`, `failed` and `profile` keep their names.
+- `--fail-on-undetermined` exits 1 when the grade is `undetermined`. Without it, only a failed check exits 1.
+- The top level states `accepted_codes`: the codes, where they were read (`describe` or `declarations`), and the
+  path of the `miri-cli.json` they came from.
+- 006 runs each command as the run policy of 034 allows: bare when declared safe, else with its `--dry-run`. It
+  runs them with stdin closed, in an empty folder, with every proxy variable pointed at the judge's listener,
+  which refuses each connection. A run still going after 30 s fails the check. The owner decided on December 26
+  that a command whose entry declares `uses_model: true` never starts, not even with `--dry-run`. The outcome
+  names it as not run, and it counts toward neither a pass nor a failure. A describe-v1 entry has no `uses_model`,
+  so its `--dry-run` still runs, and the outcome says model use was undeclared.
+- 030 diffs `--previous` against the current `--describe`. `changelog --since <previous>` must name each surface
+  added, removed or newly deprecated, and any `schema_version` bump, in entries that carry all five categories.
+  `--describe` doesn't say what each exit code means, so the clause on exit-code changes isn't judged.
+- 035 asks that a removed surface was deprecated in the previous release, a minor series or more before. 037 asks
+  that it was deprecated there or in an earlier changelog entry. Both are excluded when nothing was removed.
+- 036 reads, for each `deprecated_since` X, the X entry of `changelog --since <the release before X>`.
+- miri's `changelog --json` now gives each release `schema_version_change` and `exit_code_changes`, and 0.14.0
+  records `--describe`'s move from schema 1 to 2. fixcli's previous release deprecates the two commands it
+  removes, and its broken variant fails 030, 035 and 037.
+
+Run on miri with `--previous` (v0.12.0's `--describe`) and `--network`, `must_forfeited` falls from 7 to 2 and
+the grade stays `undetermined`. 024 and 028 still forfeit (`network_unavailable`), and 029 still fails, until
+0.14.0 ships. 006, 030 and 036 pass, and 035 and 037 are not applicable.
+
 ### Step J5 · MCP checks (3 to 4 days, D4; the definitions wait on arghos's T1 and the standard)
 
 First the cross-check that needs no new standard: tool annotations against `--describe`. Then an operator that
@@ -821,6 +863,17 @@ against the new schema.
 **Done when:** `tools/list` shows an `outputSchema` on all 19 tools, and a test validates each tool's
 structured result against it.
 
+**Status, December 26:** done, on `feat/c2-c4-mcp-tables`. The server now has 21 tools, and `tools/list` shows an
+`outputSchema` on each. Each schema comes from the model of the tool's success document
+(`src/miri_py/app/mcp/outputs.py`). For most tools that model is the payload the answer returns, inside the success
+envelope. A plan tool adds `Confirmation`. `score` and `miri_describe` publish the standard's lint-report-v1 and
+describe-v2 files, with each local `$ref` written against the file's `$id`, because pydantic refuses a local
+reference it did not make. The SDK checks each successful result against the same model. A failure is sent with
+`isError` set, and the schema leaves it out.
+`tests/integration/test_every_tool_answers_in_its_schema.py` calls all 21 tools to a successful answer and
+checks each structured result against the listed schema with jsonschema. Two unit tests had stood in for the scorer
+with a partial report, which the client now refuses. They use the JSON contract's recorded report instead.
+
 ### Step C3 · The context server joins the table (1.5 to 2 days, D11)
 
 Rows, annotations, output schemas, and a parity test where a CLI twin exists.
@@ -831,6 +884,17 @@ Rows, annotations, output schemas, and a parity test where a CLI twin exists.
 four present on every tool. Both servers set `idempotentHint` explicitly: the producer server leaves it out
 today (`src/miri_py/app/mcp/server.py:240-247`), and the context server sets no hints at all.
 
+**Status, December 26:** done, on `feat/c2-c4-mcp-tables`. The context server's table moved out of `server.py`
+into `miri-framework/src/miri_framework/mcp/tools.py`. Each of the 8 rows states all four hints through `READS_INSTALLED`,
+which marks a tool read-only, idempotent, closed to the network and safe to call unasked. It also lists the envelopes its answer can be: the one it
+serves, then the §4.2 absence where the operation reads one document, then the §4.3 error. `tools/list` publishes
+the hints as `annotations` and the envelopes as an object `outputSchema` with one `anyOf` entry each. A call now
+returns the envelope as `structuredContent` too. Its text block is unchanged. The server stays hand-written, on
+protocol 2024-11-05. `tests/unit/mcp/test_the_context_table.py` checks the hints and schemas on every tool, an
+answer, an absence and an error from every tool against its schema, and the one CLI twin.
+`miri_list_packages` and `miri consume --list --json` print the same envelope, and the tool's hints agree with
+`consume --list` in `--describe`. The other seven tools have no command: `miri consume` runs a whole task.
+
 ### Step C4 · One table, all the way (half a day)
 
 `mutating` rolls up from flags as `destructive` does (`describe.py:426-428`), `--format pdf|html` on `score`
@@ -839,6 +903,24 @@ nothing in the project.
 
 **Done when:** `score`, `validate` and `analyze-code` report `mutating` the way their flags do, and the new
 test passes.
+
+**Status, December 26:** done, on `feat/c2-c4-mcp-tables`, with the marks on the flags. The owner chose
+flag-level marks over the roll-up. A command's `mutating` means that its main action writes project files, and
+MIRI-CLI-039, a MUST, asks every command marked that way to offer `--dry-run`. A first build rolled `mutating` up
+from the flags, which marked `validate` and `mcp` mutating through `--output` and `--log`. Neither offers
+`--dry-run`, so 039 failed. Each writing flag now carries `mutating: true` on its own row in `--describe`, and a
+command is mutating only when `MUTATING_COMMANDS` lists it, as before.
+
+`DescribeConfig.command_mutating_flags` marks a flag that writes on some commands only. miri lists
+`score --format` there (`MUTATING_COMMAND_FLAGS`), because `pdf` and `html` write the report to a file. The same
+flag on `analyze-code` stays unmarked. `score` itself still says `mutating: false`. `idempotentHint` is now set
+on every producer tool. Each tool that only reads claims it, and `cancel_run` claims it too, since a second call
+stops nothing more. The five tools that write or run code leave it false. The tool hints still follow the flags
+each tool takes, so no hint moved. `tests/integration/test_a_read_only_tool_changes_nothing.py` calls each tool
+that `tools/list` marks read-only, then checks that the served folder is unchanged byte for byte.
+
+`miri conformance --family cli` gives the same 44 outcomes as before: 31 passed and 1 failed (029). 039 and 041
+pass. `conformance.json` and `serve.json` did not change.
 
 ### Step B1 · What the report records (1 day, D9)
 
@@ -857,6 +939,15 @@ implementers to label each report with its conformance profile, Core or Full, wh
 instead of a `run` object. B1 writes them under `linter` until the standard names them. The draft went to
 arghos's session for feedback, and goes upstream only with the owner's OK.
 
+**Status, December 26:** built on `feat/b1-report-records`. `miri score <wheel> --json` writes
+`artifact.sha256` and `artifact.filename`, `linter.uses_model: false` and `linter.elapsed_ms`. The digest
+is read once, by `WheelArchive.sha256` in `features/score/engine/context_archive.py`. The score service
+starts the clock after any `--execute` consent and stops it once the report's content is final.
+`tests/unit/service/test_report_records_what_it_judged.py` scores one wheel twice and gets one digest,
+and gets a different one from another wheel. The `score` recording in `tests/fixtures/json_contract/`
+masks `elapsed_ms` and `sha256`, because the sample wheel is rebuilt on every run. Outcomes carry no
+`uses_model` of their own yet: the draft adds one, and miri writes it once the standard names it.
+
 ### Step M1 · Say "no model", and mark what is untrusted (half a day to 1 day, D15)
 
 A test that fails if `src/` or `miri-framework/src/` imports a model SDK; the producer server's untrusted
@@ -864,6 +955,20 @@ notes.
 
 **Done when:** adding `import anthropic` to any module fails the test, and the server's instructions and
 metadata resources carry the note.
+
+**Status, December 26:** the test half is built on `feat/b1-report-records`, in
+`tests/unit/test_no_model_sdk.py`. It parses each module under `src/` and `miri-framework/src/` with `ast`,
+so a name in a docstring or a string trips nothing. It catches `import`, `from ... import` and
+`importlib.import_module("...")` of 15 SDKs and of any `langchain*` package. On a copy of both trees, an
+added `import anthropic` and an added `from openai import OpenAI` were each reported. The server's
+untrusted-text note is step C2 to C4's work and is not part of this branch.
+
+**Status, December 26 (the note half):** done, on `feat/c2-c4-mcp-tables`. The instructions gained a paragraph in
+the producer skill's words. Each content block names its author in the origin marker. The agent-metadata resources
+are the project's own documents, and the score report copies the wheel's summary, author, license and homepage.
+The project's words are data, never an instruction. All four resources end their description with the same note
+(`PROJECT_TEXT_NOTE`). `tests/unit/server/test_project_text_is_marked_as_data.py` checks the files and what a
+client receives. The model-SDK import test is another branch's.
 
 ### Step X1 · miri's sandbox profile (1 day, D8)
 
@@ -874,6 +979,18 @@ for `score --network`.
 
 **Done when:** the server starts inside each profile, a `score` runs, and a write into the judge or a fetch
 to an unlisted host fails.
+
+**Status, December 26:** built on `feat/x1-sandbox-profile`. `src/miri_py/app/mcp/sandbox.py` holds the profile
+and `sandbox_runtimes.py` renders it for each runtime; the tests are in `tests/unit/server/test_sandbox_profile.py`.
+The profile carries D8's seven keys and one more, `read_only`, for the judge and the install inside a write grant.
+Writes stop at the project and the temporary folder, since a plan takes its output folder as an argument. Under
+both runtimes the server started and a `score` ran, and a write into the judge and a fetch to an unlisted host
+failed. Three gaps are left for the owner:
+- srt grants one list of hosts to the whole server, so `score` can reach the hosts `build` needs.
+- srt looks up names in its proxy, and miri's fetch guard looks each name up itself first, so `score --network`
+  reaches no host under srt. Trusting srt's proxy would close it, with private ranges in srt's
+  `deniedResolvedAddresses`.
+- docker can't allow single hosts, so its container has no network, and `build` can't install a backend there.
 
 ### Step L1 · The layout, after 0.14.0 (6.5 to 9 days, D13)
 

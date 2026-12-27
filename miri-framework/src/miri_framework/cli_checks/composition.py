@@ -16,7 +16,7 @@ from ..artifact import ArtifactContext
 from ..engine.findings import CheckOutcome, SkipReason
 from ..engine.models import CheckDefinition
 from ..operators.cli_subject import CliSubject
-from .blocks import fail
+from .blocks import fail, unreadable
 from .describe import LOCATION_DESCRIBE, subject_of
 from .remote import Found, is_remote, look_up
 from .sbom import sbom_problems
@@ -77,7 +77,7 @@ def check_composition_legible(
     reading = subject.describe()
     declared = reading.blocks()
     if declared is None:
-        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     identity = declared.identity
     if not identity.distributed_directly():
         return CheckOutcome.excluded(definition, NOT_IN_SCOPE)

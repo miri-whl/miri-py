@@ -1,0 +1,7 @@
+# Each surface whose lifecycle block names deprecated_since X is listed
+# as deprecated by X's entry in changelog --since the release before X.
+# Excluded when no deprecated surface names deprecated_since.
+check: MIRI-CLI-036
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_changelog_coherence

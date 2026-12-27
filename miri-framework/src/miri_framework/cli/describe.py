@@ -256,11 +256,16 @@ class DescribeDocument(BaseModel):
 
 
 def _command_flags(
-    command: click.Command, config: DescribeConfig, record: DeprecationRecord
+    name: str,
+    command: click.Command,
+    config: DescribeConfig,
+    record: DeprecationRecord,
 ) -> list[DescribeFlag]:
     """The flags a command accepts, from its live click parameters.
 
     Args:
+        name: The command's name in the group, which a flag that writes
+            only on some commands is listed under.
         command: The click command to describe.
         config: The product's describe wiring.
         record: The product's retiring-surface record.
@@ -272,24 +277,24 @@ def _command_flags(
     for parameter in command.params:
         if not isinstance(parameter, click.Option):
             continue
-        name = max(parameter.opts, key=len)
+        flag = max(parameter.opts, key=len)
         # A flag can carry a lifecycle of its own. describe-v2 has no
         # slot for retiring one CHOICE of an enumerated flag, so the
         # deprecation is attached here and the description says which
         # choice it is about — the flag itself keeps working.
-        retiring = record.deprecation_on_flag(name)
+        retiring = record.deprecation_on_flag(flag)
         flags.append(
             DescribeFlag(
-                name=name,
+                name=flag,
                 description=_flag_description(parameter, retiring),
                 lifecycle=(
                     FlagLifecycle.from_deprecation(retiring)
                     if retiring is not None
                     else None
                 ),
-                destructive=name in config.destructive_flags,
-                mutating=name in config.mutating_flags,
-                open_world=name in config.open_world_flags,
+                destructive=flag in config.destructive_flags,
+                mutating=config.writes_with(name, flag),
+                open_world=flag in config.open_world_flags,
             )
         )
     return flags
@@ -343,6 +348,9 @@ class DescribeConfig(BaseModel):
             flags is.
         mutating_flags: Flags that make a command write files
             (MIRI-CLI-041).
+        command_mutating_flags: Flags that make only some commands write
+            a file, by command: `--format` writes a report file on one
+            command and only picks what is printed on another.
         mutating_commands: Commands whose primary action writes files.
         open_world_flags: Flags that make a command reach off the machine.
         open_world_commands: Commands that reach off the machine whatever
@@ -369,6 +377,7 @@ class DescribeConfig(BaseModel):
     destructive_flags: frozenset[str] = Field(default=frozenset())
     destructive_commands: frozenset[str] = Field(default=frozenset())
     mutating_flags: frozenset[str] = Field(default=frozenset())
+    command_mutating_flags: Mapping[str, frozenset[str]] = Field(default_factory=dict)
     mutating_commands: frozenset[str] = Field(default=frozenset())
     open_world_flags: frozenset[str] = Field(default=frozenset())
     open_world_commands: frozenset[str] = Field(default=frozenset())
@@ -376,6 +385,20 @@ class DescribeConfig(BaseModel):
     error_codes: Mapping[str, frozenset[str]] = Field(default_factory=dict)
     shared_error_codes: frozenset[str] = Field(default=frozenset())
     version_provider: Callable[[], str] = Field(default=lambda: "unknown")
+
+    def writes_with(self, command: str, flag: str) -> bool:
+        """Whether a flag makes a command write a file.
+
+        Args:
+            command: The command's name.
+            flag: The flag's longest spelling.
+
+        Returns:
+            True when the flag writes on every command, or on this one.
+        """
+        return flag in self.mutating_flags or flag in self.command_mutating_flags.get(
+            command, frozenset()
+        )
 
 
 def build_describe_document(
@@ -404,7 +427,7 @@ def build_describe_document(
         deprecation = record.deprecation_for(name)
         if deprecation is not None:
             lifecycle = FlagLifecycle.from_deprecation(deprecation)
-        flags = _command_flags(command, config, record)
+        flags = _command_flags(name, command, config, record)
         commands.append(
             DescribeCommand(
                 name=name,

@@ -7,14 +7,22 @@ fields itself. Those derivations are now methods on the payloads.
 
 import pytest
 
-from miri_framework.cli.conformance import ConformanceOutcome, ConformanceReport
+from miri_framework.cli.conformance import (
+    ConformanceOutcome,
+    ConformanceReport,
+    ConformanceStatus,
+)
 from miri_framework.cli.distribution import UpdatePayload, UpdateState, UpdateUrgency
-from miri_framework.engine.findings import OutcomeStatus
+from miri_framework.engine.models import Level
 
 ADVISORY = "PYSEC-2026-1"
 FAMILY = "cli"
 FIRST = "first expectation failed"
 SECOND = "second expectation failed"
+MUST = Level.MUST
+PASSED = ConformanceStatus.PASSED
+FAILED = ConformanceStatus.FAILED
+SKIPPED = ConformanceStatus.SKIPPED
 
 
 @pytest.mark.unit
@@ -86,10 +94,10 @@ class TestConformanceReport:
     def test_failures_are_the_failed_outcomes_in_order(self) -> None:
         """Passed and skipped checks are left out."""
         rows = [
-            ConformanceOutcome(check_id="A", status=OutcomeStatus.FAILED),
-            ConformanceOutcome(check_id="B", status=OutcomeStatus.PASSED),
-            ConformanceOutcome(check_id="C", status=OutcomeStatus.SKIPPED),
-            ConformanceOutcome(check_id="D", status=OutcomeStatus.FAILED),
+            ConformanceOutcome(check_id="A", level=MUST, status=FAILED),
+            ConformanceOutcome(check_id="B", level=MUST, status=PASSED),
+            ConformanceOutcome(check_id="C", level=MUST, status=SKIPPED),
+            ConformanceOutcome(check_id="D", level=MUST, status=FAILED),
         ]
         assert [row.check_id for row in report(rows, covered=4).failures()] == [
             "A",
@@ -103,13 +111,13 @@ class TestConformanceReport:
     def test_the_first_violation_is_what_a_summary_shows(self) -> None:
         """The first message, or nothing when none was recorded."""
         row = ConformanceOutcome(
-            check_id="A", status=OutcomeStatus.FAILED, violations=[FIRST, SECOND]
+            check_id="A", level=MUST, status=FAILED, violations=[FIRST, SECOND]
         )
-        silent = ConformanceOutcome(check_id="B", status=OutcomeStatus.FAILED)
+        silent = ConformanceOutcome(check_id="B", level=MUST, status=FAILED)
         assert row.first_violation() == FIRST
         assert silent.first_violation() == ""
 
     def test_the_status_keeps_its_wire_spelling(self) -> None:
         """Typing the field did not change what the JSON says."""
-        row = ConformanceOutcome(check_id="A", status=OutcomeStatus.PASSED)
+        row = ConformanceOutcome(check_id="A", level=MUST, status=PASSED)
         assert row.model_dump(mode="json")["status"] == "passed"

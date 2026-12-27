@@ -25,6 +25,8 @@
       "name": "sample_pkg",
       "import_name": "sample_pkg",
       "version": "1.0.0",
+      "sha256": "<SHA256>",
+      "filename": "sample_pkg-1.0.0-py3-none-any.whl",
       "summary": "A sample package used to exercise the linter's wheel layers.",
       "author": "miri-py tests",
       "license": "MIT",
@@ -40,7 +42,9 @@
     },
     "linter": {
       "name": "miri-py",
-      "version": "<PACKAGE_VERSION>"
+      "version": "<PACKAGE_VERSION>",
+      "uses_model": false,
+      "elapsed_ms": "<DURATION>"
     },
     "generated_at": "<TIMESTAMP>",
     "scores": {

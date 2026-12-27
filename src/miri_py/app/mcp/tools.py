@@ -10,9 +10,17 @@ the MCP SDK, so the table can be read, and tested, without the extra.
 A tool's read-only and destructive hints are not declared here: they come
 from `constants.effects`, the sets `miri --describe` publishes, so a tool
 that writes can never be advertised as a read. A tool that serves only a
-command's reading form (`score` without `--execute` or `--output`,
-`validate` without `--fix-auto`) says so with `Access.READS`; a test holds
-every other row to the command's own `--describe` annotations.
+command's reading form (`score` without `--execute`, `--output` or a
+report file, `validate` without `--fix-auto` or `--output`) says so with
+`Access.READS`; a test holds every other row to the command's own
+`--describe` annotations. A tool is idempotent when it changes nothing,
+or only stops a run: one that writes or runs code promises nothing about
+a second call.
+
+Each tool's `outputSchema` comes from the model of its success document
+(`outputs`): the payload its answer returns, in the success envelope, or
+what the row names when the answer's return type can't say, such as a
+plan's dry run with its token.
 
 Each tool also says which command it is (`miri.command`, MCP Conformance
 §3.2): `miri <command>` when its hints agree with that command's row in
@@ -24,6 +32,8 @@ miri's command line as the twin.
 
 from __future__ import annotations
 
+import inspect
+import typing
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -51,17 +61,23 @@ from ...core.json_types import JsonObject
 from ...core.mcp.confirm import GatedTool
 from ...core.mcp.origin import Relaying
 from ...core.mcp.workspace import Workspace
+from ...features.analyze import AnalyzePlan
 from ...features.analyze import mcp as analyze
+from ...features.build import BuildPayload
 from ...features.build import mcp as build
 from ...features.doctor import mcp as doctor
+from ...features.generate import GeneratePayload
 from ...features.generate import mcp as generate
+from ...features.init import InitPayload
 from ...features.init import mcp as init
 from ...features.meta import mcp as meta
+from ...features.score import ExecutionPlan
 from ...features.score import mcp as score
 from ...features.validate import mcp as validate
 from . import runs
 from .clientconfig import EXECUTABLE
 from .describe import server_document
+from .outputs import PublishedDescribe, PublishedLintReport, enveloped, planned
 
 __all__ = ["TOOLS", "Access", "ToolAnswer", "ToolEffects", "ToolSpec"]
 
@@ -77,6 +93,11 @@ RelayFinder: TypeAlias = Callable[
 ERROR_UNDECLARED_ACCESS = (
     "tool {name} mirrors no command, so it must declare what it does"
 )
+ERROR_UNDECLARED_OUTPUT: Final[str] = (
+    "tool {name} returns no payload model, so its row must name its output"
+)
+#: The key `typing.get_type_hints` holds a function's return type under.
+RETURN_HINT: Final[str] = "return"
 GATED_TOOLS: Final[frozenset[str]] = frozenset(tool.value for tool in GatedTool)
 
 
@@ -152,6 +173,10 @@ class ToolSpec:
             `--describe` row also covers what the tool never does, so
             the pair would disagree. A test holds every row's value to
             the command's row.
+        output: The model of the tool's success document, when its
+            answer's return type is not a payload model: a plan's dry run
+            with its token, or a document the standard publishes a
+            schema for. None takes the returned payload, enveloped.
     """
 
     name: str
@@ -163,9 +188,10 @@ class ToolSpec:
     flags: tuple[str, ...] = ()
     relays: RelayFinder | None = None
     twin: bool = True
+    output: type[BaseModel] | None = None
 
     def __post_init__(self) -> None:
-        """Refuse a row that would have no hints to take.
+        """Refuse a row that would have no hints, or no output schema, to take.
 
         Raises:
             ValueError: When a tool mirrors no command and does not say
@@ -173,6 +199,25 @@ class ToolSpec:
         """
         if not self.commands and self.access is Access.AS_COMMAND:
             raise ValueError(ERROR_UNDECLARED_ACCESS.format(name=self.name))
+        self.output_model()
+
+    def output_model(self) -> type[BaseModel]:
+        """The model of the tool's success document, which its `outputSchema` is.
+
+        Returns:
+            The row's `output`, or the payload model the answer returns,
+            in the success envelope.
+
+        Raises:
+            ValueError: When the row names no output and the answer
+                returns no payload model.
+        """
+        if self.output is not None:
+            return self.output
+        returned = typing.get_type_hints(self.answer).get(RETURN_HINT)
+        if not (inspect.isclass(returned) and issubclass(returned, BaseModel)):
+            raise ValueError(ERROR_UNDECLARED_OUTPUT.format(name=self.name))
+        return enveloped(returned)
 
     def effects(self) -> ToolEffects:
         """The tool's hints: its commands' gravest, or what its access declares.
@@ -192,6 +237,23 @@ class ToolSpec:
             )
             or any(flag in DESTRUCTIVE_FLAGS for flag in self.flags),
         )
+
+    def idempotent(self) -> bool:
+        """The tool's idempotent hint: whether a second call adds nothing.
+
+        A tool that changes nothing has the same effect however often it
+        is called, and so does one that only stops a run, which a second
+        call leaves stopping. A tool that writes or runs project code
+        promises nothing about a second call.
+
+        Returns:
+            Whether repeating a call with the same arguments changes
+            nothing more.
+        """
+        if self.access is Access.STOPS:
+            return True
+        effects = self.effects()
+        return not (effects.mutating or effects.destructive)
 
     def reaches(self) -> bool:
         """The tool's open-world hint: what --describe says of its commands.
@@ -305,6 +367,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         relays=score.relayed_from_wheel,
         # --describe marks score destructive for --execute, never taken here.
         twin=False,
+        output=PublishedLintReport,
     ),
     # --- the project ---
     ToolSpec(
@@ -326,6 +389,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         title="Describe this server and its tools",
         answer=miri_describe,
         access=Access.READS,
+        output=PublishedDescribe,
     ),
     ToolSpec(
         name="doctor",
@@ -369,6 +433,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("init",),
         access=Access.READS,
         twin=False,
+        output=planned(InitPayload),
     ),
     ToolSpec(
         name="plan_generate",
@@ -377,6 +442,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("generate",),
         access=Access.READS,
         twin=False,
+        output=planned(GeneratePayload),
     ),
     ToolSpec(
         name="plan_build",
@@ -385,6 +451,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("build",),
         access=Access.READS,
         twin=False,
+        output=planned(BuildPayload),
     ),
     ToolSpec(
         name="plan_score_execute",
@@ -393,6 +460,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("score",),
         access=Access.READS,
         twin=False,
+        output=planned(ExecutionPlan),
     ),
     ToolSpec(
         name="plan_analyze_code",
@@ -401,6 +469,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("analyze-code",),
         access=Access.READS,
         twin=False,
+        output=planned(AnalyzePlan),
     ),
     # --- the gated tools: each needs its plan's confirm token ---
     ToolSpec(

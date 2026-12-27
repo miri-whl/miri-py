@@ -18,14 +18,14 @@ import inspect
 import logging
 import typing
 from collections.abc import Callable
-from typing import Final
+from typing import Annotated, Final
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceError, ResourceNotFoundError
 from mcp.server.mcpserver.prompts.base import Prompt
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 
 from miri_framework.cli.output import (
     ErrorCode,
@@ -144,7 +144,7 @@ def _as_tool(spec: ToolSpec, workspace: Workspace) -> Callable[..., CallToolResu
         relaying = spec.relays(document, arguments) if spec.relays else None
         return _result(document, relaying)
 
-    return _carry_parameters(tool, answer)
+    return _carry_parameters(tool, answer, spec.output_model())
 
 
 def _machine_error(error: ServiceError, spec: ToolSpec) -> MachineError:
@@ -171,18 +171,23 @@ def _machine_error(error: ServiceError, spec: ToolSpec) -> MachineError:
 
 
 def _carry_parameters(
-    wrapper: Callable[..., CallToolResult], body: ToolAnswer
+    wrapper: Callable[..., CallToolResult],
+    body: ToolAnswer,
+    output: type[BaseModel],
 ) -> Callable[..., CallToolResult]:
-    """Give a wrapper the body's parameters after the workspace.
+    """Give a wrapper the body's parameters after the workspace, and its output.
 
     The SDK builds the input schema from the signature and annotations it
     reads off the registered function; neither may point back at the body,
-    whose workspace parameter the agent never passes and whose return type
-    would otherwise become the tool's output schema.
+    whose workspace parameter the agent never passes. The return type is
+    `CallToolResult` annotated with the model of the success document: the
+    SDK publishes that model's schema as the tool's `outputSchema` and
+    checks each successful result's structured content against it.
 
     Args:
         wrapper: The function the SDK registers, made by `functools.wraps`.
         body: The function it calls.
+        output: The model of the tool's success document.
 
     Returns:
         The wrapper, carrying the body's tool arguments with their
@@ -196,12 +201,13 @@ def _carry_parameters(
     if first.name != WORKSPACE_PARAMETER:
         raise TypeError(f"{body.__name__} must take {WORKSPACE_PARAMETER} first")
     params = [param.replace(annotation=hints[param.name]) for param in rest]
+    returned = Annotated[CallToolResult, output]
     del wrapper.__wrapped__  # type: ignore[attr-defined]
     wrapper.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
-        params, return_annotation=CallToolResult
+        params, return_annotation=returned
     )
     wrapper.__annotations__ = {param.name: param.annotation for param in params}
-    wrapper.__annotations__[RETURN_ANNOTATION] = CallToolResult
+    wrapper.__annotations__[RETURN_ANNOTATION] = returned
     return wrapper
 
 
@@ -212,8 +218,10 @@ def _annotations(spec: ToolSpec) -> ToolAnnotations:
         spec: The tool's row.
 
     Returns:
-        Read-only and destructive as the commands declare them, and open
-        world for a tool that can reach the network.
+        Read-only and destructive as the commands declare them, idempotent
+        for a tool that changes nothing or only stops a run, and open
+        world for a tool that can reach the network. All four are set:
+        an omitted hint is not declared (MIRI-MCP check 1).
     """
     effects = spec.effects()
     return ToolAnnotations(
@@ -222,6 +230,7 @@ def _annotations(spec: ToolSpec) -> ToolAnnotations:
         # is never advertised as read-only, whatever it writes itself.
         read_only_hint=not (effects.mutating or effects.destructive),
         destructive_hint=effects.destructive,
+        idempotent_hint=spec.idempotent(),
         open_world_hint=spec.reaches(),
     )
 

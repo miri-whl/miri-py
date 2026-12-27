@@ -20,7 +20,7 @@ from ..engine.findings import CheckOutcome, SkipReason
 from ..engine.models import CheckDefinition
 from ..http import http_fetch
 from ..operators.described import AdvisorySource, Identity
-from .blocks import fail, judged
+from .blocks import fail, judged, unreadable
 from .composition import program_folder
 from .describe import LOCATION_DESCRIBE, subject_of
 from .remote import Found, look_up
@@ -155,7 +155,7 @@ def check_security_urgency(
     reading = subject.describe()
     declared = reading.blocks()
     if declared is None:
-        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     entries = declared.advisory_sources or ()
     authorities = [entry for entry in entries if entry.covers_the_tool()]
     if not authorities:

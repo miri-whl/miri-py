@@ -14,18 +14,28 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+from click.testing import CliRunner
 
 import miri_py
+from miri_framework.cli.conformance import (
+    CLI_CORE_CHECKS,
+    CodeSource,
+    ConformanceProfile,
+    build_report,
+)
 from miri_framework.cli.output import ErrorCode
+from miri_framework.engine.findings import CheckOutcome
 from miri_framework.operators.cli_declarations import (
     Declarations,
     declarations_schema,
     load_declarations,
 )
 from miri_framework.operators.cli_subject import CliSubject
+from miri_py.app.cli import miri
 from miri_py.constants.errors import ExitCode
 from miri_py.core.deprecations import REMOVALS
 from miri_py.core.service import ServiceError
+from miri_py.features.meta.cli import conformance as conformance_command
 from miri_py.features.meta.service import conformance as conformance_service
 from miri_py.features.meta.service.conformance import (
     DrivableFamily,
@@ -126,12 +136,25 @@ class TestWhatTheRunIsGiven:
         """
         seen: list[CliSubject] = []
 
-        def run(family: str, subject: CliSubject) -> list:
+        def run(
+            family: str, subject: CliSubject, only: frozenset[str] | None = None
+        ) -> list[CheckOutcome]:
+            """Record the subject, and run nothing.
+
+            Args:
+                family: The family.
+                subject: The subject.
+                only: The profile's checks.
+
+            Returns:
+                No outcomes.
+            """
             seen.append(subject)
             return []
 
         monkeypatch.setattr(conformance_service, "run_family_checks", run)
         monkeypatch.setattr(conformance_service, "build_report", lambda *a, **k: None)
+        monkeypatch.setattr(conformance_service, "_accepted", lambda judged: None)
         return seen
 
     def test_a_saved_describe_is_the_previous_release(
@@ -172,3 +195,117 @@ class TestWhatTheRunIsGiven:
             run_conformance(previous=saved)
 
         assert raised.value.code is ErrorCode.VALIDATION
+
+
+class TestTheProfile:
+    """--profile core runs the Core checks only, and only for the cli family."""
+
+    @pytest.mark.parametrize(
+        "family", [DrivableFamily.SURFACE, DrivableFamily.CONSUMER]
+    )
+    def test_core_for_another_family(self, family: DrivableFamily) -> None:
+        """Only the cli checklist names a Core."""
+        with pytest.raises(ServiceError, match="no Core profile") as raised:
+            run_conformance(family, profile=ConformanceProfile.CORE)
+
+        assert raised.value.exit_code == ExitCode.INVALID_USAGE
+
+    def test_the_runner_is_handed_the_core_checks(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Nothing outside Core runs, so check-update and changelog aren't called."""
+        handed: list[frozenset[str] | None] = []
+
+        def run(
+            family: str, subject: CliSubject, only: frozenset[str] | None = None
+        ) -> list[CheckOutcome]:
+            """Record what the runner was told to run.
+
+            Args:
+                family: The family.
+                subject: The subject.
+                only: The profile's checks.
+
+            Returns:
+                No outcomes.
+            """
+            handed.append(only)
+            return []
+
+        monkeypatch.setattr(conformance_service, "run_family_checks", run)
+        monkeypatch.setattr(conformance_service, "_accepted", lambda judged: None)
+
+        report = run_conformance(profile=ConformanceProfile.CORE)
+
+        assert handed == [CLI_CORE_CHECKS]
+        assert report.profile is ConformanceProfile.CORE
+
+
+class TestAcceptedCodes:
+    """The report says which codes it accepted, and where it read them."""
+
+    def test_a_describe_v2_subject_lists_its_own(self) -> None:
+        """miri's --describe is v2, so its codes come from there."""
+        subject = CliSubject.configured(DrivableFamily.CLI.value)
+
+        accepted = conformance_service._accepted(subject)
+
+        assert accepted.source is CodeSource.DESCRIBE
+        assert accepted.path is None
+        assert accepted.codes == subject.describe().error_codes()
+
+    def test_a_describe_v1_subject_names_its_file(self, tmp_path: Path) -> None:
+        """A v1 subject's codes come from miri-cli.json, with the file's path."""
+        program = tmp_path / "tool.py"
+        program.write_text(
+            "import json\n"
+            "print(json.dumps({'schema_version': '1', 'commands': [{'name': 'x'}]}))\n"
+        )
+        path = tmp_path / "miri-cli.json"
+        path.write_text(json.dumps({"error_codes": [{"code": "GONE"}]}))
+        subject = CliSubject(
+            (sys.executable, str(program)), load_declarations(path), declared_in=path
+        )
+
+        accepted = conformance_service._accepted(subject)
+
+        assert accepted.source is CodeSource.DECLARATIONS
+        assert accepted.path == str(path)
+        assert accepted.codes == ["GONE"]
+
+
+class TestTheExitCode:
+    """--fail-on-undetermined lets the exit code alone carry the gate."""
+
+    @pytest.fixture
+    def undetermined(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Make every run answer with a report that withholds its verdict.
+
+        Args:
+            monkeypatch: pytest's patcher.
+        """
+        report = build_report(DrivableFamily.CLI.value, [])
+        assert report.is_undetermined()
+        monkeypatch.setattr(
+            conformance_command, "run_conformance", lambda *a, **k: report
+        )
+
+    @pytest.mark.parametrize(
+        ("argv", "exit_code"),
+        [
+            (["conformance"], ExitCode.SUCCESS),
+            (["conformance", "--fail-on-undetermined"], ExitCode.GENERAL_ERROR),
+            (
+                ["--json", "conformance", "--fail-on-undetermined"],
+                ExitCode.GENERAL_ERROR,
+            ),
+        ],
+        ids=["default", "gated", "gated-json"],
+    )
+    def test_an_undetermined_grade(
+        self, undetermined: None, argv: list[str], exit_code: ExitCode
+    ) -> None:
+        """No check failed, and a MUST went unjudged."""
+        result = CliRunner(mix_stderr=False).invoke(miri, argv)
+
+        assert result.exit_code == exit_code, result.output

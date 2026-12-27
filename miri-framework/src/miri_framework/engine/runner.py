@@ -12,6 +12,7 @@ rollout.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel, ConfigDict
@@ -153,7 +154,9 @@ def run_checks(
 
 
 def run_family_checks(
-    family: str, subject: CliSubject | None = None
+    family: str,
+    subject: CliSubject | None = None,
+    only: Collection[str] | None = None,
 ) -> list[CheckOutcome]:
     """Execute one non-primary family against a subject.
 
@@ -169,9 +172,12 @@ def run_family_checks(
             `--describe` once for the whole run. It also carries what the
             run was given: the previous release's `--describe`, and
             whether the judge may reach the network.
+        only: The checks to run, such as a conformance profile's; every
+            check in the family when None. A check left out runs nothing
+            and reports nothing.
 
     Returns:
-        One outcome per check in the vendored family, in id order.
+        One outcome per check run, in id order.
     """
     from ..operators.cli_subject import CliSubject as Subject
     from .families import CheckTarget, checks_for
@@ -189,6 +195,8 @@ def run_family_checks(
     )
     outcomes: list[CheckOutcome] = []
     for check_id in sorted(definitions):
+        if only is not None and check_id not in only:
+            continue
         definition = definitions[check_id]
         implementation = rule_set.implementation_for(check_id)
         unsatisfied = [

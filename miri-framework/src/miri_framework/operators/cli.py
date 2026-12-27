@@ -59,6 +59,9 @@ DECLARED_CODES_TOKEN: Final[str] = "{declared_codes}"
 DESCRIBE_FIELD: Final[re.Pattern[str]] = re.compile(r"\{describe:([A-Za-z0-9_.]+)\}")
 #: How many invocations of one rule run at once.
 PARALLEL_RUNS: Final[int] = 8
+#: The exit status of a usage error, which is how a CLI refuses an
+#: invocation its parser doesn't accept.
+EXIT_USAGE: Final[int] = 2
 
 ERROR_NO_SUBJECT: Final[str] = (
     "no subject configured for this family - miri.yaml must declare "
@@ -74,6 +77,11 @@ ERROR_NO_COMMAND: Final[str] = (
 ERROR_NO_FIELD: Final[str] = (
     "the rule compares with {path} in the subject's --describe, which {why}"
 )
+ERROR_NOT_STARTED: Final[str] = "subject could not be started: {error}"
+ERROR_REFUSED: Final[str] = (
+    "the subject refused the probe as a usage error (exit 2), so the rule "
+    "never reached {command}, which --describe lists"
+)
 
 
 class Unbound(ValueError):
@@ -87,10 +95,36 @@ class Case:
     Attributes:
         argv: The arguments after the subject.
         expect: The expectations, bound.
+        command: The command chosen from `--describe`; empty when the
+            rule names its own argv.
     """
 
     argv: list[str]
     expect: dict
+    command: str = ""
+
+    def expects_success(self) -> bool:
+        """Whether the rule asks this invocation to exit 0.
+
+        Returns:
+            True when the expectations hold `exit_code: {eq: 0}`.
+        """
+        return self.expect.get(KEY_EXIT_CODE) == {OP_EQ: 0}
+
+
+@dataclass(frozen=True)
+class Judged:
+    """What one case found.
+
+    Attributes:
+        violations: One per expectation the invocation did not meet.
+        reached: False when the invocation never reached what the rule
+            examines: the subject would not start, or refused the probe
+            itself as a usage error.
+    """
+
+    violations: list[Violation]
+    reached: bool = True
 
 
 def _describe_value(subject: CliSubject, path: str) -> str:
@@ -264,7 +298,7 @@ def _judge(
 
 def _run_case(
     definition: CheckDefinition, subject: CliSubject, case: Case, stdin: str
-) -> list[Violation]:
+) -> Judged:
     """Invoke the subject for one case and judge it.
 
     Args:
@@ -274,20 +308,37 @@ def _run_case(
         stdin: Text for the subject's stdin.
 
     Returns:
-        The violations. A subject that cannot be launched, or that times
-        out, is a single violation: the check examined the CLI and the CLI
-        did not answer.
+        The violations. A subject that times out is a single violation:
+        the check examined the CLI and the CLI did not answer. One that
+        cannot be started, or that answers a command `--describe` lists
+        with a usage error where the rule asks for exit 0, was never
+        reached, and the case says so.
     """
     location = " ".join(case.argv)
+
+    def unreached(message: str) -> Judged:
+        """A case that never reached what the rule examines.
+
+        Args:
+            message: What stopped it.
+
+        Returns:
+            The case's finding.
+        """
+        violation = Violation.for_check(definition, message, location=location)
+        return Judged([violation], reached=False)
+
     try:
         ran = subject.run(case.argv, stdin)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        return [
-            Violation.for_check(
-                definition, f"subject did not answer: {error}", location=location
-            )
-        ]
-    return _judge(definition, ran, case.expect, location)
+    except OSError as error:
+        return unreached(ERROR_NOT_STARTED.format(error=error))
+    except subprocess.TimeoutExpired as error:
+        message = f"subject did not answer: {error}"
+        return Judged([Violation.for_check(definition, message, location=location)])
+    refused = ran.returncode == EXIT_USAGE and case.expects_success()
+    if refused and case.command:
+        return unreached(ERROR_REFUSED.format(command=case.command))
+    return Judged(_judge(definition, ran, case.expect, location))
 
 
 def invoke(
@@ -316,11 +367,14 @@ def invoke(
     Returns:
         Pass; one violation per failed expectation in any case; or, when
         the rule calls removed surfaces and the release removed none, not
-        applicable (MIRI-CLI-033 is conditional).
+        applicable (MIRI-CLI-033 is conditional). A rule that could not
+        run on the subject (no subject, no `--describe` to choose its
+        command from, no such command, or every failing case unreached)
+        fails as `could_not_run`.
     """
     subject = subject or CliSubject.configured(definition.target)
     if not subject.argv:
-        return CheckOutcome.failed(
+        return CheckOutcome.could_not_run(
             definition,
             [
                 Violation.for_check(
@@ -339,7 +393,7 @@ def invoke(
             else ""
         )
         if message:
-            return CheckOutcome.failed(
+            return CheckOutcome.could_not_run(
                 definition,
                 [Violation.for_check(definition, message, location=" ".join(argv))],
             )
@@ -354,6 +408,7 @@ def invoke(
             Case(
                 argv=_bind_argv(argv, name, surface),
                 expect=_bind_expect(expect, subject, name),
+                command=name,
             )
             for name in commands
             for surface in surfaces
@@ -364,10 +419,12 @@ def invoke(
             [Violation.for_check(definition, str(unbound), location=" ".join(argv))],
         )
     with ThreadPoolExecutor(max_workers=PARALLEL_RUNS) as pool:
-        found = pool.map(
-            lambda case: _run_case(definition, subject, case, stdin), cases
+        found = list(
+            pool.map(lambda case: _run_case(definition, subject, case, stdin), cases)
         )
-        violations = [violation for violations in found for violation in violations]
-    if violations:
-        return CheckOutcome.failed(definition, violations)
-    return CheckOutcome.passed(definition)
+    violations = [violation for judged in found for violation in judged.violations]
+    if not violations:
+        return CheckOutcome.passed(definition)
+    if not any(judged.reached for judged in found if judged.violations):
+        return CheckOutcome.could_not_run(definition, violations)
+    return CheckOutcome.failed(definition, violations)

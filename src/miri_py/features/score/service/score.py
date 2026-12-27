@@ -13,6 +13,7 @@ confirm token.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
@@ -66,6 +67,8 @@ PROGRESS_SUBSTANCE: Final[str] = "Measuring substance..."
 PROGRESS_REPORT: Final[str] = "Building the report..."
 PROGRESS_DONE: Final[str] = "✅ Scored"
 SCORE_PHASES: Final[int] = 3
+#: The run is timed in nanoseconds and published in milliseconds.
+NANOSECONDS_PER_MILLISECOND: Final[int] = 1_000_000
 
 
 class GateExit(IntEnum):
@@ -280,6 +283,21 @@ def _document_conditions(
     return verdicts
 
 
+def _elapsed_ms(started_ns: int) -> int:
+    """Whole milliseconds since a `perf_counter_ns` reading.
+
+    A monotonic clock, so a wall-clock change during the run cannot
+    make it negative.
+
+    Args:
+        started_ns: The reading taken when the run began.
+
+    Returns:
+        The elapsed time, rounded down.
+    """
+    return (time.perf_counter_ns() - started_ns) // NANOSECONDS_PER_MILLISECOND
+
+
 def require_wheels(wheel_path: Path, previous_releases: Sequence[Path] = ()) -> None:
     """Refuse a run whose wheels are not files.
 
@@ -341,6 +359,9 @@ def score_wheel(
     require_wheels(wheel_path, previous_releases)
     if execute:
         (consent or ExecutionConsent()).require(wheel_path)
+    # The clock starts after consent: time spent waiting on a person is
+    # not time the judge spent judging.
+    started_ns = time.perf_counter_ns()
 
     # The same-version warning was wired into `miri build` only, so the
     # command most people score with took `--previous-release` at its
@@ -392,6 +413,8 @@ def score_wheel(
         # builder reads outcomes. Absent when empty, so no consumer sees
         # a new key unless there is something in it.
         report = report.model_copy(update={"warnings": run_warnings})
+    # Stopped once nothing else will change the report's content.
+    report = report.timed(_elapsed_ms(started_ns))
     sink.update(task, description=PROGRESS_DONE, completed=SCORE_PHASES)
 
     return ScoreRun(

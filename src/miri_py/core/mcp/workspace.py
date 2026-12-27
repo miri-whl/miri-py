@@ -98,7 +98,7 @@ class Protected(StrEnum):
     ENVIRONMENT = "a virtual environment"
 
 
-def _package_folder(name: str) -> Path | None:
+def package_folder(name: str) -> Path | None:
     """Where a package is installed, without importing it.
 
     Args:
@@ -120,8 +120,8 @@ def judge_folders() -> tuple[Path, ...]:
     Returns:
         Each one, resolved.
     """
-    folders = [folder for name in JUDGE_PACKAGES if (folder := _package_folder(name))]
-    product = _package_folder(PRODUCT_PACKAGE)
+    folders = [folder for name in JUDGE_PACKAGES if (folder := package_folder(name))]
+    product = package_folder(PRODUCT_PACKAGE)
     if product is not None:
         folders.extend(product / part for part in JUDGE_PARTS)
     return tuple(folders)

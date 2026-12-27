@@ -13,7 +13,11 @@ from typing import Final
 
 from packaging.version import InvalidVersion, Version
 
-from miri_framework.cli.distribution import ChangelogPayload, Release
+from miri_framework.cli.distribution import (
+    ChangelogPayload,
+    Release,
+    SchemaVersionChange,
+)
 from miri_framework.cli.output import ErrorCode
 
 from ....constants.errors import ExitCode
@@ -313,7 +317,37 @@ RELEASES: Final[tuple[Release, ...]] = (
             "--dry-run, must warn on stderr and keep stdout to one JSON "
             "document; a run that exits non-zero without a warning is not "
             "judged, since it may not have reached the surface",
+            "serve --print-config --sandbox srt|docker prints the sandbox "
+            "profile the producer server runs under (read the project and "
+            "miri's install, write only the project and the temporary "
+            "folder, the judge and the install read-only, and the network by "
+            "command) in that runtime's form, with the client config that "
+            "starts the server inside it",
+            "conformance --profile core runs and counts only the cli checks "
+            "the standard names Miri Core (001 to 024 and 039 to 043), and "
+            "grades conforming, non-conforming or undetermined, with no "
+            "band. The report states its profile",
+            "conformance --fail-on-undetermined exits 1 when the grade is "
+            "undetermined, so the exit code alone can carry a gate",
+            "the conformance report's accepted_codes: the subject's own error "
+            "codes the run accepted, read from a describe-v2 document or "
+            "from miri-cli.json, with that file's path",
+            "conformance judges the history checks with --previous: "
+            "changelog --since the previous release names each surface added, "
+            "removed or deprecated since and any schema_version bump; a "
+            "removed surface was deprecated in the previous release, at "
+            "least one minor release before, and in an earlier changelog "
+            "entry; and each deprecated surface is in the deprecated list of "
+            "the release its deprecated_since names. It also judges that no "
+            "command waits for input with stdin closed, running each command "
+            "--describe declares safe bare and each that declares --dry-run "
+            "with it. A command --describe says calls a model never runs, "
+            "not even with --dry-run",
+            "changelog --json gives each release schema_version_change "
+            "(from and to, or null) and exit_code_changes, the two categories "
+            "of the standard's five it lacked",
         ],
+        schema_version_change=SchemaVersionChange(before="1", after="2"),
         changed=[
             "errors use the standard's code where one of its five covers "
             "the failure: USAGE_ERROR and INVALID_PACKAGE_PATH are published "
@@ -408,6 +442,19 @@ RELEASES: Final[tuple[Release, ...]] = (
             "GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set. build was the "
             "one command on rich-click, which forces a terminal under those "
             "variables, and miri no longer depends on rich-click",
+            "each outcome in the conformance report carries its check's "
+            "level, and a rule that could not run on the subject (it would "
+            "not start, --describe lists no command the rule can use, or it "
+            "refused the probe as a usage error) reports error, apart from "
+            "failed and skipped. A MUST that errored leaves the grade "
+            "undetermined; the report's failed count leaves errors out",
+            "the conformance report's format is conformance-preview-3, since "
+            "its counts mean something new: failed counts only rules that ran "
+            "and did not hold, a rule that could not run counts in neither "
+            "covered, passed nor failed, and must_forfeited counts a MUST "
+            "that errored as well as one no rule judged. grade, "
+            "must_forfeited, failed and profile keep their names through "
+            "0.14.0",
         ],
     ),
 )

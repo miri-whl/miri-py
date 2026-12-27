@@ -122,9 +122,10 @@ class WheelContext(ImportPackages):
         when the wheel does not declare its own. A name that is not a
         PEP 427 wheel name yields no fallback rather than a guess:
         reading component one as a version is how an interpreter tag
-        became a version elsewhere. The rest of the block is METADATA
-        quoted back. This replaces five `declared_*` properties that
-        existed only for `miri score` to copy out one at a time.
+        became a version elsewhere. The file's own name and the SHA-256
+        of its bytes say which file was judged. The rest of the block is
+        METADATA quoted back. This replaces five `declared_*` properties
+        that existed only for `miri score` to copy out one at a time.
 
         Returns:
             The artifact block.
@@ -136,6 +137,11 @@ class WheelContext(ImportPackages):
             name=self.declared_name or fallback_name,
             import_name=self.package_import_name,
             version=self.declared_version or fallback_version,
+            # The bytes and the name they were scored under, as
+            # lint-report-v1 names them: two reports carrying one digest
+            # judged one file, whatever their versions say.
+            sha256=self.sha256,
+            filename=self.wheel_path.name,
             summary=self._header(HEADER_SUMMARY),
             author=self._header(HEADER_AUTHOR),
             # Core metadata 2.4 spells this `License-Expression`; earlier

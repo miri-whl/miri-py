@@ -24,7 +24,7 @@ from ..engine.models import CheckDefinition
 from ..foreign import Foreign
 from ..operators.cli_subject import CliSubject, Observed, Ran
 from ..operators.cli_trap import TRAP_LIMIT
-from .blocks import fail, judged
+from .blocks import fail, judged, unreadable
 from .describe import LOCATION_DESCRIBE, subject_of
 
 CHECK_UPDATE: Final[str] = "check-update"
@@ -352,7 +352,7 @@ def check_passive_by_default(
     subject = subject_of(context)
     reading = subject.describe()
     if reading.document is None:
-        return fail(definition, [reading.problem], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     ordinary = [
         command.name
         for command in reading.commands

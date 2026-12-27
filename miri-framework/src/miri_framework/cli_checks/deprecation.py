@@ -20,7 +20,7 @@ from ..engine.findings import CheckOutcome, SkipReason
 from ..engine.models import CheckDefinition
 from ..operators.cli_subject import Observed
 from ..operators.described import DRY_RUN
-from .blocks import fail
+from .blocks import fail, unreadable
 from .describe import LOCATION_DESCRIBE, subject_of
 from .lifecycle import JSON_FLAG
 from .surfaces import Marked, deprecated_surfaces
@@ -161,7 +161,7 @@ def check_warnings_on_stderr(
     subject = subject_of(context)
     reading = subject.describe()
     if reading.document is None:
-        return fail(definition, [reading.problem], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     surfaces = deprecated_surfaces(reading.document.commands)
     if not surfaces:
         return CheckOutcome.excluded(definition, NO_DEPRECATED_BLOCK)

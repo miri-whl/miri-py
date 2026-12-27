@@ -246,6 +246,8 @@ budget/
 
 # Editor working directories
 .cursor/
+# Serena's project config, memories and caches: its memories can hold local paths.
+.serena/
 scripts/generate_openapi_specs.py
 
 # Superseded standards drafts (schemas now vendored from upstream into

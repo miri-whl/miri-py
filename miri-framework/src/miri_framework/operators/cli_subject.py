@@ -239,6 +239,25 @@ class DescribeReading:
         return self.document.error_codes() if self.document is not None else []
 
 
+def outermost(surfaces: set[Surface]) -> list[Surface]:
+    """The surfaces whose command is not itself in the set.
+
+    A diff of two releases finds a removed or added command and each of
+    its flags; the command stands for them.
+
+    Args:
+        surfaces: The surfaces a diff found.
+
+    Returns:
+        Those not under another in the set, sorted.
+    """
+    return [
+        surface
+        for surface in sorted(surfaces)
+        if not any(surface[:end] in surfaces for end in range(1, len(surface)))
+    ]
+
+
 def read_describe(text: str, flag: str = DESCRIBE_FLAG) -> DescribeReading:
     """Parse a `--describe` document.
 
@@ -307,12 +326,15 @@ class CliSubject(NoArtifact):
             need it.
         network: Whether the judge may reach the network itself
             (`--network`), as opposed to the subject doing so.
+        declared_in: The `miri-cli.json` the declarations were read from,
+            when one was named or looked for; the report states it.
     """
 
     argv: tuple[str, ...]
     declarations: Declarations = field(default_factory=Declarations)
     previous: DescribeReading | None = None
     network: bool = False
+    declared_in: Path | None = None
     _lock: threading.Lock = field(
         default_factory=threading.Lock, init=False, repr=False, compare=False
     )
@@ -334,6 +356,7 @@ class CliSubject(NoArtifact):
         return cls(
             argv=tuple(config.subject),
             declarations=load_declarations(config.declarations),
+            declared_in=config.declarations,
         )
 
     def run(
@@ -456,16 +479,22 @@ class CliSubject(NoArtifact):
             Each removed surface once, the declared ones first.
         """
         found = [list(removed.argv) for removed in self.declarations.removed_surfaces]
-        current = self.describe()
-        if self.previous is not None and not current.problem:
-            gone = self.previous.surfaces() - current.surfaces()
-            found.extend(
-                list(surface)
-                for surface in sorted(gone)
-                if not any(surface[:end] in gone for end in range(1, len(surface)))
-            )
+        found.extend(list(surface) for surface in self.removed_since_previous())
         unique = dict.fromkeys(tuple(argv) for argv in found)
         return [list(argv) for argv in unique]
+
+    def removed_since_previous(self) -> list[Surface]:
+        """The surfaces the previous release declared and this one doesn't.
+
+        Returns:
+            Each removed surface, sorted, a flag left to its command when
+            the command went too; empty without a previous release or a
+            usable current `--describe`.
+        """
+        current = self.describe()
+        if self.previous is None or current.problem:
+            return []
+        return outermost(self.previous.surfaces() - current.surfaces())
 
     def own_codes(self) -> list[str]:
         """The error codes the subject adds to the standard's five.

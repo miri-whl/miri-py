@@ -21,7 +21,7 @@ from .engine.lint_report import LintReport
 from .engine.receipt import RECEIPT_FILENAME, ConformanceReceipt, content_digest
 from .engine.report import build_lint_report
 from .engine.runner import LinterCapabilities, run_checks
-from .service.execution import ExecutionConsent, plan_execution
+from .service.execution import ExecutionConsent, ExecutionPlan, plan_execution
 from .service.previous_release import discover_previous
 from .service.score import score_wheel
 
@@ -33,6 +33,7 @@ __all__ = [
     "RECEIPT_FILENAME",
     "ConformanceReceipt",
     "ExecutionConsent",
+    "ExecutionPlan",
     "LintReport",
     "LinterCapabilities",
     "build_lint_report",
