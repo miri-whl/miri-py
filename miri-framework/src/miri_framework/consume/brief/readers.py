@@ -459,13 +459,7 @@ def _read_antipatterns(patterns: list[JsonValue]) -> list[Antipattern]:
         (MIRI-CONSUMER-040).
     """
     found = [
-        Antipattern(
-            name=entry.name,
-            severity=entry.severity,
-            why=entry.why,
-            wrong_code=entry.wrong_code,
-            right_code=entry.right_code,
-        )
+        entry.as_antipattern()
         for pattern in patterns
         for entry in PublishedPattern.of(pattern).antipatterns
     ]
@@ -522,14 +516,7 @@ def _read_test_doubles(envelope: DocumentEnvelope) -> list[TestDouble]:
             continue
         if not isinstance(entry, dict):
             continue
-        published = PublishedTestDouble.of(entry)
-        doubles.append(
-            TestDouble(
-                name=published.name,
-                import_path=published.import_path,
-                purpose=published.purpose,
-            )
-        )
+        doubles.append(PublishedTestDouble.of(entry).as_double())
 
     return doubles
 
@@ -548,15 +535,9 @@ def _read_test_patterns(envelope: DocumentEnvelope) -> list[TestPattern]:
     declared = declared_patterns(envelope)
 
     return [
-        TestPattern(
-            identifier=published.identifier,
-            name=published.name,
-            requires_network=published.needs_network(),
-            requires_credentials=published.needs_credentials(),
-        )
+        PublishedTestPattern.of(entry).as_pattern()
         for entry in declared
         if isinstance(entry, dict)
-        for published in [PublishedTestPattern.of(entry)]
     ]
 
 

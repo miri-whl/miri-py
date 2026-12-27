@@ -44,7 +44,6 @@ from ..vocabulary import (
     Attribution,
     RetrievalMode,
     SkipReason,
-    StepStatus,
     TaskId,
 )
 from .draft import _Draft
@@ -223,7 +222,7 @@ class BriefBuilder(LifecycleSteps):
             The outcome, carrying a closed-set reason when skipped.
         """
         if not spec.is_deliverable():
-            return self._skip(spec, SkipReason.UNAVAILABLE_VEHICLE)
+            return spec.skipped(SkipReason.UNAVAILABLE_VEHICLE)
         handler = self._handlers()[spec.action]
         return handler(spec, draft, query)
 
@@ -246,53 +245,6 @@ class BriefBuilder(LifecycleSteps):
             StepAction.UPDATE_CHECK: self._step_update_check,
             StepAction.TEST_PATTERNS: self._step_test_patterns,
         }
-
-    @staticmethod
-    def _skip(spec: StepSpec, reason: SkipReason, detail: str = "") -> StepOutcome:
-        """Record a step that did not run.
-
-        Args:
-            spec: The step.
-            reason: Why, from the map's closed set.
-            detail: A non-normative note. Nothing branches on it.
-
-        Returns:
-            The skipped outcome.
-        """
-        return StepOutcome(
-            task=spec.task,
-            ordinal=spec.ordinal,
-            purpose=spec.purpose,
-            vehicle=spec.vehicle,
-            status=StepStatus.SKIPPED,
-            skip_reason=reason,
-            retrieval=RetrievalMode.NOT_RETRIEVED,
-            detail=detail,
-        )
-
-    @staticmethod
-    def _performed(
-        spec: StepSpec, retrieval: RetrievalMode, detail: str = ""
-    ) -> StepOutcome:
-        """Record a step that ran.
-
-        Args:
-            spec: The step.
-            retrieval: How much of the document it took.
-            detail: A short note for the reader.
-
-        Returns:
-            The performed outcome.
-        """
-        return StepOutcome(
-            task=spec.task,
-            ordinal=spec.ordinal,
-            purpose=spec.purpose,
-            vehicle=spec.vehicle,
-            status=StepStatus.PERFORMED,
-            retrieval=retrieval,
-            detail=detail,
-        )
 
     def _fetch_document(
         self, draft: _Draft, name: str
@@ -357,13 +309,12 @@ class BriefBuilder(LifecycleSteps):
         """
         envelope = self.provider.list_packages(query=draft.package)
         if not isinstance(envelope, ListEnvelope):
-            return self._skip(spec, SkipReason.ERROR)
+            return spec.skipped(SkipReason.ERROR)
         row = envelope.row_for(draft.package)
         if row is None:
-            return self._skip(spec, SkipReason.ABSENT)
+            return spec.skipped(SkipReason.ABSENT)
         draft.purl = row.purl or draft.purl
-        return self._performed(
-            spec,
+        return spec.performed(
             RetrievalMode.DERIVED_VIEW,
             f"{row.distribution_name} {row.version}",
         )
@@ -399,23 +350,21 @@ class BriefBuilder(LifecycleSteps):
             draft.antipatterns = _read_antipatterns(view.patterns)
             draft.directives = _scan_directives(view.patterns)
             draft.note_patterns_naming(_patterns_naming(view.patterns, query))
-            return self._performed(
-                spec,
+            return spec.performed(
                 RetrievalMode.DERIVED_VIEW,
                 self._warning_detail(view.patterns, len(draft.antipatterns)),
             )
 
         envelope = self._fetch_document(draft, DOCUMENT_FALLBACKS[spec.action])
         if isinstance(envelope, AbsentEnvelope):
-            return self._skip(spec, SkipReason.ABSENT)
+            return spec.skipped(SkipReason.ABSENT)
         if isinstance(envelope, ErrorEnvelope):
-            return self._skip(spec, SkipReason.ERROR)
+            return spec.skipped(SkipReason.ERROR)
         patterns = declared_patterns(envelope)
         draft.antipatterns = _read_antipatterns(patterns)
         draft.directives = _scan_directives(patterns)
         draft.note_patterns_naming(_patterns_naming(patterns, query))
-        return self._performed(
-            spec,
+        return spec.performed(
             RetrievalMode.WHOLE_DOCUMENT,
             self._warning_detail(patterns, len(draft.antipatterns)),
         )
@@ -470,22 +419,21 @@ class BriefBuilder(LifecycleSteps):
         if anchor:
             view = self.provider.graph(draft.package, anchor)
             if isinstance(view, GraphEnvelope):
-                return self._performed(
-                    spec,
+                return spec.performed(
                     RetrievalMode.DERIVED_VIEW,
                     f"neighbourhood of {anchor}",
                 )
             if isinstance(view, AbsentEnvelope):
-                return self._skip(spec, SkipReason.ABSENT)
+                return spec.skipped(SkipReason.ABSENT)
             if isinstance(view, ErrorEnvelope):
-                return self._skip(spec, SkipReason.ERROR)
+                return spec.skipped(SkipReason.ERROR)
 
         envelope = self._fetch_document(draft, DOCUMENT_FALLBACKS[spec.action])
         if isinstance(envelope, AbsentEnvelope):
-            return self._skip(spec, SkipReason.ABSENT)
+            return spec.skipped(SkipReason.ABSENT)
         if isinstance(envelope, ErrorEnvelope):
-            return self._skip(spec, SkipReason.ERROR)
-        return self._performed(spec, RetrievalMode.WHOLE_DOCUMENT)
+            return spec.skipped(SkipReason.ERROR)
+        return spec.performed(RetrievalMode.WHOLE_DOCUMENT)
 
     @staticmethod
     def _graph_anchor(draft: _Draft) -> str:
@@ -530,7 +478,7 @@ class BriefBuilder(LifecycleSteps):
         for document in ("migration-guide.json", "changelog.json"):
             envelope = self._fetch_document(draft, document)
             if isinstance(envelope, ErrorEnvelope):
-                return self._skip(spec, SkipReason.ERROR)
+                return spec.skipped(SkipReason.ERROR)
             if not isinstance(envelope, AbsentEnvelope):
                 # The step reported `performed` with an empty detail,
                 # so a reader asking "what changed between versions"
@@ -543,12 +491,11 @@ class BriefBuilder(LifecycleSteps):
                 # reader to the markdown changelog to find what we
                 # had already fetched (reported as C4).
                 draft.recent_changes = _recent_changes(envelope)
-                return self._performed(
-                    spec,
+                return spec.performed(
                     RetrievalMode.WHOLE_DOCUMENT,
                     _changes_detail(envelope),
                 )
-        return self._skip(spec, SkipReason.ABSENT)
+        return spec.skipped(SkipReason.ABSENT)
 
     def _step_test_patterns(
         self, spec: StepSpec, draft: _Draft, query: str
@@ -567,15 +514,14 @@ class BriefBuilder(LifecycleSteps):
         """
         envelope = self._fetch_document(draft, DOCUMENT_FALLBACKS[spec.action])
         if isinstance(envelope, AbsentEnvelope):
-            return self._skip(spec, SkipReason.ABSENT)
+            return spec.skipped(SkipReason.ABSENT)
         if isinstance(envelope, ErrorEnvelope):
-            return self._skip(spec, SkipReason.ERROR)
+            return spec.skipped(SkipReason.ERROR)
         draft.record_test_patterns(
             _read_test_doubles(envelope), _read_test_patterns(envelope)
         )
         gated = draft.gated_pattern_count()
-        return self._performed(
-            spec,
+        return spec.performed(
             RetrievalMode.WHOLE_DOCUMENT,
             f"{len(draft.test_doubles)} supported double(s), "
             f"{len(draft.test_patterns)} pattern(s) read and none run "
@@ -597,9 +543,9 @@ class BriefBuilder(LifecycleSteps):
         """
         envelope = self.provider.api_index(draft.package, query or None)
         if isinstance(envelope, AbsentEnvelope):
-            return self._skip(spec, SkipReason.ABSENT)
+            return spec.skipped(SkipReason.ABSENT)
         if not isinstance(envelope, ApiIndexEnvelope):
-            return self._skip(spec, SkipReason.ERROR)
+            return spec.skipped(SkipReason.ERROR)
         draft.note_identity_dispute(envelope.disputed_identity())
         # TWO cuts apply, and only one of them used to be reported. The
         # envelope caps at 25 and sets its own flag against that; this
@@ -648,8 +594,7 @@ class BriefBuilder(LifecycleSteps):
             # index matched 481 (§3.5.1).
             matched=envelope.matched,
         )
-        return self._performed(
-            spec,
+        return spec.performed(
             RetrievalMode.DERIVED_VIEW if query else RetrievalMode.WHOLE_DOCUMENT,
             f"{len(draft.symbols)} entry(s) settled against source",
         )
@@ -668,9 +613,7 @@ class BriefBuilder(LifecycleSteps):
             The outcome.
         """
         if not query:
-            return self._skip(
-                spec, SkipReason.NOT_APPLICABLE, "no symbol named to settle"
-            )
+            return spec.skipped(SkipReason.NOT_APPLICABLE, "no symbol named to settle")
         # The index's own description and file pointer, where it has
         # them. Passing "" here made task 3.4 report `purpose: ""` and
         # `pointer: not-declared` for a symbol the manifest describes,
@@ -691,4 +634,4 @@ class BriefBuilder(LifecycleSteps):
         # already settled must not list it twice.
         existing = [entry for entry in draft.symbols if entry.name != finding.name]
         draft.symbols = [finding, *existing]
-        return self._performed(spec, RetrievalMode.DERIVED_VIEW, _settled(finding))
+        return spec.performed(RetrievalMode.DERIVED_VIEW, _settled(finding))

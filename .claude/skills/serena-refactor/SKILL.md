@@ -86,6 +86,8 @@ One pattern, one commit.
 - Rule YAML: `binding: module:function` under `src/miri_py/features/score/engine/policy/rules`.
 - `src/miri_py/_aliases.py`, which maps old module paths until 0.14.0.
 - Pydantic validators and serializers, which the framework calls.
+- Methods that a mixin borrows. `LifecycleSteps` called two `BriefBuilder` methods through a protocol, and Serena
+  listed only the calls inside `BriefBuilder`.
 
 Search for the bare name in every file type first:
 

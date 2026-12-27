@@ -172,6 +172,19 @@ class RemovedSurface(BaseModel):
         """
         return not self.reintroduced_in
 
+    def announcement(self) -> DeprecatedSurface:
+        """The deprecation this removal was announced as.
+
+        Returns:
+            The record the announcing release's changelog reports.
+        """
+        return DeprecatedSurface(
+            surface=self.surface,
+            deprecated_since=self.deprecated_since,
+            removed_in=self.removed_in,
+            replacement=self.replacement,
+        )
+
     def detail(self) -> str:
         """What to tell someone who reached for this surface.
 
@@ -272,12 +285,7 @@ class DeprecationRecord(BaseModel):
         # this release, and the changelog of a past release does not
         # change when a later one keeps the promise.
         kept = tuple(
-            DeprecatedSurface(
-                surface=entry.surface,
-                deprecated_since=entry.deprecated_since,
-                removed_in=entry.removed_in,
-                replacement=entry.replacement,
-            )
+            entry.announcement()
             for entry in self.removals
             if entry.deprecated_since == release
         )
