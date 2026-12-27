@@ -37,7 +37,7 @@ poetry run miri --help
 
 [Serena](https://github.com/oraios/serena) lets Claude Code find, edit and rename Python by symbol. The repository
 ships its settings, two Claude Code hooks and a skill that uses it. The hooks stay off until you run the setup, so
-you can skip this section.
+you can skip this section. It needs [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv tool install -p 3.13 serena-agent
@@ -47,7 +47,8 @@ make serena-setup
 ```
 
 `make serena-setup` trusts this checkout in Serena's settings, checks that Serena finds a known caller, and turns
-the hooks on. Restart Claude Code afterwards. To turn the hooks off, delete `.serena/enabled`.
+the hooks on. A Serena that is already running keeps its old settings, so restart it: in VS Code or Cursor, run
+`Developer: Reload Window`; in a terminal, quit Claude Code and start it again. To turn the hooks off, delete `.serena/enabled`.
 
 ## Run the tests
 

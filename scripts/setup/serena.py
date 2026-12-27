@@ -195,7 +195,11 @@ def setup() -> None:
     ENABLED.write_text("Written by make serena-setup. Delete to turn the hooks off.\n")
     print("The Claude Code hooks are on. Delete .serena/enabled to turn them off.")
     print(f"If /mcp in Claude Code doesn't list serena, run: {REGISTER_SERENA}")
-    print("Then restart Claude Code, so that it starts Serena with these settings.")
+    print(
+        "A Serena that is already running keeps its old settings, and a new chat may "
+        "reuse it. In VS Code or Cursor, run `Developer: Reload Window`; in a "
+        "terminal, quit Claude Code and start it again."
+    )
 
 
 def main() -> int:

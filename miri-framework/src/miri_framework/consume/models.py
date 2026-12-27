@@ -13,6 +13,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..constants import SupportStatus
 from ..mcp.construction import signatures_agree
 from ..mcp.source import same_source_file
 from .directives import DirectiveScan
@@ -355,6 +356,15 @@ class LifecycleFacts(BaseModel):
     #: reader without the guard its two siblings go through — the arm
     #: of MIRI-CONSUMER-031 the surrounding code is careful about.
     security_policy: GuardedUrl = Field(default_factory=GuardedUrl)
+
+    def is_past_active(self) -> bool:
+        """Whether the package says its support is anything but active.
+
+        Returns:
+            True for a declared status other than `active`. A package that
+            declares none has said nothing, so it is False.
+        """
+        return bool(self.status) and self.status != SupportStatus.ACTIVE
 
     def advisory_pointers(self) -> tuple[GuardedUrl, ...]:
         """The declared advisory sources, as an immutable copy.

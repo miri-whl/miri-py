@@ -175,6 +175,12 @@ class MatchKey(StrEnum):
     TEXT = "text"
 
 
+#: How recently a file was written to count as edited by a tool call that
+#: names no file. Longer than one edit takes, short enough to leave out
+#: earlier work in the same tree.
+JUST_EDITED_SECONDS: Final[int] = 60
+
+
 class PayloadKey(StrEnum):
     """The keys the hooks read from Claude Code's JSON on stdin."""
 

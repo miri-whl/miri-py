@@ -20,7 +20,6 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..constants import SupportStatus
 from ..consume import BriefBuilder, ConsumptionBrief, TaskId
 from .events import AgentEvent, EventKind
 from .findings import Finding, FindingLevel, TriggerResponse, unsupported
@@ -260,7 +259,7 @@ class TriggerEngine:
                 )
             )
 
-        if facts.status and facts.status != SupportStatus.ACTIVE:
+        if facts.is_past_active():
             findings.append(
                 Finding(
                     task=task,

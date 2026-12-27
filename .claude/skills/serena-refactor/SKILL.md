@@ -54,8 +54,8 @@ One pattern, one commit.
 2. **Read** the bodies of every site, and the class that should own the answer. Sites that look alike can read
    different classes. Look for a name the code already uses for the same question.
 3. **Edit** through Serena, and add or extend a test.
-4. **Check.** Read `git diff`. Run ruff, the related tests and `poetry run house-rules check` straight away,
-   because the hook that checks each `Edit` doesn't run on a Serena edit.
+4. **Check.** Read `git diff`. Run ruff and the related tests straight away. The house-rules hook checks each Serena
+   edit as it lands, as it does for `Edit`.
 5. **Lower the ceiling** in `house-rules.toml` when a count falls.
 6. **Run the gates**, then give the owner the commit command. The owner commits.
 
@@ -85,7 +85,8 @@ claude mcp add --scope user serena -- serena start-mcp-server --context claude-c
 make serena-setup                      # once per checkout, after `make setup`
 ```
 
-Then restart Claude Code. `make serena-setup` does three things:
+Then restart Serena: in VS Code or Cursor, run `Developer: Reload Window`; in a terminal, quit Claude Code and start
+it again. A new chat can reuse the Serena that is already running, with its old settings. `make serena-setup` does three things:
 
 1. It adds this checkout to `trusted_project_path_patterns` in Serena's own settings, because Serena ignores the
    analyser fix in `.serena/project.yml` for a project it doesn't trust.

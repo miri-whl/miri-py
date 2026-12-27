@@ -3,6 +3,11 @@
 What each release of house-rules changed, newest first. [Upgrading](src/house_rules/docs/upgrading.md) says how a
 release can change what `check` counts.
 
+**Unreleased.** No rule counts differently.
+
+- `hook edit` judges tools that name no file, such as Serena's REPL: it checks each file that differs from HEAD and
+  was written in the last 60 seconds. Add the tool's name to the hook's `matcher` to use it.
+
 **0.2.0**, prepared on December 26, 2026. It adds two rules, `state-compare` and `state-write`, so `check` fails
 until a repo runs `house-rules baseline` for each and commits the ceilings. No other rule finds more than in 0.1.2,
 so every revision stays at 1 and no other ceiling goes stale.
