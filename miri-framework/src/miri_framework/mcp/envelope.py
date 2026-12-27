@@ -12,7 +12,7 @@ exists — two independent booleans, never string-sniffed prose.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from pydantic import (
     BaseModel,
@@ -29,6 +29,10 @@ from ..json_types import JsonObject
 # modules name them here.
 from .resolution import Resolution as Resolution
 from .resolution import ResolutionEvidence as ResolutionEvidence
+
+if TYPE_CHECKING:
+    # `documents` reads this module's caps, so only the name is needed.
+    from .documents import _Neighbourhood
 
 # The envelope's own wire version (§4.1) — stamped by the surface,
 # independent of the transport protocol and of any payload version.
@@ -318,6 +322,22 @@ class DocumentEnvelope(ResponseEnvelope):
         """
         return self.purl_mismatch or ""
 
+    def declares_no(self, content: str) -> AbsentEnvelope:
+        """The answer when this document ships without the asked-for part.
+
+        Args:
+            content: What the document lacks, as its schema names it.
+
+        Returns:
+            An absence naming this document and its package.
+        """
+        return AbsentEnvelope(
+            package=self.package,
+            purl=self.purl,
+            name=self.name,
+            reason=f"{self.name} declares no {content}",
+        )
+
 
 class PackageRow(BaseModel):
     """One §3.1 `list` row: an import package with its provenance."""
@@ -495,7 +515,26 @@ class ResolveEnvelope(ResponseEnvelope):
     resolution: Resolution = Field(default_factory=Resolution)
 
 
-class ApiIndexEnvelope(CappedEnvelope):
+class ViewEnvelope(CappedEnvelope):
+    """A capped view derived from one served document.
+
+    It carries the identity of the package whose document it reads.
+    """
+
+    present: bool = Field(default=True)
+    package: str = Field(default="")
+    purl: str = Field(default="")
+
+    def identity(self) -> str:
+        """The derived purl, never the document's claim about itself.
+
+        Returns:
+            The purl derived from the installed distribution (§4.1.1).
+        """
+        return self.purl
+
+
+class ApiIndexEnvelope(ViewEnvelope):
     """§3.5 `api-index`: presence only — capped, filtered, declared.
 
     Attributes:
@@ -505,20 +544,9 @@ class ApiIndexEnvelope(CappedEnvelope):
             travels with it.
     """
 
-    present: bool = Field(default=True)
-    package: str = Field(default="")
-    purl: str = Field(default="")
     cap: int = Field(default=MAX_INDEX_ENTRIES, ge=0)
     entries: dict[str, ApiIndexEntry] = Field(default_factory=dict)
     purl_mismatch: str | None = Field(default=None)
-
-    def identity(self) -> str:
-        """The derived purl, never the manifest's claim about itself.
-
-        Returns:
-            The purl derived from the installed distribution (§4.1.1).
-        """
-        return self.purl
 
     def disputed_identity(self) -> str:
         """The publisher-claimed purl this routing view rejected.
@@ -531,8 +559,29 @@ class ApiIndexEnvelope(CappedEnvelope):
         """
         return self.purl_mismatch or ""
 
+    @classmethod
+    def from_document(
+        cls, served: DocumentEnvelope, entries: dict[str, ApiIndexEntry]
+    ) -> ApiIndexEnvelope:
+        """The capped view of a served manifest.
 
-class PatternsEnvelope(CappedEnvelope):
+        Args:
+            served: The manifest the entries were read from.
+            entries: Every entry selected, in order, before the cap.
+
+        Returns:
+            The view, counting what the cap left out.
+        """
+        return cls(
+            package=served.package,
+            purl=served.purl,
+            matched=len(entries),
+            entries=dict(list(entries.items())[:MAX_INDEX_ENTRIES]),
+            purl_mismatch=served.purl_mismatch,
+        )
+
+
+class PatternsEnvelope(ViewEnvelope):
     """§3.7 `patterns`: a filtered view of the usage-patterns array.
 
     Each entry is carried **whole** — `explanation.key_points`,
@@ -542,20 +591,9 @@ class PatternsEnvelope(CappedEnvelope):
     twenty-five names.
     """
 
-    present: bool = Field(default=True)
-    package: str = Field(default="")
-    purl: str = Field(default="")
     cap: int = Field(default=MAX_PATTERN_ENTRIES, ge=0)
     patterns: list[JsonValue] = Field(default_factory=list)
     purl_mismatch: str | None = Field(default=None)
-
-    def identity(self) -> str:
-        """The derived purl of the package these patterns came from.
-
-        Returns:
-            The purl.
-        """
-        return self.purl
 
     def disputed_identity(self) -> str:
         """The publisher-claimed purl this view rejected.
@@ -565,8 +603,29 @@ class PatternsEnvelope(CappedEnvelope):
         """
         return self.purl_mismatch or ""
 
+    @classmethod
+    def from_document(
+        cls, served: DocumentEnvelope, patterns: list[JsonValue]
+    ) -> PatternsEnvelope:
+        """The capped view of a served usage-patterns document.
 
-class GraphEnvelope(CappedEnvelope):
+        Args:
+            served: The document the patterns were read from.
+            patterns: Every pattern selected, in order, before the cap.
+
+        Returns:
+            The view, counting what the cap left out.
+        """
+        return cls(
+            package=served.package,
+            purl=served.purl,
+            matched=len(patterns),
+            patterns=patterns[:MAX_PATTERN_ENTRIES],
+            purl_mismatch=served.purl_mismatch,
+        )
+
+
+class GraphEnvelope(ViewEnvelope):
     """§3.8 `graph`: the neighbourhood of one symbol.
 
     Ordered but **not continuable**. §3.8 is explicit that graph appears
@@ -580,23 +639,12 @@ class GraphEnvelope(CappedEnvelope):
     same as the document being missing.
     """
 
-    present: bool = Field(default=True)
-    package: str = Field(default="")
-    purl: str = Field(default="")
     symbol: str = Field(default="")
     cap: int = Field(default=MAX_GRAPH_NODES, ge=0)
     depth: int = Field(default=DEFAULT_GRAPH_DEPTH)
     nodes: JsonObject = Field(default_factory=dict)
     edges: list[JsonValue] = Field(default_factory=list)
     purl_mismatch: str | None = Field(default=None)
-
-    def identity(self) -> str:
-        """The derived purl of the package this neighbourhood is from.
-
-        Returns:
-            The purl.
-        """
-        return self.purl
 
     def disputed_identity(self) -> str:
         """The publisher-claimed purl this view rejected.
@@ -605,6 +653,32 @@ class GraphEnvelope(CappedEnvelope):
             The claim, or an empty string when there was none.
         """
         return self.purl_mismatch or ""
+
+    @classmethod
+    def from_document(
+        cls, served: DocumentEnvelope, symbol: str, depth: int, found: _Neighbourhood
+    ) -> GraphEnvelope:
+        """The view of one symbol's neighbourhood in a served graph.
+
+        Args:
+            served: The api-graph document that was walked.
+            symbol: The name the walk started from.
+            depth: How many hops it took.
+            found: What it reached, already capped.
+
+        Returns:
+            The view, counting what the cap left out.
+        """
+        return cls(
+            package=served.package,
+            purl=served.purl,
+            symbol=symbol,
+            matched=found.matched,
+            depth=depth,
+            nodes=found.node_map(),
+            edges=found.edge_list(),
+            purl_mismatch=served.purl_mismatch,
+        )
 
 
 # Every §3 operation returns exactly one of these.

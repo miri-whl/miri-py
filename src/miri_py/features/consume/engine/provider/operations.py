@@ -26,7 +26,6 @@ from miri_framework.mcp.documents import (
 )
 from miri_framework.mcp.envelope import (
     MAX_LIST_ENTRIES,
-    AbsentEnvelope,
     DiscoveryError,
     DiscoveryErrorCode,
     DocumentEnvelope,
@@ -34,13 +33,11 @@ from miri_framework.mcp.envelope import (
     ErrorEnvelope,
     ListEnvelope,
     PackageRow,
-    ResolveEnvelope,
 )
 from miri_framework.mcp.envelopes import _as_envelope, raise_stateless_cursor
 from miri_framework.mcp.lookup import answers
 from miri_framework.mcp.source import _scan_source
 
-from .....core.lifecycle import DocumentIdentity
 from .constants import (
     _PACKAGE_PATTERN,
     _SYMBOL_PATTERN,
@@ -49,7 +46,6 @@ from .constants import (
     JSON_SUFFIX,
     MAX_SYMBOL_SEGMENTS,
     SERVABLE_DOCUMENTS,
-    _purl_coordinates,
 )
 from .inventory import InstalledInventory, ResolvedPackage
 from .schema_gate import schema_violations
@@ -190,15 +186,7 @@ class LocalMetadataProvider(DerivedViews):
             if directory is None:
                 continue
             resolved = ResolvedPackage.build(package, distribution_name, directory)
-            rows.append(
-                PackageRow(
-                    package=resolved.package,
-                    distribution_name=resolved.distribution_name,
-                    version=resolved.version,
-                    purl=resolved.purl,
-                    documents=self._documents_of(resolved),
-                )
-            )
+            rows.append(resolved.row(self._documents_of(resolved)))
         return ListEnvelope(
             # The count, not a boolean. `truncated` is derived from it
             # against the cap, so the two cannot disagree (§3.5.1 at
@@ -236,12 +224,7 @@ class LocalMetadataProvider(DerivedViews):
         except DiscoveryError as exc:
             return ErrorEnvelope.from_code(exc.code, package=package)
         if text is None:
-            return AbsentEnvelope(
-                package=resolved.package,
-                purl=resolved.purl,
-                name=name,
-                reason=f"package ships no {name}",
-            )
+            return resolved.ships_no(name)
 
         if name.endswith(JSON_SUFFIX):
             try:
@@ -258,40 +241,7 @@ class LocalMetadataProvider(DerivedViews):
         else:
             payload = text
 
-        return DocumentEnvelope(
-            package=resolved.package,
-            purl=resolved.purl,
-            name=name,
-            document=payload,
-            purl_mismatch=self._claimed_purl(payload, resolved.purl),
-        )
-
-    @staticmethod
-    def _claimed_purl(payload: JsonValue, derived: str) -> str | None:
-        """The purl a served document claims for itself, when it disagrees.
-
-        §4.1.1: the envelope's purl is derived from the installed
-        distribution's METADATA and is never read from a served document.
-        Where the document claims a different one, the surface serves the
-        derived value AND reports the rejected claim, so the disagreement
-        reaches the caller instead of being silently resolved. Schema
-        validation cannot substitute for this: a document can satisfy its
-        schema completely and still name a package it is not.
-
-        Args:
-            payload: The parsed document body, or markdown text.
-            derived: The purl derived from the installed distribution.
-
-        Returns:
-            The conflicting claim, or None when the document made no
-            claim or agreed with the derived value.
-        """
-        claimed = DocumentIdentity.claimed_purl(payload)
-        if not claimed:
-            return None
-        if _purl_coordinates(claimed) == _purl_coordinates(derived):
-            return None
-        return claimed
+        return resolved.serving(name, payload)
 
     def _document_text(self, resolved: ResolvedPackage, name: str) -> str | None:
         """Raw bytes of one whitelisted document, from its real home.
@@ -404,12 +354,7 @@ class LocalMetadataProvider(DerivedViews):
             symbol,
             self._declared_file(package, symbol) if scan.is_ambiguous(symbol) else "",
         )
-        return ResolveEnvelope(
-            package=resolved.package,
-            purl=resolved.purl,
-            symbol=symbol,
-            resolution=resolution,
-        )
+        return resolved.resolving(symbol, resolution)
 
     def _declared_file(self, package: str, symbol: str) -> str:
         """Where the publisher's index says one symbol lives.

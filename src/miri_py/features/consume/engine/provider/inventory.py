@@ -14,11 +14,20 @@ import sys
 from importlib import metadata as importlib_metadata
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from miri_framework.mcp.envelope import DiscoveryError, DiscoveryErrorCode
+from miri_framework.mcp.envelope import (
+    AbsentEnvelope,
+    DiscoveryError,
+    DiscoveryErrorCode,
+    DocumentEnvelope,
+    PackageRow,
+    Resolution,
+    ResolveEnvelope,
+)
 
-from .constants import VERSION_UNKNOWN
+from .....core.lifecycle import DocumentIdentity
+from .constants import VERSION_UNKNOWN, _purl_coordinates
 
 
 class ResolvedPackage(BaseModel):
@@ -63,6 +72,99 @@ class ResolvedPackage(BaseModel):
             purl=purl,
             metadata_dir=metadata_dir,
         )
+
+    def row(self, documents: list[str]) -> PackageRow:
+        """This package as one §3.1 `list` row.
+
+        Args:
+            documents: The servable documents it ships.
+
+        Returns:
+            The identified row.
+        """
+        return PackageRow(
+            package=self.package,
+            distribution_name=self.distribution_name,
+            version=self.version,
+            purl=self.purl,
+            documents=documents,
+        )
+
+    def ships_no(self, name: str) -> AbsentEnvelope:
+        """The §4.2 answer for a document this package does not ship.
+
+        Args:
+            name: The document's filename.
+
+        Returns:
+            The absence, identified.
+        """
+        return AbsentEnvelope(
+            package=self.package,
+            purl=self.purl,
+            name=name,
+            reason=f"package ships no {name}",
+        )
+
+    def serving(self, name: str, payload: JsonValue) -> DocumentEnvelope:
+        """One of this package's documents, stamped with its derived purl.
+
+        Args:
+            name: The document's filename.
+            payload: The parsed document body, or markdown text.
+
+        Returns:
+            The document, with any purl it wrongly claims reported.
+        """
+        return DocumentEnvelope(
+            package=self.package,
+            purl=self.purl,
+            name=name,
+            document=payload,
+            purl_mismatch=self.rejected_claim(payload),
+        )
+
+    def resolving(self, symbol: str, resolution: Resolution) -> ResolveEnvelope:
+        """What this package's source says about one symbol.
+
+        Args:
+            symbol: The dotted qualified name that was looked up.
+            resolution: What the scan found.
+
+        Returns:
+            The §3.6 answer, identified.
+        """
+        return ResolveEnvelope(
+            package=self.package,
+            purl=self.purl,
+            symbol=symbol,
+            resolution=resolution,
+        )
+
+    def rejected_claim(self, payload: JsonValue) -> str | None:
+        """The purl a served document claims for itself, when it disagrees.
+
+        §4.1.1: the envelope's purl is derived from the installed
+        distribution's METADATA and is never read from a served document.
+        Where the document claims a different one, the surface serves the
+        derived value AND reports the rejected claim, so the disagreement
+        reaches the caller instead of being silently resolved. Schema
+        validation cannot substitute for this: a document can satisfy its
+        schema completely and still name a package it is not.
+
+        Args:
+            payload: The parsed document body, or markdown text.
+
+        Returns:
+            The conflicting claim, or None when the document made no
+            claim or agreed with the derived value.
+        """
+        claimed = DocumentIdentity.claimed_purl(payload)
+        if not claimed:
+            return None
+        if _purl_coordinates(claimed) == _purl_coordinates(self.purl):
+            return None
+        return claimed
 
 
 class InstalledInventory(BaseModel):
