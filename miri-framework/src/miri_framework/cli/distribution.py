@@ -473,18 +473,28 @@ class UpdatePayload(BaseModel):
         return UpdateState.CURRENT
 
 
+#: The standard's names for a schema bump's two versions (CLI spec §5.2).
+WIRE_FROM: Final[str] = "from"
+WIRE_TO: Final[str] = "to"
+
+
 class SchemaVersionChange(BaseModel):
     """A release's bump of a document's `schema_version` (CLI spec §5.2).
 
+    The standard spells the pair `from` and `to`, which the fields take
+    as aliases: a published change reads back as the same model, which
+    the MCP server checks every changelog answer against. Code names
+    them `before` and `after`.
+
     Attributes:
-        before: The version the previous release wrote.
-        after: The version this release writes.
+        before: The version the previous release wrote (`from`).
+        after: The version this release writes (`to`).
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, validate_by_name=True)
 
-    before: str
-    after: str
+    before: str = Field(alias=WIRE_FROM)
+    after: str = Field(alias=WIRE_TO)
 
     def to_wire(self) -> dict[str, str]:
         """The change as the standard spells it.
@@ -492,7 +502,7 @@ class SchemaVersionChange(BaseModel):
         Returns:
             `{"from": before, "to": after}`.
         """
-        return {"from": self.before, "to": self.after}
+        return {WIRE_FROM: self.before, WIRE_TO: self.after}
 
 
 class ExitCodeChange(BaseModel):
