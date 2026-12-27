@@ -22,7 +22,9 @@
         ],
         "changed": [],
         "deprecated": [],
-        "removed": []
+        "removed": [],
+        "schema_version_change": null,
+        "exit_code_changes": []
       },
       {
         "version": "0.2.0",
@@ -55,7 +57,9 @@
           "serve (never implemented)",
           "compare-agents (was an advertised stub)",
           "quality-report (was an advertised stub)"
-        ]
+        ],
+        "schema_version_change": null,
+        "exit_code_changes": []
       },
       {
         "version": "0.6.0",
@@ -77,7 +81,9 @@
           "the examples-runnable check executes examples as __main__ with a clean argv; it previously passed on a clean import"
         ],
         "deprecated": [],
-        "removed": []
+        "removed": [],
+        "schema_version_change": null,
+        "exit_code_changes": []
       },
       {
         "version": "0.7.0",
@@ -90,7 +96,9 @@
         "deprecated": [],
         "removed": [
           "lint (deprecated in 0.2.0, superseded by `score`) — the MIRILinter library it drove remains importable"
-        ]
+        ],
+        "schema_version_change": null,
+        "exit_code_changes": []
       },
       {
         "version": "<PACKAGE_VERSION>",
@@ -157,7 +165,9 @@
             "replacement": "score"
           }
         ],
-        "removed": []
+        "removed": [],
+        "schema_version_change": null,
+        "exit_code_changes": []
       },
       {
         "version": "0.14.0",
@@ -178,7 +188,12 @@
           "conformance judges three more identity checks: a deprecated or end-of-life CLI names its successor, a private CLI declares an advisory source besides public OSV, and a CLI distributed from its repository (pkg:generic with repository_url) carries its module list or names an SBOM for the release. With --network the judge fetches that SBOM and checks that it is CycloneDX or SPDX for the release; a token from GH_TOKEN or GITHUB_TOKEN goes to api.github.com only. A 404 the judge can't trust, such as GitHub's to a request without a token, forfeits the check",
           "conformance judges three more update checks. Behind the network trap, check-update --json must exit 0 with update_available null; a definite answer the trap saw no request for is a forfeit, since the client may have bypassed the proxy. No command declared safe may reach the update host or print update text when run bare. With --network, the judge asks the authoritative advisory sources itself, and a record covering the running version must make urgency security and be listed",
           "conformance judges the four lifecycle checks, which had no rule. Each surface changelog --json deprecates, and --describe still declares, must carry a lifecycle block saying deprecated. Each such block needs deprecated_since, and removed_in or a replacement. Each replacement, and each command a removal error suggests in backticks, must name a live surface in --describe. Each deprecated surface, run with --json bare or with its --dry-run, must warn on stderr and keep stdout to one JSON document; a run that exits non-zero without a warning is not judged, since it may not have reached the surface",
-          "serve --print-config --sandbox srt|docker prints the sandbox profile the producer server runs under (read the project and miri's install, write only the project and the temporary folder, the judge and the install read-only, and the network by command) in that runtime's form, with the client config that starts the server inside it"
+          "serve --print-config --sandbox srt|docker prints the sandbox profile the producer server runs under (read the project and miri's install, write only the project and the temporary folder, the judge and the install read-only, and the network by command) in that runtime's form, with the client config that starts the server inside it",
+          "conformance --profile core runs and counts only the cli checks the standard names Miri Core (001 to 024 and 039 to 043), and grades conforming, non-conforming or undetermined, with no band. The report states its profile",
+          "conformance --fail-on-undetermined exits 1 when the grade is undetermined, so the exit code alone can carry a gate",
+          "the conformance report's accepted_codes: the subject's own error codes the run accepted, read from a describe-v2 document or from miri-cli.json, with that file's path",
+          "conformance judges the history checks with --previous: changelog --since the previous release names each surface added, removed or deprecated since and any schema_version bump; a removed surface was deprecated in the previous release, at least one minor release before, and in an earlier changelog entry; and each deprecated surface is in the deprecated list of the release its deprecated_since names. It also judges that no command waits for input with stdin closed, running each command --describe declares safe bare and each that declares --dry-run with it. A command --describe says calls a model never runs, not even with --dry-run",
+          "changelog --json gives each release schema_version_change (from and to, or null) and exit_code_changes, the two categories of the standard's five it lacked"
         ],
         "changed": [
           "errors use the standard's code where one of its five covers the failure: USAGE_ERROR and INVALID_PACKAGE_PATH are published as VALIDATION, EXECUTE_NOT_CONFIRMED as CONFIRMATION_REQUIRED, SURFACE_REMOVED as FLAG_REMOVED, and BUSY and UPDATE_CHECK_UNAVAILABLE as TRANSIENT. Each envelope carries the old name as legacy_code, which the next minor release drops",
@@ -206,10 +221,17 @@
           "the guarded fetch moved from miri_py.core.http to miri_framework.http, beside github_token, which replaces miri_py's release_token, so the cli family's rules fetch through the same guard as check-update",
           "check-update --json says latest: null when the release manifest can't be read, as the standard's shape gives it; it said \"\"",
           "the check-update check runs check-update --json and judges its shape: the five keys, an urgency from the four, and current as --version says. The changelog check asks changelog --since for the --previous release, or for the newest release before the current one, and fails a release outside the bounds or one left out. Both read --help before",
-          "build's help no longer prints colour into a pipe when GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set. build was the one command on rich-click, which forces a terminal under those variables, and miri no longer depends on rich-click"
+          "build's help no longer prints colour into a pipe when GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set. build was the one command on rich-click, which forces a terminal under those variables, and miri no longer depends on rich-click",
+          "each outcome in the conformance report carries its check's level, and a rule that could not run on the subject (it would not start, --describe lists no command the rule can use, or it refused the probe as a usage error) reports error, apart from failed and skipped. A MUST that errored leaves the grade undetermined; the report's failed count leaves errors out",
+          "the conformance report's format is conformance-preview-3, since its counts mean something new: failed counts only rules that ran and did not hold, a rule that could not run counts in neither covered, passed nor failed, and must_forfeited counts a MUST that errored as well as one no rule judged. grade, must_forfeited, failed and profile keep their names through 0.14.0"
         ],
         "deprecated": [],
-        "removed": []
+        "removed": [],
+        "schema_version_change": {
+          "from": "1",
+          "to": "2"
+        },
+        "exit_code_changes": []
       }
     ]
   }

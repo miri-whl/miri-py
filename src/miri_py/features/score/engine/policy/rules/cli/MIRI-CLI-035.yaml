@@ -1,0 +1,8 @@
+# Each surface removed since the previous release was deprecated in it,
+# at least one minor series before this release, and no changelog entry
+# deprecates and removes it at once. Needs --previous; excluded when
+# nothing was removed.
+check: MIRI-CLI-035
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_grace_period

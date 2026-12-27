@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Final
 
 from packaging.version import InvalidVersion, Version
-from pydantic import StrictStr
+from pydantic import Field, StrictStr
 
 from ..artifact import ArtifactContext
 from ..engine.findings import CheckOutcome
@@ -19,7 +19,7 @@ from ..engine.models import CheckDefinition
 from ..foreign import Foreign
 from ..operators.cli_subject import Attempt, CliSubject
 from ..operators.described import Identity
-from .blocks import fail, judged
+from .blocks import fail, judged, unreadable
 from .describe import LOCATION_DESCRIBE, subject_of
 from .updates import running_version
 
@@ -55,6 +55,9 @@ ASKED: Final[str] = "asked --since {since}, {why}, and got {versions}"
 
 FIELD_RELEASES: Final[str] = "releases"
 FIELD_VERSION: Final[str] = "version"
+#: The two ends of a `schema_version_change`, as the standard spells them.
+FIELD_FROM: Final[str] = "from"
+FIELD_TO: Final[str] = "to"
 
 
 class DeprecationNote(Foreign):
@@ -67,16 +70,35 @@ class DeprecationNote(Foreign):
     surface: StrictStr | None = None
 
 
+class SchemaChange(Foreign):
+    """A release's `schema_version_change`, as far as its two ends.
+
+    Attributes:
+        before: The version the release moved from.
+        after: The version it moved to.
+    """
+
+    before: StrictStr | None = Field(default=None, alias=FIELD_FROM)
+    after: StrictStr | None = Field(default=None, alias=FIELD_TO)
+
+
 class ChangelogRelease(Foreign):
     """One release in a changelog answer.
 
     Attributes:
         version: The release's version.
+        added: What it added, the entries that are strings.
+        removed: What it removed, the entries that are strings.
         deprecated: What it deprecated, the entries that read.
+        schema_version_change: Its `schema_version` bump, when it gives
+            one as an object.
     """
 
     version: StrictStr | None = None
+    added: tuple[StrictStr, ...] = ()
+    removed: tuple[StrictStr, ...] = ()
     deprecated: tuple[DeprecationNote, ...] = ()
+    schema_version_change: SchemaChange | None = None
 
     def deprecated_surfaces(self) -> list[str]:
         """The surfaces the release deprecated.
@@ -283,7 +305,7 @@ def check_changelog_since(
     reading = subject.describe()
     declared = reading.blocks()
     if declared is None:
-        return fail(definition, [reading.blocks_problem()], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     current = _current(subject, declared.identity)
     if current is None:
         return fail(definition, [NO_CURRENT], LOCATION_CHANGELOG)

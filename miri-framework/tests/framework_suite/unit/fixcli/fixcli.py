@@ -6,13 +6,17 @@ declarations file, and the family must judge it from what it says about
 itself. Run with `--variant broken` first, it breaks the contract the
 rewritten rules read, one way per rule, so the tests can show each rule
 fails when it should. Run with `--variant previous`, it is the release
-before: its `--describe` still lists the commands this one removed.
+before: its `--describe` still lists the commands this one removed, each
+marked deprecated since 2.2.0, so the removal had its grace period.
 `check-update` asks a manifest under `.invalid`, which never resolves, so
 behind the network trap the trap sees the request; broken, it answers from
 a stale cache all the same. `sync --all` and `sync --mirror` are deprecated,
 and using either warns on stderr; broken, the warning goes to stdout, one
 flag loses its lifecycle block and the other's block is incomplete and
-points at a flag fixcli doesn't have.
+points at a flag fixcli doesn't have. Each release in `changelog --json`
+carries the standard's five categories; broken, the schema and exit-code
+categories are missing, and the two removed commands are deprecated in the
+very release that removes them.
 
 Standard library only: the tests start it with the interpreter that runs
 them.
@@ -85,6 +89,9 @@ COMMANDS: Final[tuple[Command, ...]] = (
 REMOVED: Final[dict[str, str]] = {"legacy": "FLAG_REMOVED", "export": "SURFACE_GONE"}
 #: What each removed command's error tells a caller to use instead.
 REPLACED: Final[dict[str, str]] = {"legacy": "list", "export": "show"}
+#: The release that deprecated the removed commands, and the one that removed them.
+REMOVED_DEPRECATED_SINCE: Final[str] = "2.2.0"
+REMOVED_RELEASE: Final[str] = "2.3.1"
 #: Deprecated flags, each with the lifecycle block --describe gives it.
 DEPRECATED: Final[dict[tuple[str, str], dict[str, str]]] = {
     ("sync", "--all"): {
@@ -240,32 +247,78 @@ def changelog(words: list[str], version: str, broken: bool) -> dict[str, object]
         "schema_version": WIRE_VERSION,
         "ok": True,
         "command": "changelog",
-        "releases": [
-            {"version": v, "added": [added], "deprecated": deprecated_in(v)}
-            for v, added in shipped
-        ],
+        "releases": [release_entry(v, added, broken) for v, added in shipped],
     }
 
 
-def deprecated_in(version: str) -> list[dict[str, str]]:
+def removed_block(name: str) -> dict[str, str]:
+    """The lifecycle block a removed command carried in the release before.
+
+    Args:
+        name: The command.
+
+    Returns:
+        The block.
+    """
+    return {
+        "status": "deprecated",
+        "deprecated_since": REMOVED_DEPRECATED_SINCE,
+        "removed_in": REMOVED_RELEASE,
+        "replacement": REPLACED[name],
+    }
+
+
+def deprecated_in(version: str, broken: bool) -> list[dict[str, str]]:
     """What a release deprecated, as its changelog entry says.
 
     Args:
         version: The release.
+        broken: Whether to date the removed commands' deprecation to the
+            release that removed them.
 
     Returns:
         One entry per surface.
     """
+    blocks = [
+        (f"{command} {flag}", block)
+        for (command, flag), block in DEPRECATED.items()
+        if block["deprecated_since"] == version
+    ]
+    announced = REMOVED_RELEASE if broken else REMOVED_DEPRECATED_SINCE
+    if version == announced:
+        blocks.extend((name, removed_block(name)) for name in REMOVED)
     return [
         {
-            "surface": f"{command} {flag}",
+            "surface": surface,
             "deprecated_since": block["deprecated_since"],
             "removed_in": block["removed_in"],
             "replacement": block["replacement"],
         }
-        for (command, flag), block in DEPRECATED.items()
-        if block["deprecated_since"] == version
+        for surface, block in blocks
     ]
+
+
+def release_entry(version: str, added: str, broken: bool) -> dict[str, object]:
+    """One release in the changelog.
+
+    Args:
+        version: The release.
+        added: What it added.
+        broken: Whether to leave out the schema and exit-code categories.
+
+    Returns:
+        The entry.
+    """
+    entry: dict[str, object] = {
+        "version": version,
+        "added": [added],
+        "removed": list(REMOVED) if version == REMOVED_RELEASE else [],
+        "deprecated": deprecated_in(version, broken),
+    }
+    if not broken:
+        entry["schema_version_change"] = None
+        entry["exit_code_changes"] = []
+    return entry
 
 
 def lifecycle(command: str, flag: str, variant: str, version: str) -> dict[str, str]:
@@ -384,6 +437,7 @@ def describe(variant: str) -> dict[str, object]:
         if variant == PREVIOUS
         else COMMANDS
     )
+    gone = {name: {"lifecycle": removed_block(name)} for name in REMOVED}
     return {
         "schema_version": version if broken else WIRE_VERSION,
         "identity": {
@@ -397,6 +451,7 @@ def describe(variant: str) -> dict[str, object]:
         "commands": [
             {
                 "name": c.name,
+                **gone.get(c.name, {}),
                 "mutating": ("yes" if c.mutating else "no") if broken else c.mutating,
                 "destructive": "no" if broken else c.destructive,
                 "flags": [

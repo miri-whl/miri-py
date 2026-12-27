@@ -8,6 +8,7 @@ from ..artifact import ArtifactContext
 from ..engine.findings import CheckOutcome, Violation
 from ..engine.models import CheckDefinition
 from ..operators.cli_subject import CliSubject
+from .blocks import unreadable
 
 LOCATION_DESCRIBE: Final[str] = "--describe"
 
@@ -56,20 +57,13 @@ def check_model_use_declared(
 
     Returns:
         Excluded for v1; failed with one violation per undeclared
-        command; passed otherwise. An unusable `--describe` fails, as it
-        does for every rule that reads it.
+        command; passed otherwise. A subject with no usable `--describe`
+        could not be judged, as for every rule that reads it.
     """
     reading = subject_of(context).describe()
     document = reading.document
     if document is None:
-        return CheckOutcome.failed(
-            definition,
-            [
-                Violation.for_check(
-                    definition, reading.problem, location=LOCATION_DESCRIBE
-                )
-            ],
-        )
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     if not document.is_v2:
         version = document.written("schema_version")
         return CheckOutcome.excluded(definition, NOT_V2.format(version=version))

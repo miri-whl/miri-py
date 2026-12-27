@@ -1,8 +1,9 @@
 """miri conformance — run a behavioural check family against a CLI.
 
 The run lives in the meta feature's `service/conformance.py`; this command renders the
-report and exits 1 when a check failed. Without `--subject` it judges miri
-itself; with one, any program.
+report and exits 1 when a check failed, or, with `--fail-on-undetermined`,
+when a MUST went unjudged. Without `--subject` it judges miri itself; with
+one, any program.
 """
 
 from __future__ import annotations
@@ -14,9 +15,11 @@ from typing import Final
 import click
 from rich.markup import escape
 
+from miri_framework.cli.conformance import ConformanceProfile
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.output import emit_success, json_output_option
 
+from ....constants.errors import ExitCode
 from ....core.service import ServiceError
 from ....core.service_bridge import report_service_error
 from ..service.conformance import DrivableFamily, run_conformance
@@ -66,6 +69,23 @@ COMMAND_NAME: Final[str] = "conformance"
     "it those checks are forfeited. The subject's own network use, such as "
     "its check-update, happens either way.",
 )
+@click.option(
+    "--profile",
+    type=click.Choice([member.value for member in ConformanceProfile]),
+    default=ConformanceProfile.FULL.value,
+    show_default=True,
+    help="Which checks to run and count. core is the cli checks the "
+    "standard names Miri Core (001 to 024 and 039 to 043), and its grade is "
+    "conforming, non-conforming or undetermined, with no band.",
+)
+@click.option(
+    "--fail-on-undetermined",
+    is_flag=True,
+    default=False,
+    help="Exit 1 when the grade is undetermined too: a MUST check had no "
+    "rule, lacked --previous or --network, or its rule could not run on "
+    "the subject. Without it, only a failed check exits 1.",
+)
 @json_output_option
 @click.pass_context
 def conformance(
@@ -75,6 +95,8 @@ def conformance(
     declarations: Path | None,
     previous: Path | None,
     network: bool,
+    profile: str,
+    fail_on_undetermined: bool,
 ) -> None:
     """🧪 Run a standard check family against this CLI, or another with --subject.
 
@@ -82,6 +104,7 @@ def conformance(
         miri conformance --json
         miri conformance --subject arghos --json
         miri conformance --previous describe-0.12.0.json --network --json
+        miri conformance --profile core --fail-on-undetermined --json
     """
     miri_ctx = MIRIContext.of(ctx)
     try:
@@ -91,6 +114,7 @@ def conformance(
             declarations,
             previous=previous,
             network=network,
+            profile=ConformanceProfile(profile),
         )
     except ServiceError as error:
         report_service_error(miri_ctx, error, COMMAND_NAME)
@@ -110,15 +134,26 @@ def conformance(
             if report.not_applicable()
             else ""
         )
+        errors = (
+            f"{report.could_not_run()} could not run / "
+            if report.could_not_run()
+            else ""
+        )
         lines = [
-            f"{family}{judged}: {report.passed} pass / {report.failed} fail / "
-            f"{not_applicable}{report.uncovered()} not yet covered "
+            f"{family} ({report.profile.value}){judged}: {report.passed} pass / "
+            f"{report.failed} fail / {errors}{not_applicable}"
+            f"{report.uncovered() - report.could_not_run()} not yet covered "
             f"(of {report.checks}) — grade: {report.grade}{forfeited}"
         ]
         lines.extend(
             f"  ✗ {row.check_id}: {row.first_violation()}" for row in report.failures()
         )
+        lines.extend(
+            f"  ! {row.check_id}: {row.first_violation()}"
+            for row in report.outcomes
+            if row.errored()
+        )
         console.print("\n".join(lines))
 
-    if report.failed:
-        raise SystemExit(1)
+    if report.gate_fails(fail_on_undetermined):
+        raise SystemExit(ExitCode.GENERAL_ERROR)

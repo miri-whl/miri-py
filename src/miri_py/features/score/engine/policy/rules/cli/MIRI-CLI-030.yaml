@@ -1,0 +1,7 @@
+# changelog --since the previous release names each surface added,
+# removed or newly deprecated since, and a schema_version bump, in entries
+# that carry the standard's five categories. Needs --previous.
+check: MIRI-CLI-030
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_changelog_coverage

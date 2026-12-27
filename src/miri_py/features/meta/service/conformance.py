@@ -8,7 +8,8 @@ CLI, which miri.yaml wires in with its own `miri-cli.json`; with one
 what to run from its `--describe`, and read what that can't say from the
 `miri-cli.json` in the folder the run starts from, or the file named. A
 check with no rule yet reports skipped with its weight forfeited, so
-coverage is visible and never silently passed.
+coverage is visible and never silently passed. `--profile core` runs and
+counts only the checks the standard names Miri Core (J3).
 """
 
 from __future__ import annotations
@@ -20,7 +21,13 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
-from miri_framework.cli.conformance import ConformanceReport, build_report
+from miri_framework.cli.conformance import (
+    AcceptedCodes,
+    CodeSource,
+    ConformanceProfile,
+    ConformanceReport,
+    build_report,
+)
 from miri_framework.cli.output import ErrorCode
 from miri_framework.engine.runner import run_family_checks
 from miri_framework.operators.cli_declarations import (
@@ -43,6 +50,10 @@ ERROR_NO_PROGRAM: Final[str] = (
 )
 ERROR_BAD_PREVIOUS: Final[str] = (
     "--previous must be the previous release's saved --describe JSON: {problem}"
+)
+ERROR_PROFILE_FAMILY: Final[str] = (
+    "--profile core names the cli family's Core checks; the {family} family "
+    "has no Core profile"
 )
 
 
@@ -83,7 +94,9 @@ def _subject(
         )
     if not argv and declarations is not None:
         configured = CliSubject.configured(family.value)
-        return CliSubject(configured.argv, _declared(declarations))
+        return CliSubject(
+            configured.argv, _declared(declarations), declared_in=declarations
+        )
     program = argv[0]
     if shutil.which(program) is None and not Path(program).is_file():
         raise ServiceError(
@@ -91,9 +104,8 @@ def _subject(
             ERROR_NO_PROGRAM.format(program=program),
             exit_code=ExitCode.INVALID_USAGE,
         )
-    return CliSubject(
-        tuple(argv), _declared(declarations or Path.cwd() / DECLARATIONS_FILENAME)
-    )
+    path = declarations or Path.cwd() / DECLARATIONS_FILENAME
+    return CliSubject(tuple(argv), _declared(path), declared_in=path)
 
 
 def _declared(path: Path) -> Declarations:
@@ -143,12 +155,31 @@ def _given(judged: CliSubject, previous: Path | None, network: bool) -> CliSubje
     return dataclasses.replace(judged, previous=reading, network=network)
 
 
+def _accepted(judged: CliSubject) -> AcceptedCodes:
+    """The subject's own error codes, and where the run read them.
+
+    Args:
+        judged: The subject, after the run, so its `--describe` is read.
+
+    Returns:
+        The codes from a describe-v2 document, or else from the
+        declarations file, with that file's path when it exists.
+    """
+    codes = judged.own_codes()
+    if judged.describe().is_v2:
+        return AcceptedCodes(codes=codes, source=CodeSource.DESCRIBE)
+    path = judged.declared_in
+    shown = str(path) if path is not None and path.is_file() else None
+    return AcceptedCodes(codes=codes, source=CodeSource.DECLARATIONS, path=shown)
+
+
 def run_conformance(
     family: DrivableFamily = DrivableFamily.CLI,
     subject: Sequence[str] = (),
     declarations: Path | None = None,
     previous: Path | None = None,
     network: bool = False,
+    profile: ConformanceProfile = ConformanceProfile.FULL,
 ) -> ConformanceReport:
     """Run one check family against a CLI.
 
@@ -166,21 +197,34 @@ def run_conformance(
         network: Let the judge reach the network itself, to fetch what
             the subject's `--describe` points at. The subject's own
             network use doesn't depend on it.
+        profile: Which checks to run and count: all of them, or the cli
+            family's Core.
 
     Returns:
         The report `miri conformance --json` publishes.
 
     Raises:
         ServiceError: VALIDATION when the subject, its declarations or the
-            previous release's file cannot be judged.
+            previous release's file cannot be judged, or when a family
+            other than cli is asked for its Core profile.
     """
+    if profile is ConformanceProfile.CORE and family is not DrivableFamily.CLI:
+        raise ServiceError(
+            ErrorCode.VALIDATION,
+            ERROR_PROFILE_FAMILY.format(family=family.value),
+            exit_code=ExitCode.INVALID_USAGE,
+        )
     judged = _given(
         _subject(family, subject, declarations) or CliSubject.configured(family.value),
         previous,
         network,
     )
+    outcomes = run_family_checks(family.value, judged, only=profile.checks())
+    accepted = _accepted(judged) if family is DrivableFamily.CLI else None
     return build_report(
         family.value,
-        run_family_checks(family.value, judged),
+        outcomes,
         subject=list(subject) or None,
+        profile=profile,
+        accepted=accepted,
     )

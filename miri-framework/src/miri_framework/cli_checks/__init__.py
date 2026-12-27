@@ -16,12 +16,19 @@ from .changelog import check_changelog_since
 from .composition import check_composition_legible
 from .deprecation import check_warnings_on_stderr
 from .describe import check_model_use_declared
+from .history import (
+    check_changelog_coherence,
+    check_changelog_coverage,
+    check_grace_period,
+    check_no_silent_removals,
+)
 from .identity import (
     check_advisory_sources,
     check_private_source,
     check_successor_named,
     check_support_block,
 )
+from .interaction import check_non_interactive
 from .lifecycle import (
     check_lifecycle_blocks,
     check_replacements_resolve,
@@ -35,7 +42,12 @@ from .updates import (
 
 __all__ = [
     "check_advisory_sources",
+    "check_changelog_coherence",
+    "check_changelog_coverage",
     "check_changelog_since",
+    "check_grace_period",
+    "check_no_silent_removals",
+    "check_non_interactive",
     "check_lifecycle_blocks",
     "check_offline_degradation",
     "check_passive_by_default",

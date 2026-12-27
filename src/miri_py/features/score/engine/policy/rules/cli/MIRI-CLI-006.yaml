@@ -1,0 +1,8 @@
+# Each command the run policy allows (bare when --describe declares it
+# safe, else with the --dry-run it declares) runs with stdin closed, in an
+# empty folder, behind the network trap; one still running at the deadline
+# waits for input. Skipped as comparison not possible when none may run.
+check: MIRI-CLI-006
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_non_interactive

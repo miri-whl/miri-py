@@ -299,7 +299,7 @@ A check that needs something the run lacks, such as the network, `--execute` or 
 forfeited and reported. A forfeited MUST leaves the grade `undetermined`. The standard calls that the
 correct answer for a default read-only run, and miri's own wheel gets it too.
 
-`miri conformance` prints a smaller report in the `conformance-preview-2` format: how many checks the
+`miri conformance` prints a smaller report in the `conformance-preview-3` format: how many checks the
 family has, how many have a rule, how many passed and failed, the forfeited MUSTs and the grade.
 
 Neither report is kept in a run folder, because miri keeps none. Instead, the owner decided that the

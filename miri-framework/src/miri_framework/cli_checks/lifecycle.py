@@ -21,7 +21,7 @@ from ..engine.models import CheckDefinition
 from ..foreign import Foreign
 from ..operators.cli_subject import CliSubject
 from ..operators.described import FIELD_LIFECYCLE, Lifecycle
-from .blocks import fail
+from .blocks import fail, unreadable
 from .changelog import HISTORY_ARGV, ordered, read_changelog
 from .describe import LOCATION_DESCRIBE, subject_of
 from .surfaces import (
@@ -175,7 +175,7 @@ def check_lifecycle_blocks(
     subject = subject_of(context)
     reading = subject.describe()
     if reading.document is None:
-        return fail(definition, [reading.problem], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     commands = reading.document.commands
     declared = {surface.words for surface in deprecated_surfaces(commands)}
     noted = changelog_deprecations(subject)
@@ -291,7 +291,7 @@ def check_two_phase_fields(
     """
     reading = subject_of(context).describe()
     if reading.document is None:
-        return fail(definition, [reading.problem], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     marked = deprecated_surfaces(reading.document.commands)
     if not marked:
         return CheckOutcome.excluded(definition, NO_DEPRECATED_BLOCK)
@@ -422,7 +422,7 @@ def check_replacements_resolve(
     subject = subject_of(context)
     reading = subject.describe()
     if reading.document is None:
-        return fail(definition, [reading.problem], LOCATION_DESCRIBE)
+        return unreadable(definition, reading, LOCATION_DESCRIBE)
     commands = reading.document.commands
     replacing = [
         surface

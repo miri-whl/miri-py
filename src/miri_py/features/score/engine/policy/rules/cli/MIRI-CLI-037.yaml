@@ -1,0 +1,8 @@
+# Each surface removed since the previous release was marked deprecated
+# there or in an earlier changelog entry, and each removal changelog
+# --since lists was deprecated by an earlier release. Needs --previous;
+# excluded when nothing was removed.
+check: MIRI-CLI-037
+rule:
+  operator: native
+  binding: miri_framework.cli_checks:check_no_silent_removals

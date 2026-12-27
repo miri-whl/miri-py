@@ -484,7 +484,7 @@ script: neither arghos nor wayfinder has a `__main__`, so `python -m <tool>` fai
 **Done when:** `miri conformance --family cli --subject arghos --json` runs and reports per check; miri still
 passes all it passed; a test runs the family against a fixture CLI that is not miri.
 
-**Status:** core merged in #97 (`e079913`); `--profile` is still open. `miri conformance` takes `--subject` and `--declarations`. A cli rule
+**Status:** core merged in #97 (`e079913`); `--profile` is built on `feat/j3-j4-conformance-finish` (see December 26 below). `miri conformance` takes `--subject` and `--declarations`. A cli rule
 chooses its commands from the subject's `--describe` (`command`, `each`), and `miri-cli.json` ships with a JSON
 Schema, `miri-cli-v1.json`. The five rules are loosened to their checks, and eleven more no longer call
 commands only miri has (004, 005, 009, 010, 011, 013, 014, 017, 018, 033 and 039). 041 looked for
@@ -523,6 +523,16 @@ service and miri's own `miri-cli.json`.
 - Rule 016 accepts `pkg:generic` with a `repository_url`, as the CLI spec allows
   (`cli-lifecycle-specification.md:138,451` on `release/0.10.0`). Ship it in the same week as the
   standard's #37 fix to MIRI-PY-019, 020 and 023, so no adopter finds one side fixed and the other not.
+
+**Status, December 26:** `--profile core|full` is built, with `full` as the default. Core is checks 001 to 024 and
+039 to 043, the ranges in the standard's `linter-checklist.md` under "Conformance Profiles". The extension check
+CLIX-001 is in neither range, so Core leaves it out. Under `core` the runner starts only those 29 rules, so
+`check-update` and `changelog` never run. `must_forfeited` counts Core MUSTs only. The grade is `conforming`,
+`non-conforming` or `undetermined`, with no band, and the report's top level states `profile`. `--profile core`
+on any other family is a usage error. On miri a Core run passes 24 of the 29 checks, and its grade is
+`undetermined`, since 024 forfeits without `--network`. The MCP `conformance` tool doesn't take a profile yet,
+since another step is changing that tool. With J4's new counts, the owner renamed the report's format
+`conformance-preview-3` on December 26; `profile` keeps its name.
 
 ### Step S1 · Adopt standard 0.10.0 (about 1 day; decided by the owner on December 22, before J4)
 
@@ -753,6 +763,38 @@ changelog rules (`fd10618`) merged in #97 (`e079913`), and the lifecycle rules (
 point, because it had grown to 11 commits, and to write the lifecycle, history and interaction rules on a branch
 cut from it. "Done when" can't be met before 0.14.0 ships: miri fails 024 and 029 and forfeits 028 until its
 release carries an SBOM, an advisory archive and the version its feed lists.
+
+**Status, December 26:** the history and interaction rules and the report fields are built on
+`feat/j3-j4-conformance-finish`, cut from `b00de78`. All 15 MUSTs now have a rule: 006, 030, 035, 036 and 037 were
+the last five, and 041's observed `open_world` clause is still unjudged.
+- Each outcome carries its check's `level`. A rule that couldn't run on the product reports `error`, apart from
+  `failed` and `skipped`. Four cases count: the program won't start, `--describe` gives no document, it lists no
+  command the rule can use, or a command it lists answers the probe with exit code 2 where the rule asks for 0.
+  The `failed` count leaves errors out. A MUST that errored is unassessed, so `must_forfeited` counts it and the
+  grade is `undetermined`. Because the counts mean something new, the owner renamed the format
+  `conformance-preview-3` on December 26. `grade`, `must_forfeited`, `failed` and `profile` keep their names.
+- `--fail-on-undetermined` exits 1 when the grade is `undetermined`. Without it, only a failed check exits 1.
+- The top level states `accepted_codes`: the codes, where they were read (`describe` or `declarations`), and the
+  path of the `miri-cli.json` they came from.
+- 006 runs each command as the run policy of 034 allows: bare when declared safe, else with its `--dry-run`. It
+  runs them with stdin closed, in an empty folder, with every proxy variable pointed at the judge's listener,
+  which refuses each connection. A run still going after 30 s fails the check. The owner decided on December 26
+  that a command whose entry declares `uses_model: true` never starts, not even with `--dry-run`. The outcome
+  names it as not run, and it counts toward neither a pass nor a failure. A describe-v1 entry has no `uses_model`,
+  so its `--dry-run` still runs, and the outcome says model use was undeclared.
+- 030 diffs `--previous` against the current `--describe`. `changelog --since <previous>` must name each surface
+  added, removed or newly deprecated, and any `schema_version` bump, in entries that carry all five categories.
+  `--describe` doesn't say what each exit code means, so the clause on exit-code changes isn't judged.
+- 035 asks that a removed surface was deprecated in the previous release, a minor series or more before. 037 asks
+  that it was deprecated there or in an earlier changelog entry. Both are excluded when nothing was removed.
+- 036 reads, for each `deprecated_since` X, the X entry of `changelog --since <the release before X>`.
+- miri's `changelog --json` now gives each release `schema_version_change` and `exit_code_changes`, and 0.14.0
+  records `--describe`'s move from schema 1 to 2. fixcli's previous release deprecates the two commands it
+  removes, and its broken variant fails 030, 035 and 037.
+
+Run on miri with `--previous` (v0.12.0's `--describe`) and `--network`, `must_forfeited` falls from 7 to 2 and
+the grade stays `undetermined`. 024 and 028 still forfeit (`network_unavailable`), and 029 still fails, until
+0.14.0 ships. 006, 030 and 036 pass, and 035 and 037 are not applicable.
 
 ### Step J5 · MCP checks (3 to 4 days, D4; the definitions wait on arghos's T1 and the standard)
 

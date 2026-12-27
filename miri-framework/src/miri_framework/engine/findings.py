@@ -47,6 +47,10 @@ BLOCKER_ONLY_FOR_UNIMPLEMENTED: Final[str] = (
 #: Every check id an outcome may carry. CLIX joined at 0.10.0, with the
 #: cli family's first extension check.
 CHECK_ID_PATTERN: Final[str] = r"^MIRI-(PY|PYX|CLI|CLIX|SURFACE|CONSUMER)-\d{3}$"
+NOT_RUN_ONLY_ON_FAILURE: Final[str] = (
+    "not_run says why a rule could not run on its subject, so it belongs "
+    "only on a failed outcome"
+)
 EXCLUSION_ONLY_FOR_CONDITION: Final[str] = (
     "an exclusion reason says why a condition does not apply, so it belongs "
     "only on a condition_not_applicable outcome"
@@ -317,6 +321,12 @@ class CheckOutcome(BaseModel):
     #: checks: "the linter MUST report the exclusion and its reason").
     #: Shown wherever `detail()` is; the wire report carries the enum.
     exclusion: str = Field(default="")
+    #: Why the rule could not run on its subject at all: the program
+    #: would not start, the command the rule needed is missing, or the
+    #: subject refused the probe itself as a usage error. The status stays
+    #: failed, so nothing reads it as a pass; the conformance report shows
+    #: it as `error` (shared-layout J4), since the subject was never judged.
+    not_run: str = Field(default="")
 
     def is_passed(self) -> bool:
         """Whether the check held.
@@ -425,6 +435,8 @@ class CheckOutcome(BaseModel):
             and self.skip_reason is not SkipReason.CONDITION_NOT_APPLICABLE
         ):
             raise ValueError(EXCLUSION_ONLY_FOR_CONDITION)
+        if self.not_run and not self.is_failed():
+            raise ValueError(NOT_RUN_ONLY_ON_FAILURE)
         return self
 
     def with_population(self, population: int) -> CheckOutcome:
@@ -497,6 +509,31 @@ class CheckOutcome(BaseModel):
             violations=violations,
             population=population,
         )
+
+    @classmethod
+    def could_not_run(
+        cls, definition: CheckDefinition, violations: list[Violation]
+    ) -> CheckOutcome:
+        """A rule that could not run on its subject, with what stopped it.
+
+        Args:
+            definition: The check whose rule could not run.
+            violations: What stopped it, one per invocation that failed to
+                reach the subject; at least one.
+
+        Returns:
+            A failed outcome whose `not_run` is the first one's message.
+        """
+        outcome = cls.failed(definition, violations)
+        return outcome.model_copy(update={"not_run": outcome.violations[0].message})
+
+    def ran_on_subject(self) -> bool:
+        """Whether the rule reached its subject, whatever it found.
+
+        Returns:
+            False for an outcome built by `could_not_run`.
+        """
+        return not self.not_run
 
     @classmethod
     def skipped(
