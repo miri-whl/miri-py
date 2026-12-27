@@ -36,7 +36,11 @@ pytest.importorskip("mcp")
 from mcp.types import CallToolResult  # noqa: E402
 
 from miri_py.features.score import mcp as score_tools  # noqa: E402
-from tests.support.mcp_client import call, reassembled  # noqa: E402
+from tests.support.mcp_client import (  # noqa: E402
+    call,
+    reassembled,
+    recorded_score_report,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -187,9 +191,16 @@ class TestTheServerMarksEveryBlock:
         wheel = tmp_path / WHEEL
         wheel.parent.mkdir()
         wheel.write_bytes(b"stand-in")
+        # A whole report, which the client checks against the tool's
+        # output schema, whose wheel says only its summary.
         report: JsonObject = {
-            "schema_version": "1",
-            "artifact": {"name": "sample-pkg", "summary": PLANTED, "author": ""},
+            **recorded_score_report(),
+            "artifact": {
+                "name": "sample-pkg",
+                "version": "1.0.0",
+                "summary": PLANTED,
+                "author": "",
+            },
         }
         monkeypatch.setattr(score_tools, "score_wheel", _stand_in(report))
 

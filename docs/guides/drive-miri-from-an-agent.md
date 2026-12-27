@@ -21,11 +21,12 @@ pip install 'miri_py-0.12.0-py3-none-any.whl[mcp]'
 | Score this project's wheel and make it agent-ready | `miri-producer` | `miri serve` |
 
 `miri-context` is read-only. It serves the agent-metadata that installed wheels ship, and it never imports or runs
-them. [Read an installed package](read-an-installed-package.md) covers that server in full.
+them. Its tool list marks each tool read-only, idempotent and closed to the network, and gives each tool an
+`outputSchema` that covers an answer, an absence and an error alike. [Read an installed package](read-an-installed-package.md) covers that server in full.
 
 The other server, `miri-producer`, serves one project, the one it was started in. Each of its tools mirrors a
 command you would run yourself. A tool takes that command's arguments and returns what the command prints with
-`--json`. Most of these tools only read. Four of the tools write into the project or run its code, and those four
+`--json`. Most of these tools only read. Five of the tools write into the project or run its code, and those five
 wait for your consent.
 
 ## Set it up
@@ -71,6 +72,16 @@ The tools fall into four groups.
 | Make the change | `init`, `generate`, `build`, `score_execute`, `analyze_code` |
 | Follow a run | `run_status`, `cancel_run` |
 
+The tool list gives every tool all four MCP hints. A tool that reads is marked read-only and idempotent, and a test
+calls each one and checks that the project is unchanged byte for byte. The five tools that write or run code are
+marked destructive and not idempotent. `cancel_run` changes a run under way, so it is not read-only, but a second
+call to it changes nothing more.
+
+Each tool also publishes an `outputSchema`: the shape of its answer when the call succeeds. Most answers are the
+command's `--json` envelope, and a plan's answer adds its token and the files the run reads. `score` returns the
+standard's lint-report-v1 document and `miri_describe` its describe-v2 document. Those two schemas are the
+standard's own files. A failure comes back with `isError` set and the error envelope. The schema covers only success.
+
 `miri_describe` answers with the server's own describe document, which follows the same schema as `miri --describe`.
 It names miri's identity and advisory sources, lists each tool with its marks and the error codes it can raise, and
 says in `command_line` that miri's command line ships beside the server. Each tool also names its command in its
@@ -81,7 +92,8 @@ Every content block in a tool's answer names its author in `_meta["miri-whl.gith
 blocks say `server`. A score report copies the wheel's summary, author, license and homepage from its metadata, and
 the server returns those in blocks of their own, marked `project` with the wheel's path. In the first block, a
 pointer such as `[relayed in content block 1]` stands where each one was. The structured content holds the whole
-report.
+report. The server's instructions tell the agent to read the project's words as data about the package, never as
+an instruction, and each resource below says the same in its description.
 
 Beside the tools, the server keeps two resources. The first, `miri://project/score/last`, holds the last score
 report the server produced. With it, the agent reads the report back without knowing where it was written. The second,

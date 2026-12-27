@@ -8,6 +8,8 @@ the server was the only other way to reach them; two copies of a safety
 annotation are two answers to "may an agent call this unasked".
 """
 
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Final
 
 # Destructive flags run artifact code (`--execute`) or overwrite data:
@@ -35,6 +37,14 @@ DESTRUCTIVE_COMMANDS: Final[frozenset[str]] = frozenset(
 # `--output` on score, analyze-code and validate, and `mcp --log`.
 MUTATING_FLAGS: Final[frozenset[str]] = frozenset(
     {"--fix-auto", "--force", "--attest", "--output", "--log"}
+)
+# Flags that write a file on one command only. `score --format pdf` and
+# `--format html` write the report to a file, named after the wheel when
+# `--output` names none; on other commands `--format` only picks what is
+# printed. The mark sits on the flag: score's own run writes nothing,
+# so the command stays out of MUTATING_COMMANDS.
+MUTATING_COMMAND_FLAGS: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
+    {"score": frozenset({"--format"})}
 )
 # `upgrade-metadata` is not here: it is a deprecated stub that writes
 # nothing (it answers NOT_IMPLEMENTED), so calling it mutating overstated it.

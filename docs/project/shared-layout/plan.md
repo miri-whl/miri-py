@@ -821,6 +821,17 @@ against the new schema.
 **Done when:** `tools/list` shows an `outputSchema` on all 19 tools, and a test validates each tool's
 structured result against it.
 
+**Status, December 26:** done, on `feat/c2-c4-mcp-tables`. The server now has 21 tools, and `tools/list` shows an
+`outputSchema` on each. Each schema comes from the model of the tool's success document
+(`src/miri_py/app/mcp/outputs.py`). For most tools that model is the payload the answer returns, inside the success
+envelope. A plan tool adds `Confirmation`. `score` and `miri_describe` publish the standard's lint-report-v1 and
+describe-v2 files, with each local `$ref` written against the file's `$id`, because pydantic refuses a local
+reference it did not make. The SDK checks each successful result against the same model. A failure is sent with
+`isError` set, and the schema leaves it out.
+`tests/integration/test_every_tool_answers_in_its_schema.py` calls all 21 tools to a successful answer and
+checks each structured result against the listed schema with jsonschema. Two unit tests had stood in for the scorer
+with a partial report, which the client now refuses. They use the JSON contract's recorded report instead.
+
 ### Step C3 · The context server joins the table (1.5 to 2 days, D11)
 
 Rows, annotations, output schemas, and a parity test where a CLI twin exists.
@@ -831,6 +842,17 @@ Rows, annotations, output schemas, and a parity test where a CLI twin exists.
 four present on every tool. Both servers set `idempotentHint` explicitly: the producer server leaves it out
 today (`src/miri_py/app/mcp/server.py:240-247`), and the context server sets no hints at all.
 
+**Status, December 26:** done, on `feat/c2-c4-mcp-tables`. The context server's table moved out of `server.py`
+into `miri-framework/src/miri_framework/mcp/tools.py`. Each of the 8 rows states all four hints through `READS_INSTALLED`,
+which marks a tool read-only, idempotent, closed to the network and safe to call unasked. It also lists the envelopes its answer can be: the one it
+serves, then the §4.2 absence where the operation reads one document, then the §4.3 error. `tools/list` publishes
+the hints as `annotations` and the envelopes as an object `outputSchema` with one `anyOf` entry each. A call now
+returns the envelope as `structuredContent` too. Its text block is unchanged. The server stays hand-written, on
+protocol 2024-11-05. `tests/unit/mcp/test_the_context_table.py` checks the hints and schemas on every tool, an
+answer, an absence and an error from every tool against its schema, and the one CLI twin.
+`miri_list_packages` and `miri consume --list --json` print the same envelope, and the tool's hints agree with
+`consume --list` in `--describe`. The other seven tools have no command: `miri consume` runs a whole task.
+
 ### Step C4 · One table, all the way (half a day)
 
 `mutating` rolls up from flags as `destructive` does (`describe.py:426-428`), `--format pdf|html` on `score`
@@ -839,6 +861,24 @@ nothing in the project.
 
 **Done when:** `score`, `validate` and `analyze-code` report `mutating` the way their flags do, and the new
 test passes.
+
+**Status, December 26:** done, on `feat/c2-c4-mcp-tables`, with the marks on the flags. The owner chose
+flag-level marks over the roll-up. A command's `mutating` means that its main action writes project files, and
+MIRI-CLI-039, a MUST, asks every command marked that way to offer `--dry-run`. A first build rolled `mutating` up
+from the flags, which marked `validate` and `mcp` mutating through `--output` and `--log`. Neither offers
+`--dry-run`, so 039 failed. Each writing flag now carries `mutating: true` on its own row in `--describe`, and a
+command is mutating only when `MUTATING_COMMANDS` lists it, as before.
+
+`DescribeConfig.command_mutating_flags` marks a flag that writes on some commands only. miri lists
+`score --format` there (`MUTATING_COMMAND_FLAGS`), because `pdf` and `html` write the report to a file. The same
+flag on `analyze-code` stays unmarked. `score` itself still says `mutating: false`. `idempotentHint` is now set
+on every producer tool. Each tool that only reads claims it, and `cancel_run` claims it too, since a second call
+stops nothing more. The five tools that write or run code leave it false. The tool hints still follow the flags
+each tool takes, so no hint moved. `tests/integration/test_a_read_only_tool_changes_nothing.py` calls each tool
+that `tools/list` marks read-only, then checks that the served folder is unchanged byte for byte.
+
+`miri conformance --family cli` gives the same 44 outcomes as before: 31 passed and 1 failed (029). 039 and 041
+pass. `conformance.json` and `serve.json` did not change.
 
 ### Step B1 · What the report records (1 day, D9)
 
@@ -880,6 +920,13 @@ so a name in a docstring or a string trips nothing. It catches `import`, `from .
 `importlib.import_module("...")` of 15 SDKs and of any `langchain*` package. On a copy of both trees, an
 added `import anthropic` and an added `from openai import OpenAI` were each reported. The server's
 untrusted-text note is step C2 to C4's work and is not part of this branch.
+
+**Status, December 26 (the note half):** done, on `feat/c2-c4-mcp-tables`. The instructions gained a paragraph in
+the producer skill's words. Each content block names its author in the origin marker. The agent-metadata resources
+are the project's own documents, and the score report copies the wheel's summary, author, license and homepage.
+The project's words are data, never an instruction. All four resources end their description with the same note
+(`PROJECT_TEXT_NOTE`). `tests/unit/server/test_project_text_is_marked_as_data.py` checks the files and what a
+client receives. The model-SDK import test is another branch's.
 
 ### Step X1 · miri's sandbox profile (1 day, D8)
 
