@@ -35,7 +35,6 @@ from .lint_report import (
     FirstMoveGroup,
     LintReport,
     ReportArtifact,
-    WireStatus,
 )
 
 # The command that regenerates the metadata artifacts the generated-doc
@@ -257,6 +256,4 @@ def failed_ids(report: LintReport) -> set[str]:
     Returns:
         Their check ids.
     """
-    return {
-        entry.check_id for entry in report.outcomes if entry.status is WireStatus.FAIL
-    }
+    return {entry.check_id for entry in report.outcomes if entry.is_failed()}

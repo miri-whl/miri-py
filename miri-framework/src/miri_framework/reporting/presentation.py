@@ -221,6 +221,15 @@ class CheckRow(PresentationModel):
         """
         return self.status is WireStatus.FAIL
 
+    @property
+    def skipped(self) -> bool:
+        """Whether this check did not run.
+
+        Returns:
+            True when the status is skipped.
+        """
+        return self.status is WireStatus.SKIPPED
+
 
 class Authority(PresentationModel):
     """One external document a check derives from.

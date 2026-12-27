@@ -37,7 +37,6 @@ from .lint_report import (
     LintReport,
     ReportArtifact,
     ReportOutcome,
-    WireStatus,
 )
 from .pdf_summary import (  # noqa: F401 - re-exported dotted paths
     BAR_PRECISION,
@@ -156,9 +155,9 @@ def _outcome_detail(entry: ReportOutcome, artifact: ReportArtifact) -> str:
         environmental skip is never the wheel's fault); a pass's own
         evidence where it carries any, else empty.
     """
-    if entry.status is WireStatus.FAIL:
+    if entry.is_failed():
         return summarise([v.message for v in entry.violation_detail or []])
-    if entry.status is not WireStatus.SKIPPED or entry.skip_reason is None:
+    if not entry.is_skipped() or entry.skip_reason is None:
         # A pass is usually silent, but one that rests on part of its
         # population says so: MIRI-PY-015 passing on 3 of 74 examples
         # read identically to 74 of 74 (miri-py #50), and this renderer
@@ -205,7 +204,7 @@ def _skip_summary(report: LintReport, registry: CheckRegistry) -> SkipSummary | 
     environmental: dict[SkipReason, list[str]] = {}
     not_applicable = 0
     for entry in report.outcomes:
-        if entry.status is not WireStatus.SKIPPED:
+        if not entry.is_skipped():
             continue
         reason = entry.skip_reason
         if reason is None:
@@ -293,7 +292,7 @@ def _presentation_rows(
             rows.append(
                 _check_row(definition, entry, artifact, vacuous.get(definition.id, ""))
             )
-            if entry.status is not WireStatus.FAIL:
+            if not entry.is_failed():
                 continue
             parent = get_policy().prerequisites.get(definition.id, "")
             failures.append(
@@ -308,7 +307,7 @@ def _presentation_rows(
             # The freshness checks fold into earlier categories now, so
             # the header must count the skips its own table shows, not
             # the wire section's original grouping.
-            table_skips = sum(1 for row in rows if row.status is WireStatus.SKIPPED)
+            table_skips = sum(1 for row in rows if row.skipped)
             bar = bar.model_copy(update={"skipped": table_skips})
         categories.append(CategoryTable(category=category, rows=rows, section=bar))
 
