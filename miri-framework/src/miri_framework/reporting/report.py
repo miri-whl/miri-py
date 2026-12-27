@@ -216,7 +216,14 @@ def build_lint_report(
         # `build_report` is published API and its callers pass them.
         artifact=(artifact or ReportArtifact()).model_copy(update=identity),
         checklist=ReportChecklist.from_provenance(registry.provenance, result),
-        linter=ReportLinter(name=LINTER_NAME, version=_linter_version()),
+        # Declared rather than omitted: an absent `uses_model` cannot be
+        # told apart from a judge that never considered the question.
+        # Nothing this engine runs calls a model, and
+        # `tests/unit/test_no_model_sdk.py` fails the build if one is
+        # imported.
+        linter=ReportLinter(
+            name=LINTER_NAME, version=_linter_version(), uses_model=False
+        ),
         generated_at=utc_stamp(),
         run=record,
         comparison=None

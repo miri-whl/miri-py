@@ -9,6 +9,7 @@ archive through these, so none of them opens the zip itself.
 from __future__ import annotations
 
 import datetime
+import hashlib
 import zipfile
 from functools import cached_property
 from pathlib import Path
@@ -34,6 +35,25 @@ class WheelArchive:
         try:
             return zipfile.ZipFile(self.wheel_path)
         except (zipfile.BadZipFile, OSError):
+            return None
+
+    @cached_property
+    def sha256(self) -> str | None:
+        """Lowercase hex SHA-256 of the wheel file's bytes.
+
+        A score is a claim about one file, and a version string does not
+        identify one: a wheel rebuilt from the same version is a
+        different artifact. Read here, beside the one place the archive
+        is opened, so the report has a single source for the digest.
+        Cached, so the bytes are hashed once per context.
+
+        Returns:
+            The digest, or None when the file cannot be read.
+        """
+        try:
+            with self.wheel_path.open("rb") as stream:
+                return hashlib.file_digest(stream, hashlib.sha256).hexdigest()
+        except OSError:
             return None
 
     @cached_property

@@ -857,6 +857,15 @@ implementers to label each report with its conformance profile, Core or Full, wh
 instead of a `run` object. B1 writes them under `linter` until the standard names them. The draft went to
 arghos's session for feedback, and goes upstream only with the owner's OK.
 
+**Status, December 26:** built on `feat/b1-report-records`. `miri score <wheel> --json` writes
+`artifact.sha256` and `artifact.filename`, `linter.uses_model: false` and `linter.elapsed_ms`. The digest
+is read once, by `WheelArchive.sha256` in `features/score/engine/context_archive.py`. The score service
+starts the clock after any `--execute` consent and stops it once the report's content is final.
+`tests/unit/service/test_report_records_what_it_judged.py` scores one wheel twice and gets one digest,
+and gets a different one from another wheel. The `score` recording in `tests/fixtures/json_contract/`
+masks `elapsed_ms` and `sha256`, because the sample wheel is rebuilt on every run. Outcomes carry no
+`uses_model` of their own yet: the draft adds one, and miri writes it once the standard names it.
+
 ### Step M1 · Say "no model", and mark what is untrusted (half a day to 1 day, D15)
 
 A test that fails if `src/` or `miri-framework/src/` imports a model SDK; the producer server's untrusted
@@ -864,6 +873,13 @@ notes.
 
 **Done when:** adding `import anthropic` to any module fails the test, and the server's instructions and
 metadata resources carry the note.
+
+**Status, December 26:** the test half is built on `feat/b1-report-records`, in
+`tests/unit/test_no_model_sdk.py`. It parses each module under `src/` and `miri-framework/src/` with `ast`,
+so a name in a docstring or a string trips nothing. It catches `import`, `from ... import` and
+`importlib.import_module("...")` of 15 SDKs and of any `langchain*` package. On a copy of both trees, an
+added `import anthropic` and an added `from openai import OpenAI` were each reported. The server's
+untrusted-text note is step C2 to C4's work and is not part of this branch.
 
 ### Step X1 · miri's sandbox profile (1 day, D8)
 

@@ -55,6 +55,18 @@ VERSION_MASK: Final[str] = "<PACKAGE_VERSION>"
 #: written: standard 0.12.0 and miri 0.12.0 share a number by chance,
 #: and masking the first would fail its recording at miri's next bump.
 UNMASKED_KEYS: Final[frozenset[str]] = frozenset({"standard_version"})
+DIGEST_MASK: Final[str] = "<SHA256>"
+#: Fields masked whole, whatever they hold, because no string pattern
+#: catches them. `elapsed_ms` is the score run's time as an integer, so
+#: the duration pattern never sees it. `sha256` is the scored wheel's
+#: digest: the sample wheel's members carry the time it was built, so
+#: its bytes differ on every run. Two runs on one fixed file carrying
+#: one digest is tested in
+#: `tests/unit/service/test_report_records_what_it_judged.py`.
+MASKED_KEYS: Final[dict[str, str]] = {
+    "elapsed_ms": DURATION_MASK,
+    "sha256": DIGEST_MASK,
+}
 PYTHON_MASK: Final[str] = "<PYTHON>"
 #: How a shape recording writes a field that may also be null.
 NULLABLE_SHAPE: Final[str] = "{type_name}|NoneType"
@@ -248,7 +260,8 @@ def normalized(value: object, roots: tuple[str, ...]) -> object:
     """
     if isinstance(value, dict):
         return {
-            key: item if key in UNMASKED_KEYS else normalized(item, roots)
+            key: MASKED_KEYS.get(key)
+            or (item if key in UNMASKED_KEYS else normalized(item, roots))
             for key, item in value.items()
         }
     if isinstance(value, list):

@@ -108,6 +108,13 @@ class ReportArtifact(ReportModel):
             hyphens Python identifiers cannot.
         version: Its version.
         purl: Its package URL, omitted when not known.
+        sha256: Lowercase hex SHA-256 of the exact bytes scored, as
+            lint-report-v1 names it (0.10.0). A version string does not
+            identify a file; this does. Omitted when the report was
+            built without the wheel in hand.
+        filename: The wheel's file name as distributed, beside the
+            digest rather than instead of it: the name is what a person
+            recognizes, the digest is what pins the bytes.
         summary: The one-line `Summary` header.
         author: The `Author` header.
         license: `License-Expression` (core metadata 2.4) or `License`.
@@ -119,6 +126,8 @@ class ReportArtifact(ReportModel):
     import_name: str = ""
     version: str = ""
     purl: str | None = None
+    sha256: str | None = None
+    filename: str | None = None
     summary: str = ""
     author: str = ""
     license: str = ""
@@ -187,15 +196,32 @@ class ReportChecklist(ReportModel):
 
 
 class ReportLinter(ReportModel):
-    """What produced the report.
+    """What produced the report, and how it judged.
+
+    lint-report-v1 keeps `linter` open, and names neither of the last
+    two fields yet. They sit here, under the names the draft proposal
+    gives them, until the standard settles on its own.
 
     Attributes:
         name: The linter's name.
         version: Its version.
+        uses_model: Whether a model's output decided any outcome. The
+            builder declares False, because a judge that calls no model
+            should say so rather than leave a reader to guess. None
+            only on a report read back from before the field existed,
+            where nobody said.
+        elapsed_ms: Wall-clock milliseconds from the moment the judge
+            began work on the wheel, after any confirmation, to the
+            moment the report's content was final. Informative only: it
+            differs between machines and between runs, so nothing that
+            compares two reports should read it. Omitted when the
+            caller did not time the run.
     """
 
     name: str = ""
     version: str = ""
+    uses_model: bool | None = None
+    elapsed_ms: int | None = None
 
 
 class ReportViolation(ReportModel):
@@ -596,3 +622,19 @@ class LintReport(ReportModel):
     #: though there were none. Absent rather than empty when the
     #: artifact has no MUST failures.
     first_move: FirstMove | None = None
+
+    def timed(self, elapsed_ms: int) -> LintReport:
+        """This report, stamped with how long the run that built it took.
+
+        The builder cannot time the run: the caller decides where the
+        run begins (after any confirmation) and attaches conditions of
+        its own after the builder returns, so the caller stops the clock.
+
+        Args:
+            elapsed_ms: The run's wall-clock milliseconds.
+
+        Returns:
+            A copy whose `linter.elapsed_ms` carries the time.
+        """
+        linter = self.linter.model_copy(update={"elapsed_ms": elapsed_ms})
+        return self.model_copy(update={"linter": linter})
