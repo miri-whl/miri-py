@@ -1,0 +1,258 @@
+id: state-write
+snapshots:
+  job.phase = next_phase:
+    labels:
+    - source: job.phase = next_phase
+      style: primary
+      start: 0
+      end: 22
+    - source: phase
+      style: secondary
+      start: 4
+      end: 9
+    - source: job
+      style: secondary
+      start: 0
+      end: 3
+    - source: job.phase
+      style: secondary
+      start: 0
+      end: 9
+  job.status = Status.DONE:
+    labels:
+    - source: job.status = Status.DONE
+      style: primary
+      start: 0
+      end: 24
+    - source: status
+      style: secondary
+      start: 4
+      end: 10
+    - source: job
+      style: secondary
+      start: 0
+      end: 3
+    - source: job.status
+      style: secondary
+      start: 0
+      end: 10
+  "new = dataclasses.replace(job, phase=Phase.RUN)":
+    labels:
+    - source: dataclasses.replace(job, phase=Phase.RUN)
+      style: primary
+      start: 6
+      end: 47
+    - source: dataclasses.replace
+      style: secondary
+      start: 6
+      end: 25
+    - source: job
+      style: secondary
+      start: 26
+      end: 29
+    - source: phase
+      style: secondary
+      start: 31
+      end: 36
+    - source: phase=Phase.RUN
+      style: secondary
+      start: 31
+      end: 46
+    - source: (job, phase=Phase.RUN)
+      style: secondary
+      start: 25
+      end: 47
+  "new = job.model_copy(update={\"state\": Phase.RUN, \"name\": \"x\"})":
+    labels:
+    - source: "job.model_copy(update={\"state\": Phase.RUN, \"name\": \"x\"})"
+      style: primary
+      start: 6
+      end: 62
+    - source: model_copy
+      style: secondary
+      start: 10
+      end: 20
+    - source: job
+      style: secondary
+      start: 6
+      end: 9
+    - source: job.model_copy
+      style: secondary
+      start: 6
+      end: 20
+    - source: update
+      style: secondary
+      start: 21
+      end: 27
+    - source: "\"state\""
+      style: secondary
+      start: 29
+      end: 36
+    - source: "\"state\": Phase.RUN"
+      style: secondary
+      start: 29
+      end: 47
+    - source: "{\"state\": Phase.RUN, \"name\": \"x\"}"
+      style: secondary
+      start: 28
+      end: 61
+    - source: "update={\"state\": Phase.RUN, \"name\": \"x\"}"
+      style: secondary
+      start: 21
+      end: 61
+    - source: "update={\"state\": Phase.RUN, \"name\": \"x\"}"
+      style: secondary
+      start: 21
+      end: 61
+  "new = job.model_copy(update={'status': Status.DONE})":
+    labels:
+    - source: "job.model_copy(update={'status': Status.DONE})"
+      style: primary
+      start: 6
+      end: 52
+    - source: model_copy
+      style: secondary
+      start: 10
+      end: 20
+    - source: job
+      style: secondary
+      start: 6
+      end: 9
+    - source: job.model_copy
+      style: secondary
+      start: 6
+      end: 20
+    - source: update
+      style: secondary
+      start: 21
+      end: 27
+    - source: "'status'"
+      style: secondary
+      start: 29
+      end: 37
+    - source: "'status': Status.DONE"
+      style: secondary
+      start: 29
+      end: 50
+    - source: "{'status': Status.DONE}"
+      style: secondary
+      start: 28
+      end: 51
+    - source: "update={'status': Status.DONE}"
+      style: secondary
+      start: 21
+      end: 51
+    - source: "update={'status': Status.DONE}"
+      style: secondary
+      start: 21
+      end: 51
+  "new = replace(job, status=Status.DONE)":
+    labels:
+    - source: replace(job, status=Status.DONE)
+      style: primary
+      start: 6
+      end: 38
+    - source: replace
+      style: secondary
+      start: 6
+      end: 13
+    - source: job
+      style: secondary
+      start: 14
+      end: 17
+    - source: status
+      style: secondary
+      start: 19
+      end: 25
+    - source: status=Status.DONE
+      style: secondary
+      start: 19
+      end: 37
+    - source: (job, status=Status.DONE)
+      style: secondary
+      start: 13
+      end: 38
+  "object.__setattr__(job, \"state\", Phase.RUN)":
+    labels:
+    - source: object.__setattr__(job, "state", Phase.RUN)
+      style: primary
+      start: 0
+      end: 43
+    - source: object.__setattr__
+      style: secondary
+      start: 0
+      end: 18
+    - source: job
+      style: secondary
+      start: 19
+      end: 22
+    - source: "\"state\""
+      style: secondary
+      start: 24
+      end: 31
+    - source: (job, "state", Phase.RUN)
+      style: secondary
+      start: 18
+      end: 43
+  "object.__setattr__(job, 'status', Status.DONE)":
+    labels:
+    - source: object.__setattr__(job, 'status', Status.DONE)
+      style: primary
+      start: 0
+      end: 46
+    - source: object.__setattr__
+      style: secondary
+      start: 0
+      end: 18
+    - source: job
+      style: secondary
+      start: 19
+      end: 22
+    - source: "'status'"
+      style: secondary
+      start: 24
+      end: 32
+    - source: (job, 'status', Status.DONE)
+      style: secondary
+      start: 18
+      end: 46
+  self.job.state = Phase.RUN:
+    labels:
+    - source: self.job.state = Phase.RUN
+      style: primary
+      start: 0
+      end: 26
+    - source: state
+      style: secondary
+      start: 9
+      end: 14
+    - source: self.job
+      style: secondary
+      start: 0
+      end: 8
+    - source: self.job.state
+      style: secondary
+      start: 0
+      end: 14
+  "setattr(job, 'status', Status.DONE)":
+    labels:
+    - source: setattr(job, 'status', Status.DONE)
+      style: primary
+      start: 0
+      end: 35
+    - source: setattr
+      style: secondary
+      start: 0
+      end: 7
+    - source: job
+      style: secondary
+      start: 8
+      end: 11
+    - source: "'status'"
+      style: secondary
+      start: 13
+      end: 21
+    - source: (job, 'status', Status.DONE)
+      style: secondary
+      start: 7
+      end: 35

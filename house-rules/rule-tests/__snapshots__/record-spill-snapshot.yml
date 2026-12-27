@@ -14,6 +14,10 @@ snapshots:
       style: secondary
       start: 57
       end: 64
+    - source: north_m
+      style: secondary
+      start: 57
+      end: 64
     - source: offset.north_m
       style: secondary
       start: 50
@@ -38,10 +42,56 @@ snapshots:
       style: secondary
       start: 40
       end: 64
-    - source: y_north_m=offset.north_m
+    - source: (x_east_m=offset.east_m, y_north_m=offset.north_m)
       style: secondary
-      start: 40
-      end: 64
+      start: 15
+      end: 65
+  "box = Box(size=p.size, name=p.name)":
+    labels:
+    - source: Box(size=p.size, name=p.name)
+      style: primary
+      start: 6
+      end: 35
+    - source: p
+      style: secondary
+      start: 28
+      end: 29
+    - source: name
+      style: secondary
+      start: 30
+      end: 34
+    - source: p.name
+      style: secondary
+      start: 28
+      end: 34
+    - source: p
+      style: secondary
+      start: 15
+      end: 16
+    - source: size
+      style: secondary
+      start: 17
+      end: 21
+    - source: size
+      style: secondary
+      start: 17
+      end: 21
+    - source: p.size
+      style: secondary
+      start: 15
+      end: 21
+    - source: size=p.size
+      style: secondary
+      start: 10
+      end: 21
+    - source: name=p.name
+      style: secondary
+      start: 23
+      end: 34
+    - source: (size=p.size, name=p.name)
+      style: secondary
+      start: 9
+      end: 35
   "class Anchor:\n    @classmethod\n    def of(cls, offset):\n        return Other(x_east_m=offset.east_m, y_north_m=offset.north_m)\n":
     labels:
     - source: Other(x_east_m=offset.east_m, y_north_m=offset.north_m)
@@ -52,6 +102,10 @@ snapshots:
       style: secondary
       start: 111
       end: 117
+    - source: north_m
+      style: secondary
+      start: 118
+      end: 125
     - source: north_m
       style: secondary
       start: 118
@@ -80,10 +134,10 @@ snapshots:
       style: secondary
       start: 101
       end: 125
-    - source: y_north_m=offset.north_m
+    - source: (x_east_m=offset.east_m, y_north_m=offset.north_m)
       style: secondary
-      start: 101
-      end: 125
+      start: 76
+      end: 126
   "emit_error(error.code, error.message, exit_code=error.exit_code)":
     labels:
     - source: emit_error(error.code, error.message, exit_code=error.exit_code)
@@ -94,6 +148,10 @@ snapshots:
       style: secondary
       start: 23
       end: 28
+    - source: message
+      style: secondary
+      start: 29
+      end: 36
     - source: message
       style: secondary
       start: 29
@@ -114,10 +172,10 @@ snapshots:
       style: secondary
       start: 23
       end: 36
-    - source: error.message
+    - source: (error.code, error.message, exit_code=error.exit_code)
       style: secondary
-      start: 23
-      end: 36
+      start: 10
+      end: 64
   "fail(errno.ENOENT, errno.EEXIST, span.start, span.end)":
     labels:
     - source: fail(errno.ENOENT, errno.EEXIST, span.start, span.end)
@@ -128,6 +186,10 @@ snapshots:
       style: secondary
       start: 45
       end: 49
+    - source: end
+      style: secondary
+      start: 50
+      end: 53
     - source: end
       style: secondary
       start: 50
@@ -148,10 +210,10 @@ snapshots:
       style: secondary
       start: 45
       end: 53
-    - source: span.end
+    - source: (errno.ENOENT, errno.EEXIST, span.start, span.end)
       style: secondary
-      start: 45
-      end: 53
+      start: 4
+      end: 54
   "gap = distance_m(depot.lat, depot.lon, truck.lat, truck.lon)":
     labels:
     - source: distance_m(depot.lat, depot.lon, truck.lat, truck.lon)
@@ -162,6 +224,10 @@ snapshots:
       style: secondary
       start: 28
       end: 33
+    - source: lon
+      style: secondary
+      start: 34
+      end: 37
     - source: lon
       style: secondary
       start: 34
@@ -182,10 +248,10 @@ snapshots:
       style: secondary
       start: 28
       end: 37
-    - source: depot.lon
+    - source: (depot.lat, depot.lon, truck.lat, truck.lon)
       style: secondary
-      start: 28
-      end: 37
+      start: 16
+      end: 60
   "gap = distance_m(self.lat, self.lon, other.lat, other.lon)":
     labels:
     - source: distance_m(self.lat, self.lon, other.lat, other.lon)
@@ -196,6 +262,10 @@ snapshots:
       style: secondary
       start: 48
       end: 53
+    - source: lon
+      style: secondary
+      start: 54
+      end: 57
     - source: lon
       style: secondary
       start: 54
@@ -216,10 +286,48 @@ snapshots:
       style: secondary
       start: 48
       end: 57
-    - source: other.lon
+    - source: (self.lat, self.lon, other.lat, other.lon)
       style: secondary
-      start: 48
-      end: 57
+      start: 16
+      end: 58
+  "person = Person(p.name, p.age)":
+    labels:
+    - source: Person(p.name, p.age)
+      style: primary
+      start: 9
+      end: 30
+    - source: p
+      style: secondary
+      start: 24
+      end: 25
+    - source: age
+      style: secondary
+      start: 26
+      end: 29
+    - source: age
+      style: secondary
+      start: 26
+      end: 29
+    - source: p
+      style: secondary
+      start: 16
+      end: 17
+    - source: name
+      style: secondary
+      start: 18
+      end: 22
+    - source: p.name
+      style: secondary
+      start: 16
+      end: 22
+    - source: p.age
+      style: secondary
+      start: 24
+      end: 29
+    - source: (p.name, p.age)
+      style: secondary
+      start: 15
+      end: 30
   "tool = ReceiptTool(name=report.linter.name, version=report.linter.version)":
     labels:
     - source: ReceiptTool(name=report.linter.name, version=report.linter.version)
@@ -230,6 +338,10 @@ snapshots:
       style: secondary
       start: 52
       end: 65
+    - source: version
+      style: secondary
+      start: 66
+      end: 73
     - source: version
       style: secondary
       start: 66
@@ -258,10 +370,10 @@ snapshots:
       style: secondary
       start: 44
       end: 73
-    - source: version=report.linter.version
+    - source: (name=report.linter.name, version=report.linter.version)
       style: secondary
-      start: 44
-      end: 73
+      start: 18
+      end: 74
   "write_pdf(path, artifact.name, artifact.version)":
     labels:
     - source: write_pdf(path, artifact.name, artifact.version)
@@ -272,6 +384,10 @@ snapshots:
       style: secondary
       start: 31
       end: 39
+    - source: version
+      style: secondary
+      start: 40
+      end: 47
     - source: version
       style: secondary
       start: 40
@@ -292,7 +408,7 @@ snapshots:
       style: secondary
       start: 31
       end: 47
-    - source: artifact.version
+    - source: (path, artifact.name, artifact.version)
       style: secondary
-      start: 31
-      end: 47
+      start: 9
+      end: 48

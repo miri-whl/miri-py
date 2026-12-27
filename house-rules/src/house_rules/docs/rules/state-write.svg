@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 760 401" width="760" height="401" xmlns="http://www.w3.org/2000/svg" role="img" font-family="-apple-system,Helvetica,Arial,sans-serif">
+  <rect width="760" height="401" fill="#ffffff"/>
+  <defs><marker id="call" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7080"/></marker></defs>
+  <title>The call path state-write stops. The finding: a handler sets the state itself. The holder&#x27;s own move also stamps the time and releases the lease. The handler skipped it. The next worker waits on a finished job&#x27;s lease until it times out, and no error is raised. Call the move. The holder keeps its state and everything that goes with it in step.</title>
+  <path d="M191,138 L380,186" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#call)"/>
+  <text x="282.546" y="177.631" font-size="11.5" font-weight="400" fill="#6b7080" text-anchor="end" font-family="Menlo,Consolas,monospace">lease still held</text>
+  <path d="M569,138 L380,186" fill="none" stroke="#6b7080" stroke-width="1.6" marker-end="url(#call)"/>
+  <text x="477.454" y="177.631" font-size="11.5" font-weight="400" fill="#6b7080" text-anchor="start" font-family="Menlo,Consolas,monospace">never called</text>
+  <rect x="16" y="16" width="350" height="122" rx="7" fill="#fbf6ec" stroke="#b9852a" stroke-width="1.3"/>
+  <text x="27" y="38" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">def on_result(job: Job) -&gt; None:</text>
+  <text x="27" y="54" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    job.status = Status.DONE</text>
+  <text x="27" y="76" font-size="12" font-weight="400" fill="#7a5410" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">The finding: a handler sets the state itself.</text>
+  <rect x="394" y="16" width="350" height="122" rx="7" fill="#f5f5f7" stroke="#d3d5dc" stroke-width="1.3"/>
+  <text x="405" y="38" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">def finish(self) -&gt; None:</text>
+  <text x="405" y="54" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    self.finished_at = now()</text>
+  <text x="405" y="70" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    self.status = Status.DONE</text>
+  <text x="405" y="86" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    self.lease.release()</text>
+  <text x="405" y="108" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">The holder&#x27;s own move also stamps the time and</text>
+  <text x="405" y="123" font-size="12" font-weight="400" fill="#4a4f5c" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">releases the lease. The handler skipped it.</text>
+  <rect x="16" y="188" width="728" height="75" rx="7" fill="#ffffff" stroke="#c8102e" stroke-width="1.3"/>
+  <text x="27" y="210" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">def claim(job: Job) -&gt; None:</text>
+  <text x="27" y="226" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    wait_for(job.lease)</text>
+  <text x="27" y="248" font-size="12" font-weight="400" fill="#c8102e" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">The next worker waits on a finished job&#x27;s lease until it times out, and no error is raised.</text>
+  <text x="16" y="302" font-size="13" font-weight="700" fill="#2d7a4f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">The fix</text>
+  <rect x="16" y="310" width="728" height="75" rx="7" fill="#eef7f1" stroke="#2d7a4f" stroke-width="1.3"/>
+  <text x="27" y="332" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">def on_result(job: Job) -&gt; None:</text>
+  <text x="27" y="348" font-size="12" font-weight="400" fill="#1d1d1f" text-anchor="start" font-family="Menlo,Consolas,monospace">    job.finish()</text>
+  <text x="27" y="370" font-size="12" font-weight="400" fill="#2d7a4f" text-anchor="start" font-family="-apple-system,Helvetica,Arial,sans-serif">Call the move. The holder keeps its state and everything that goes with it in step.</text>
+</svg>

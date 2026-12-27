@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "house-rules"
-version = "0.1.2"
+version = "0.2.0"
 # The adoption guide for other teams; it becomes the wheel's long description.
 readme = "README.md"
 description = "House rules for Python as ast-grep rules, and a runner that holds each rule at a per-repo ceiling."

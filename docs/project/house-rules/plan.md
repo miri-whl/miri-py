@@ -822,6 +822,36 @@ refuted 8 (.panel is ignored, root settings win). Added: stale 0.1.0 sgconfig.ym
 keeping house-rules.toml at the root. Left for a later fix: rules in subfolders of a rule folder, and ast-grep's
 `utils/`, which house-rules' merged config doesn't list.
 
+### H4d. Two state rules (house-rules 0.2.0)
+
+**Status, December 26, 2026**: on `feat/house-rules-0.2.0`, from `09a3fb8`. Another team's audit asks whether a
+state enum owns its moves: the holder changes its state through named transitions, and everyone else asks it a
+question. About half of that audit is syntax that ast-grep can see without the team's lifecycle kit. The owner
+approved two shipped rules for it on December 26. Both are warnings, because Python has no types at match time: a
+field named `status`, `state` or `phase` is usually an enum, but not always.
+
+- [x] `record-spill` skips a pair whose two fields are both pathlib path parts (`e97c8d2`). Wayfinder reported
+      `make_archive(..., root_dir=out.parent, base_dir=out.name)` as its one false alarm.
+- [x] `state-compare`: a `status`, `state` or `phase` read off any owner but `self` or `cls`, compared with an enum
+      member (`is`, `is not`, `==`, `!=`, either side), tested for membership in a literal set, tuple or list of
+      members, or used as the subject of a `match`. The fix is a predicate on the holder or the enum. A holder
+      asking itself (`self.status is ...`) is where that predicate lives, so it doesn't count. miri-py: 8, all in
+      `reporting/` and `integration/triggers.py`.
+- [x] `state-write`: the same fields set from outside the holder: `x.status = ...`, `object.__setattr__(x,
+      "status", ...)`, `setattr(x, "status", ...)`, `replace(x, status=...)` and `x.model_copy(update={"status":
+      ...})`. A holder copying itself (`self.model_copy(...)`, `replace(self, ...)`) is its transition, so it doesn't
+      count. miri-py: 0, so its ceiling holds at 0.
+- [x] Each rule has a page and a drawing, tests for every form above, and a manifest entry.
+- [x] miri-py keeps its local `outcome-status-compare`. Retiring it was the first plan, but it is miri-py's only
+      local rule: its removal would take the `local-rules` folder, its `sgconfig.yml`, the local-rules test and the
+      repo's working example of a local rule with it. It also sees one case `state-compare` doesn't, a bare name
+      compared with `OutcomeStatus`. Both rules hold at 0, so the overlap costs nothing.
+- [x] Version 0.2.0: two new rules are a minor release (`upgrading.md`). The changelog, the install pins and the
+      generated index move with it, and every repo runs `house-rules baseline` for each new rule.
+- [x] Not in the wheel: the lifecycle kit's own breaches (a holder built mid-life outside its restore, a guard in
+      `__setattr__` that tests the type before the field name) belong in that team's local rules. A save that picks
+      its own fields and a branch that forgets a state are left to review, since no pattern can see them.
+
 ### H5. Pilot in one other repo
 
 - [ ] One team adopts the tag on one repo with the rules at zero there, turning off the rest, as the proposal's

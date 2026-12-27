@@ -1,0 +1,29 @@
+# A state set from outside its holder: assigned, set around the guard, or
+# copied in with a new value. The holder setting or copying its own state, a
+# transition call and other fields are not.
+id: state-write
+valid:
+  - "self.status = Status.DONE"
+  - "cls.state = Phase.RUN"
+  - "job.finish()"
+  - "job.name = 'x'"
+  - "status = Status.DONE"
+  - "object.__setattr__(self, 'status', Status.DONE)"
+  - "setattr(job, 'name', 'x')"
+  - "new = replace(self, status=Status.DONE)"
+  - "new = text.replace('a', 'b')"
+  - "new = replace(job, name='x')"
+  - "new = self.model_copy(update={'status': Status.DONE})"
+  - "new = job.model_copy(update={'name': 'x'})"
+  - "new = job.model_copy()"
+invalid:
+  - "job.status = Status.DONE"
+  - "self.job.state = Phase.RUN"
+  - "job.phase = next_phase"
+  - "object.__setattr__(job, 'status', Status.DONE)"
+  - 'object.__setattr__(job, "state", Phase.RUN)'
+  - "setattr(job, 'status', Status.DONE)"
+  - "new = replace(job, status=Status.DONE)"
+  - "new = dataclasses.replace(job, phase=Phase.RUN)"
+  - "new = job.model_copy(update={'status': Status.DONE})"
+  - 'new = job.model_copy(update={"state": Phase.RUN, "name": "x"})'

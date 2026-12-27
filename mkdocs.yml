@@ -35,6 +35,8 @@ nav:
       - enum-no-str-alias: house-rules/rules/enum-no-str-alias.md
       - nested-if-in-loop: house-rules/rules/nested-if-in-loop.md
       - record-spill: house-rules/rules/record-spill.md
+      - state-compare: house-rules/rules/state-compare.md
+      - state-write: house-rules/rules/state-write.md
     - "How it works: tools and life cycle": project/house-rules/explained.md
     - Configuration: house-rules/configuration.md
     - Commands: house-rules/commands.md
