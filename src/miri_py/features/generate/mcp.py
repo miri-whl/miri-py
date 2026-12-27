@@ -96,7 +96,7 @@ def plan_generate(
         The plan and its token.
     """
     job, arguments, inputs = _generate(workspace, path, output_dir, expected_version)
-    return confirmable(GatedTool.GENERATE, arguments, job.plan(), inputs)
+    return confirmable(GatedTool.GENERATE, arguments, job.plan(), inputs, workspace)
 
 
 def generate(

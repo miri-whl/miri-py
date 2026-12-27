@@ -114,7 +114,7 @@ def plan_init(
         The plan and its token.
     """
     job, arguments, inputs = _init(workspace, path, template, force, expected_version)
-    return confirmable(GatedTool.INIT, arguments, job.plan(), inputs)
+    return confirmable(GatedTool.INIT, arguments, job.plan(), inputs, workspace)
 
 
 def init(

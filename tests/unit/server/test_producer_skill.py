@@ -29,6 +29,7 @@ from miri_py.app.mcp.prompts import PROMPTS
 from miri_py.app.mcp.resources import RESOURCES
 from miri_py.core.mcp.background import RunState, RunStatus
 from miri_py.core.mcp.confirm import Confirmation
+from miri_py.core.mcp.origin import Author
 
 REPO: Final[Path] = Path(__file__).resolve().parents[3]
 SKILL: Final[Path] = REPO / "plugins" / "miri" / "skills" / "miri-producer" / "SKILL.md"
@@ -83,8 +84,8 @@ def _known() -> set[str]:
     """Every lower-case name the skill may put in backticks.
 
     Returns:
-        Tools, their arguments, prompts, and the fields of the documents
-        the tools return.
+        Tools, their arguments, prompts, the fields of the documents
+        the tools return, and the authors a block's origin marker names.
     """
     known = {spec.name for spec in TOOLS} | {prompt.name for prompt in PROMPTS}
     for spec in TOOLS:
@@ -95,6 +96,7 @@ def _known() -> set[str]:
         known |= set(_keys(recorded["output"]))
     known |= set(RunStatus.model_fields) | _values(RunState)
     known |= set(Confirmation.model_fields)
+    known |= _values(Author)
     return known
 
 

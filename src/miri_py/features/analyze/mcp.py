@@ -122,7 +122,7 @@ def plan_analyze_code(
         The plan and its token.
     """
     plan, arguments, package = _analysis(workspace, path, tools, include_miri, timeout)
-    return confirmable(GatedTool.ANALYZE_CODE, arguments, plan, (package,))
+    return confirmable(GatedTool.ANALYZE_CODE, arguments, plan, (package,), workspace)
 
 
 def analyze_code(

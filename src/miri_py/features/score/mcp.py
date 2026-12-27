@@ -399,7 +399,9 @@ def plan_score_execute(
     path, arguments, inputs = _score_execute(
         workspace, wheel, profile, method, previous_releases, compare_to, network
     )
-    return confirmable(GatedTool.SCORE_EXECUTE, arguments, plan_execution(path), inputs)
+    return confirmable(
+        GatedTool.SCORE_EXECUTE, arguments, plan_execution(path), inputs, workspace
+    )
 
 
 def score_execute(

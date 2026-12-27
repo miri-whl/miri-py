@@ -43,7 +43,8 @@ src/miri_py/
 │   ├── serve.py               # `miri serve`, the producer server's entry
 │   └── mcp/                   # the producer server: server.py (the one module importing the MCP SDK),
 │                              # tools.py (the table of every tool), runs.py (run_status and
-│                              # cancel_run), clientconfig.py, extra.py
+│                              # cancel_run), describe.py (miri_describe's document),
+│                              # clientconfig.py, extra.py
 ├── features/                  # one package per feature (layout audit L7); each feature with
 │                              # producer-server tools keeps them in its mcp.py
 │   ├── analyze/               # __init__ (public API), service/ (the tools and their report), cli.py,
@@ -78,8 +79,9 @@ src/miri_py/
 │   ├── http.py                # http_fetch and its SSRF guard (the network checks, check-update)
 │   ├── lifecycle.py           # the lifecycle document's records (support status, identity)
 │   ├── mcp/                   # what every feature's tools share: the workspace, the confirm
-│   │                          # tokens a gated tool needs, the shared tool arguments, and the
-│   │                          # board of background runs (build and score_execute)
+│   │                          # tokens a gated tool needs, the shared tool arguments, the
+│   │                          # board of background runs (build and score_execute), and
+│   │                          # origin.py, the author marker on every content block
 │   ├── service.py             # ServiceError and the ProgressSink protocol every feature's service keeps
 │   ├── service_bridge.py      # the CLI's half: draws progress, reports a ServiceError
 │   └── wheel_path.py, wheel_filename.py, deprecation_scanner.py, version_manager.py, ...

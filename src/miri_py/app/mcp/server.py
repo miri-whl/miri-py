@@ -59,6 +59,12 @@ WORKSPACE_PARAMETER: Final[str] = "workspace"
 # each argument's description.
 DOCSTRING_SECTIONS: Final[tuple[str, ...]] = ("Args:", "Returns:", "Raises:")
 ENVELOPE_OK: Final[str] = "ok"
+#: Where each tool says which command it is (MCP Conformance §3.2). The
+#: standard puts `miri` on the tool itself; the SDK drops a tool field the
+#: protocol's schema lacks, so it goes in the tool's `_meta`, the protocol's
+#: room for an extension.
+TOOL_META_MIRI: Final[str] = "miri"
+TOOL_META_COMMAND: Final[str] = "command"
 
 #: What the server tells an agent at the start of a session; `{project}` is
 #: the folder it serves (`texts/instructions.md`).
@@ -299,6 +305,7 @@ def build_server(workspace: Workspace) -> MCPServer:
             title=spec.title,
             description=_description(spec.answer),
             annotations=_annotations(spec),
+            meta={TOOL_META_MIRI: {TOOL_META_COMMAND: spec.miri_command()}},
         )
     for resource in RESOURCES:
         _add_resource(server, resource, workspace)

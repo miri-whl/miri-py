@@ -150,3 +150,28 @@ class TestEachRefusal:
         forged = f"{body[:-2]}xx.{signature}"
         message = _refusal(confirmer, forged)
         assert "not issued by this server" in message or "not a confirm" in message
+
+
+@pytest.mark.unit
+class TestWhatThePlanSaysItReads:
+    """The token travels with the paths it is bound to (MCP Conformance §6.2)."""
+
+    def test_the_confirmation_carries_the_reads(self, confirmer: Confirmer) -> None:
+        """A linter reads them from the plan, not from the caller.
+
+        Args:
+            confirmer: A confirmer with its own key.
+        """
+        confirmation = confirmer.issue(
+            GatedTool.INIT, ARGUMENTS, PLAN, INPUTS, reads=["proj", "dist/a.whl"]
+        )
+        assert confirmation.reads == ["proj", "dist/a.whl"]
+
+    def test_a_run_that_reads_nothing_says_so(self, confirmer: Confirmer) -> None:
+        """An empty list, never an absent one: the two mean different things.
+
+        Args:
+            confirmer: A confirmer with its own key.
+        """
+        dumped = confirmer.issue(GatedTool.INIT, ARGUMENTS, PLAN, INPUTS).model_dump()
+        assert dumped["reads"] == []

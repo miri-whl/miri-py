@@ -221,7 +221,7 @@ def plan_build(
         wheel_only,
         expected_version,
     )
-    return confirmable(GatedTool.BUILD, arguments, job.plan(), inputs)
+    return confirmable(GatedTool.BUILD, arguments, job.plan(), inputs, workspace)
 
 
 def build(

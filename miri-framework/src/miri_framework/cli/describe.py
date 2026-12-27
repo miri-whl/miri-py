@@ -10,7 +10,10 @@ command writes, runs, reaches and raises) and its version through
 The document is describe-v2: each command says whether it reaches off the
 machine (`open_world`), whether it calls a language model (`uses_model`),
 and which error codes it can raise. A v1 consumer reads it unchanged,
-since v2 only adds fields.
+since v2 only adds fields. An MCP server serves the same document from
+its `miri_describe` tool, built by `describe_artifact` from its tools
+rather than from a click group, and says there whether a command line
+ships beside it (`command_line`, MCP Conformance §3.2).
 """
 
 from __future__ import annotations
@@ -32,6 +35,8 @@ OSV_QUERY_URL: Final[str] = "https://api.osv.dev/v1/query"
 DESCRIBE_SCHEMA_VERSION: Final[str] = "2"
 #: What `support.status` says when a product declares nothing else.
 SUPPORT_STATUS_ACTIVE: Final[str] = "active"
+#: The field a server's describe document names its command-line twin in.
+FIELD_COMMAND_LINE: Final[str] = "command_line"
 
 
 class Distribution(StrEnum):
@@ -178,8 +183,30 @@ class UpdateCheckPointer(BaseModel):
     url: str = Field(default="")
 
 
+class CommandLine(BaseModel):
+    """The command-line twin a server's describe document names.
+
+    Attributes:
+        purl: The twin's purl: the join key between the two artifacts,
+            the same identity the command line declares in its own
+            `identity.purl`.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    purl: str
+
+
 class DescribeDocument(BaseModel):
-    """The full describe-v2 document."""
+    """The full describe-v2 document.
+
+    Attributes:
+        command_line: Whether a command line ships beside the server that
+            serves this document, and which one. Three states: a twin, set
+            to None (no twin ships), or not set at all (the server has not
+            said). Only a document an MCP server serves sets it; a command
+            line's own `--describe` leaves it out.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -192,14 +219,19 @@ class DescribeDocument(BaseModel):
     advisory_coverage: str | None = Field(default=None)
     update_check: UpdateCheckPointer = Field(default_factory=UpdateCheckPointer)
     commands: list[DescribeCommand] = Field(default_factory=list)
+    command_line: CommandLine | None = Field(default=None)
 
     def as_document(self) -> JsonObject:
         """This document as `--describe` publishes it.
 
         Returns:
-            The document, with every unset optional field left out.
+            The document, with every unset optional field left out, except
+            a `command_line` set to None: that says no twin ships, which
+            an absent field does not.
         """
         dumped: JsonObject = self.model_dump(mode="json", exclude_none=True)
+        if FIELD_COMMAND_LINE in self.model_fields_set and self.command_line is None:
+            dumped[FIELD_COMMAND_LINE] = None
         return dumped
 
     def authoritative_sources(self) -> list[AdvisorySource]:
@@ -356,10 +388,7 @@ def build_describe_document(
     Returns:
         The describe-v2 document as a JSON-ready dict.
     """
-    try:
-        version = config.version_provider()
-    except Exception:
-        version = "unknown"
+    version = _version(config)
 
     commands: list[DescribeCommand] = []
     for name in sorted(group.commands):
@@ -387,7 +416,46 @@ def build_describe_document(
             )
         )
 
-    document = DescribeDocument(
+    return describe_artifact(config, commands, version=version).as_document()
+
+
+def _version(config: DescribeConfig) -> str:
+    """The product's version, or `unknown` when its source cannot say.
+
+    Args:
+        config: The product's describe wiring.
+
+    Returns:
+        The version.
+    """
+    try:
+        return config.version_provider()
+    except Exception:
+        return "unknown"
+
+
+def describe_artifact(
+    config: DescribeConfig,
+    commands: list[DescribeCommand],
+    *,
+    version: str | None = None,
+) -> DescribeDocument:
+    """A describe-v2 document for these commands, under the product's identity.
+
+    `build_describe_document` passes a command line's commands, read off
+    its click group; an MCP server passes its tools, from its own table,
+    and sets `command_line` on the result.
+
+    Args:
+        config: The product's describe wiring.
+        commands: What the artifact offers.
+        version: The version, when the caller has read it already.
+
+    Returns:
+        The document, saying nothing about a command-line twin.
+    """
+    version = _version(config) if version is None else version
+    return DescribeDocument(
         identity=DescribeIdentity(
             purl=config.purl_template.format(version=version),
             version=version,
@@ -400,4 +468,3 @@ def build_describe_document(
         advisory_coverage=config.advisory_coverage,
         commands=commands,
     )
-    return document.as_document()
