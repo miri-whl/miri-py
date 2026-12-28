@@ -10,12 +10,16 @@ import json
 import sys
 from collections.abc import Callable
 from enum import StrEnum
-from typing import Final, NoReturn
+from typing import Final, NoReturn, ParamSpec, TypeVar
 
 import click
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from ..json_types import JsonObject
+
+#: A decorated command's own parameters and result, kept by the decorators.
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
 
 # Wire-schema version stamped on every CLI JSON payload (MIRI-CLI-010).
 # Versioned independently of the release: bump only on breaking payload
@@ -390,7 +394,7 @@ class MachineError(BaseModel):
         return wire
 
 
-def json_output_option(command: Callable) -> Callable:
+def json_output_option(command: Callable[_P, _R]) -> Callable[_P, _R]:
     """Attach the standard `--json` output flag to a command (MIRI-CLI-009).
 
     The flag stores itself on the shared CLI context instead of adding a
@@ -462,7 +466,7 @@ def resolve_output_format(requested: str, json_flag: bool) -> OutputFormat:
 EXIT_CONFLICT: Final[int] = 3
 
 
-def expected_version_option(command: Callable) -> Callable:
+def expected_version_option(command: Callable[_P, _R]) -> Callable[_P, _R]:
     """Attach the shared optimistic-lock flag to a mutating command.
 
     Args:

@@ -16,9 +16,12 @@ import json
 import subprocess
 from typing import Final
 
+from pydantic import BaseModel, ConfigDict, StrictStr
+
 from ..config import current
 from ..engine.findings import CheckOutcome, Violation
 from ..engine.models import CheckDefinition
+from ..foreign import Foreign
 from ..json_types import JsonObject, JsonValue
 from .expectations import field_violations
 
@@ -27,38 +30,76 @@ INVOKE_TIMEOUT_SECONDS: Final[float] = 60.0
 
 METHOD_TOOLS_CALL: Final[str] = "tools/call"
 
-KEY_ENVELOPE_JSON: Final[str] = "envelope_json"
-KEY_RESPONSE_JSON: Final[str] = "response_json"
 
-#: Where MCP nests a tool result's payload text.
-_RESULT: Final[str] = "result"
-_CONTENT: Final[str] = "content"
-_TEXT: Final[str] = "text"
+class ExpectedAnswer(BaseModel):
+    """What a rule expects of one exchange: its `expect` block.
+
+    Attributes:
+        envelope_json: What fields of the §4 envelope must hold.
+        response_json: What fields of the raw JSON-RPC response must hold.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    envelope_json: dict[str, JsonObject] | None = None
+    response_json: dict[str, JsonObject] | None = None
 
 
-def _envelope_of(response: dict) -> tuple[JsonValue | None, str | None]:
+class _ToolContent(Foreign):
+    """One content block of a tool result.
+
+    Attributes:
+        text: The block's text; None when it carries none.
+    """
+
+    text: StrictStr | None = None
+
+
+class _ToolResult(Foreign):
+    """What a tools/call answered.
+
+    Attributes:
+        content: Its content blocks, as written.
+    """
+
+    content: tuple[JsonValue, ...] = ()
+
+
+class _ToolResponse(Foreign):
+    """The slice of a JSON-RPC response that carries a tool result.
+
+    Attributes:
+        result: The result; None when the response carries no object there.
+    """
+
+    result: _ToolResult | None = None
+
+
+def _envelope_of(response: JsonValue) -> tuple[JsonValue | None, str | None]:
     """The §4 envelope inside a tools/call response.
 
+    The surface under judgement wrote every level of this, so each one
+    that has the wrong shape is a reason to report, never an error.
+
     Args:
-        response: The parsed JSON-RPC response.
+        response: The parsed JSON-RPC response, whatever it holds.
 
     Returns:
         ``(envelope, None)`` when present and parseable, else
         ``(None, reason)``.
     """
-    result = response.get(_RESULT)
-    if not isinstance(result, dict):
+    answered = _ToolResponse.read(response)
+    if answered is None or answered.result is None:
         return None, "response carries no result object"
-    content = result.get(_CONTENT)
-    if not isinstance(content, list) or not content:
+    if not answered.result.content:
         return None, "tool result carries no content"
-    first = next(iter(content))
-    if not isinstance(first, dict) or _TEXT not in first:
+    first = _ToolContent.read(answered.result.content[0])
+    if first is None or first.text is None:
         return None, "tool content is not text"
     try:
-        return json.loads(first[_TEXT]), None
+        return json.loads(first.text), None
     except ValueError:
-        return None, f"tool content is not JSON (starts: {first[_TEXT][:60]!r})"
+        return None, f"tool content is not JSON (starts: {first.text[:60]!r})"
 
 
 def invoke(
@@ -66,8 +107,8 @@ def invoke(
     *,
     method: str,
     tool: str | None,
-    arguments: dict,
-    expect: dict,
+    arguments: JsonObject,
+    expect: JsonObject,
 ) -> CheckOutcome:
     """One JSON-RPC exchange with the configured surface, judged.
 
@@ -138,12 +179,13 @@ def invoke(
             ],
         )
 
+    expected = ExpectedAnswer.model_validate(expect)
     violations: list[Violation] = []
-    if KEY_RESPONSE_JSON in expect:
+    if expected.response_json is not None:
         violations.extend(
-            field_violations(definition, response, expect[KEY_RESPONSE_JSON], location)
+            field_violations(definition, response, expected.response_json, location)
         )
-    if KEY_ENVELOPE_JSON in expect:
+    if expected.envelope_json is not None:
         envelope, reason = _envelope_of(response)
         if reason is not None:
             violations.append(
@@ -151,9 +193,7 @@ def invoke(
             )
         else:
             violations.extend(
-                field_violations(
-                    definition, envelope, expect[KEY_ENVELOPE_JSON], location
-                )
+                field_violations(definition, envelope, expected.envelope_json, location)
             )
     if violations:
         return CheckOutcome.failed(definition, violations)

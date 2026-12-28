@@ -126,6 +126,18 @@ class Ran:
     stdout: str
     stderr: str
 
+    @classmethod
+    def from_completed(cls, completed: subprocess.CompletedProcess[str]) -> Ran:
+        """What a finished process did.
+
+        Args:
+            completed: The process, its streams captured as text.
+
+        Returns:
+            The invocation.
+        """
+        return cls(completed.returncode, completed.stdout, completed.stderr)
+
 
 @dataclass(frozen=True)
 class Attempt:
@@ -394,7 +406,7 @@ class CliSubject(NoArtifact):
             cwd=cwd,
             env=env,
         )
-        return Ran(completed.returncode, completed.stdout, completed.stderr)
+        return Ran.from_completed(completed)
 
     def attempt(self, argv: Sequence[str]) -> Attempt:
         """Invoke the subject once as it would run anywhere, network and all.

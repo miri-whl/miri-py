@@ -347,7 +347,7 @@ jobs:
       # Ceilings that only fall. Each sweep step lowers them; 336 and 39
       # at T0 on 2026-12-23.
       - name: isinstance on Any or JsonValue — at or below the ceiling
-        run: poetry run python scripts/isinstance_audit.py --ceiling 168
+        run: poetry run python scripts/isinstance_audit.py --ceiling 130
 
       # CLAUDE.md states the ~700-line cap and says to split by
       # responsibility before crossing it. Nothing enforced it, so two

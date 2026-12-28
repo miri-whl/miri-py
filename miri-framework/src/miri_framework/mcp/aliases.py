@@ -443,7 +443,8 @@ class AliasTable:
         imports = self.direct or self.names
         chain = self.chain_for(name, before)
         if chain is not None:
-            return imports.get(chain.local, chain.local)
+            local = chain.local
+            return imports.get(local, local)
         if name in self.chains:
             # Assigned in this module, but not above the reading line,
             # so no assignment applies and only an import can rename

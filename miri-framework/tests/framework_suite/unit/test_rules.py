@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -306,6 +307,27 @@ class TestRefusals:
 
         _rewrite_rule(rules_copy, check_id, mutate)
         with pytest.raises(RuleError, match="proof"):
+            load_rules(registry, rules_copy)
+
+    def test_a_value_json_cannot_write_is_refused(
+        self, registry: CheckRegistry, rule_set: RuleSet, rules_copy: Path
+    ) -> None:
+        """YAML's unquoted date is no JSON value, so nothing equals it.
+
+        Args:
+            registry: The vendored registry.
+            rule_set: The shipped rules.
+            rules_copy: The rules to plant the date in.
+        """
+        check_id = _some_declarative_id(rule_set)
+        path = rules_copy / f"{check_id}.yaml"
+        document = yaml.safe_load(path.read_text())
+        document["rule"] = {
+            "operator": "mcp.invoke",
+            "expect": {"envelope_json": {"released": {"eq": date(2026, 1, 1)}}},
+        }
+        path.write_text(yaml.safe_dump(document, sort_keys=False))
+        with pytest.raises(RuleError, match=check_id):
             load_rules(registry, rules_copy)
 
     def test_a_misnamed_file_is_refused(

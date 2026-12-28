@@ -41,6 +41,7 @@ from pydantic import (
 
 from ..artifact import ArtifactContext
 from ..config import current
+from ..json_types import JsonObject
 from .registry import CheckRegistry, get_registry
 
 #: The files this package loads, and the keys each declares.
@@ -216,7 +217,7 @@ _EXCLUSIONS: Final[TypeAdapter[tuple[DeclaredExclusion, ...]]] = TypeAdapter(
 )
 
 
-def _read(directory: Path, filename: str, expected_keys: frozenset[str]) -> dict:
+def _read(directory: Path, filename: str, expected_keys: frozenset[str]) -> JsonObject:
     """One policy file's mapping, with its shape checked.
 
     Args:

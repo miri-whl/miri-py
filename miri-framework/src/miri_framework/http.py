@@ -30,6 +30,8 @@ from typing import IO, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .json_types import JsonObject
+
 HTTP_TIMEOUT_SECONDS: Final[float] = 10.0
 USER_AGENT: Final[str] = "miri-py-linter"
 
@@ -263,7 +265,7 @@ _OPENER: Final[urllib.request.OpenerDirector] = urllib.request.build_opener(
 def http_fetch(
     url: str,
     accept: str | None = None,
-    json_body: dict | None = None,
+    json_body: JsonObject | None = None,
     bearer_token: str | None = None,
 ) -> FetchResult:
     """Fetch a URL with a hard timeout and SSRF safety rules.
@@ -327,7 +329,7 @@ def _request(
     url: str,
     *,
     accept: str | None,
-    json_body: dict | None,
+    json_body: JsonObject | None,
     bearer_token: str | None,
     limit: int,
 ) -> tuple[int, bytes]:

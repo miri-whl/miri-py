@@ -47,6 +47,7 @@ from miri_framework.operators.expectations import (
     OP_MATCHES,
     OP_NE,
     Absent,
+    FieldExpectations,
     dig,
     field_violations,
 )
@@ -105,7 +106,7 @@ def paths() -> list[tuple[str, JsonValue | Absent]]:
     ]
 
 
-def judge(expectations: dict) -> list[Violation]:
+def judge(expectations: FieldExpectations) -> list[Violation]:
     """Apply one expectation block to the document.
 
     Args:
@@ -129,13 +130,13 @@ def main() -> None:
 
     # One path appears once per block: the mapping is keyed by path, so
     # a second entry for the same path would silently replace the first.
-    holds = {
+    holds: FieldExpectations = {
         "support.status": {OP_IN: ["active", "maintenance"]},
         "support.until": {OP_MATCHES: r"^\d{4}-\d{2}-\d{2}$"},
         "package": {OP_EQ: "demo-sdk"},
         "support.replaced_by": {OP_EXISTS: False},
     }
-    fails = {
+    fails: FieldExpectations = {
         "support.status": {OP_NE: "maintenance"},
         "advisories.contact": {OP_EXISTS: True},
     }

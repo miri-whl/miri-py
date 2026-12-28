@@ -39,9 +39,11 @@ from typing import Final, cast
 
 import jsonschema
 import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..artifact import ArtifactContext
 from ..config import current
+from ..json_types import JsonObject
 from .findings import CheckOutcome
 from .models import CheckDefinition
 from .registry import CheckRegistry, get_registry
@@ -53,7 +55,8 @@ CheckImplementation = Callable[[ArtifactContext, CheckDefinition], CheckOutcome]
 FILE_RULE_SCHEMA: Final[str] = "rule-v1.json"
 FILE_OPERATORS: Final[str] = "operators-v1.json"
 
-#: Rule-file keys this module reads (the schemas own the full shape).
+#: The keys of a rule file and of the vocabulary, for a reader that walks one as
+#: data. This module reads them through the models below.
 KEY_CHECK: Final[str] = "check"
 KEY_RULE: Final[str] = "rule"
 KEY_OPERATOR: Final[str] = "operator"
@@ -64,21 +67,77 @@ KEY_REQUIRED: Final[str] = "required"
 KEY_OPERATORS: Final[str] = "operators"
 KEY_ARGUMENTS: Final[str] = "arguments"
 
+#: The operators a rule may name.
 OPERATOR_NATIVE: Final[str] = "native"
 OPERATOR_DOCUMENT_SCHEMA_VALID: Final[str] = "document.schema_valid"
 OPERATOR_CLI_INVOKE: Final[str] = "cli.invoke"
 OPERATOR_MCP_INVOKE: Final[str] = "mcp.invoke"
-KEY_METHOD: Final[str] = "method"
-KEY_TOOL: Final[str] = "tool"
-KEY_ARGV: Final[str] = "argv"
-KEY_STDIN: Final[str] = "stdin"
-KEY_EXPECT: Final[str] = "expect"
-KEY_COMMAND: Final[str] = "command"
-KEY_EACH: Final[str] = "each"
 
 
 class RuleError(Exception):
     """A rule failed validation; the run must not continue."""
+
+
+class _OperatorSpec(BaseModel):
+    """One operator of the vocabulary.
+
+    Attributes:
+        arguments: The JSON Schema a rule naming it must satisfy.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    arguments: JsonObject
+
+
+class _Vocabulary(BaseModel):
+    """`operators-v1.json`: every operator a rule may name.
+
+    Attributes:
+        operators: Each one by name.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    operators: dict[str, _OperatorSpec]
+
+
+class _RuleFile(BaseModel):
+    """A rule file, once `rule-v1.json` has admitted it.
+
+    Attributes:
+        check: The committee check it verifies.
+        rule: The operator it names, with that operator's arguments.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    check: str
+    rule: JsonObject
+
+
+class _RuleHead(BaseModel):
+    """The part of a rule every operator shares.
+
+    Attributes:
+        operator: The operator it names.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    operator: str
+
+
+class _NativeRule(BaseModel):
+    """The arguments of a `native` rule.
+
+    Attributes:
+        binding: ``module:function``.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    binding: str
 
 
 @dataclass(frozen=True)
@@ -173,133 +232,170 @@ def _resolve_native(binding: str, source: str) -> CheckImplementation:
     return cast(CheckImplementation, target)
 
 
-def _compile_schema_valid(arguments: dict, source: str) -> CheckImplementation:
-    """Compile a document.schema_valid rule into an executable.
+class _SchemaValidRule(BaseModel):
+    """The arguments of a `document.schema_valid` rule.
 
-    The schema path is resolved and checked at compile time so a rule
-    naming a schema the family does not ship fails the load, not the
-    first score.
-
-    Args:
-        arguments: The rule's validated argument mapping.
-        source: The rule file, for errors.
-
-    Returns:
-        The executable.
-
-    Raises:
-        RuleError: When the named schema is not in the configured
-            family schemas directory.
+    Attributes:
+        document: The metadata document to judge.
+        schema_name: The schema file it must satisfy, `schema` in a rule.
+        required: Whether its absence fails the check.
     """
-    from ..operators.document import schema_valid
 
-    document_name: str = arguments[KEY_DOCUMENT]
-    schema_name: str = arguments[KEY_SCHEMA]
-    required: bool = arguments[KEY_REQUIRED]
+    model_config = ConfigDict(frozen=True)
 
-    schema_path = current().schemas_dir / schema_name
-    if not schema_path.is_file():
-        raise RuleError(
-            f"{source}: schema {schema_name!r} is not in the configured "
-            f"schemas directory ({current().schemas_dir}) - the rule "
-            "could never run"
+    document: str
+    schema_name: str = Field(alias="schema")
+    required: bool
+
+    def compiled(self, source: str) -> CheckImplementation:
+        """This rule as an executable.
+
+        The schema path is resolved and checked at compile time so a rule
+        naming a schema the family does not ship fails the load, not the
+        first score.
+
+        Args:
+            source: The rule file, for errors.
+
+        Returns:
+            The executable.
+
+        Raises:
+            RuleError: When the named schema is not in the configured
+                family schemas directory.
+        """
+        from ..operators.document import schema_valid
+
+        schema_path = current().schemas_dir / self.schema_name
+        if not schema_path.is_file():
+            raise RuleError(
+                f"{source}: schema {self.schema_name!r} is not in the configured "
+                f"schemas directory ({current().schemas_dir}) - the rule "
+                "could never run"
+            )
+
+        def implementation(
+            context: ArtifactContext, definition: CheckDefinition
+        ) -> CheckOutcome:
+            return schema_valid(
+                context,
+                definition,
+                document_name=self.document,
+                schema_path=schema_path,
+                required=self.required,
+            )
+
+        return implementation
+
+
+class _CliInvokeRule(BaseModel):
+    """The arguments of a `cli.invoke` rule.
+
+    Attributes:
+        argv: The arguments after the subject.
+        expect: What the invocation must do.
+        stdin: Text for the subject's stdin.
+        command: Which commands of the subject's `--describe` it wants;
+            None when it names its own.
+        each: Whether it runs once per command admitted.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    argv: list[str]
+    expect: JsonObject
+    stdin: str = ""
+    command: JsonObject | None = None
+    each: bool = False
+
+    def compiled(self) -> CheckImplementation:
+        """This rule as an executable.
+
+        A behavioural run hands every rule its subject as the context; a
+        rule run on its own, with any other context, judges the family's
+        configured subject.
+
+        Returns:
+            The executable.
+        """
+        from ..operators.cli import invoke
+        from ..operators.cli_subject import CliSubject, CommandSelector
+
+        selector = (
+            None
+            if self.command is None
+            else CommandSelector.model_validate(self.command)
         )
 
-    def implementation(
-        context: ArtifactContext, definition: CheckDefinition
-    ) -> CheckOutcome:
-        return schema_valid(
-            context,
-            definition,
-            document_name=document_name,
-            schema_path=schema_path,
-            required=required,
-        )
+        def implementation(
+            context: ArtifactContext, definition: CheckDefinition
+        ) -> CheckOutcome:
+            return invoke(
+                definition,
+                argv=self.argv,
+                expect=self.expect,
+                stdin=self.stdin,
+                subject=context if isinstance(context, CliSubject) else None,
+                command=selector,
+                each=self.each,
+            )
 
-    return implementation
+        return implementation
+
+
+class _McpInvokeRule(BaseModel):
+    """The arguments of an `mcp.invoke` rule.
+
+    Attributes:
+        method: The JSON-RPC method; None for the operator's default.
+        tool: The tool name, for tools/call.
+        arguments: The tool's arguments.
+        expect: What the answer must hold.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    method: str | None = None
+    tool: str | None = None
+    arguments: JsonObject = Field(default_factory=dict)
+    expect: JsonObject
+
+    def compiled(self) -> CheckImplementation:
+        """This rule as an executable.
+
+        Returns:
+            The executable.
+        """
+        from ..operators.mcp import METHOD_TOOLS_CALL, invoke
+
+        def implementation(
+            context: ArtifactContext, definition: CheckDefinition
+        ) -> CheckOutcome:
+            return invoke(
+                definition,
+                method=self.method or METHOD_TOOLS_CALL,
+                tool=self.tool,
+                arguments=self.arguments,
+                expect=self.expect,
+            )
+
+        return implementation
 
 
 @lru_cache(maxsize=4)
-def _format_documents(directory: str) -> tuple[dict, dict]:
-    """The rule schema and operator vocabulary, parsed once."""
+def _format_documents(directory: str) -> tuple[JsonObject, _Vocabulary]:
+    """The rule schema and operator vocabulary, parsed once.
+
+    Args:
+        directory: Where the two format documents live.
+
+    Returns:
+        The schema every rule file satisfies, and the vocabulary.
+    """
     base = Path(directory)
     rule_schema = json.loads((base / FILE_RULE_SCHEMA).read_text())
-    operators = json.loads((base / FILE_OPERATORS).read_text())
-    return rule_schema, operators
-
-
-def _compile_cli_invoke(arguments: dict, source: str) -> CheckImplementation:
-    """Compile a cli.invoke rule into an executable.
-
-    A behavioural run hands every rule its subject as the context; a rule
-    run on its own, with any other context, judges the family's
-    configured subject.
-
-    Args:
-        arguments: The rule's validated argument mapping.
-        source: The rule file, for errors.
-
-    Returns:
-        The executable.
-    """
-    from ..operators.cli import invoke
-    from ..operators.cli_subject import CliSubject, CommandSelector
-
-    argv: list[str] = list(arguments[KEY_ARGV])
-    expect: dict = arguments[KEY_EXPECT]
-    stdin: str = arguments.get(KEY_STDIN, "")
-    selector = (
-        CommandSelector.model_validate(arguments[KEY_COMMAND])
-        if KEY_COMMAND in arguments
-        else None
-    )
-    each: bool = arguments.get(KEY_EACH, False)
-
-    def implementation(
-        context: ArtifactContext, definition: CheckDefinition
-    ) -> CheckOutcome:
-        return invoke(
-            definition,
-            argv=argv,
-            expect=expect,
-            stdin=stdin,
-            subject=context if isinstance(context, CliSubject) else None,
-            command=selector,
-            each=each,
-        )
-
-    return implementation
-
-
-def _compile_mcp_invoke(arguments: dict, source: str) -> CheckImplementation:
-    """Compile an mcp.invoke rule into an executable.
-
-    Args:
-        arguments: The rule's validated argument mapping.
-        source: The rule file, for errors.
-
-    Returns:
-        The executable.
-    """
-    from ..operators.mcp import METHOD_TOOLS_CALL, invoke
-
-    method: str = arguments.get(KEY_METHOD, METHOD_TOOLS_CALL)
-    tool: str | None = arguments.get(KEY_TOOL)
-    tool_arguments: dict = arguments.get(KEY_ARGUMENTS, {})
-    expect: dict = arguments[KEY_EXPECT]
-
-    def implementation(
-        context: ArtifactContext, definition: CheckDefinition
-    ) -> CheckOutcome:
-        return invoke(
-            definition,
-            method=method,
-            tool=tool,
-            arguments=tool_arguments,
-            expect=expect,
-        )
-
-    return implementation
+    vocabulary = _Vocabulary.model_validate_json((base / FILE_OPERATORS).read_text())
+    return rule_schema, vocabulary
 
 
 def load_rules(
@@ -331,8 +427,7 @@ def load_rules(
     if rules_dir is None:
         rules_dir = current().rules_dir
 
-    rule_schema, operators_document = _format_documents(str(policy_dir))
-    operators: dict = operators_document[KEY_OPERATORS]
+    rule_schema, vocabulary = _format_documents(str(policy_dir))
     rule_validator = jsonschema.Draft7Validator(rule_schema)
 
     if active_ids is not None:
@@ -350,7 +445,14 @@ def load_rules(
         if errors:
             raise RuleError(f"{source}: {errors[0].message}")
 
-        check_id: str = document[KEY_CHECK]
+        try:
+            rule_file = _RuleFile.model_validate(document)
+        except ValidationError as error:
+            # The schemas admit any value to compare with, and YAML writes
+            # some that JSON can't, such as a date: nothing a subject prints
+            # could ever equal one.
+            raise RuleError(f"{source}: {error}") from error
+        check_id = rule_file.check
         if check_id != path.stem:
             raise RuleError(
                 f"{source}: file is named {path.stem} but declares "
@@ -364,17 +466,16 @@ def load_rules(
         if check_id in rules:
             raise RuleError(f"{source}: duplicate rule for {check_id}")
 
-        rule_block: dict = document[KEY_RULE]
-        operator: str = rule_block[KEY_OPERATOR]
-        declared = operators.get(operator)
+        operator = _RuleHead.model_validate(rule_file.rule).operator
+        declared = vocabulary.operators.get(operator)
         if declared is None:
             raise RuleError(
                 f"{source}: operator {operator!r} is not in the "
-                f"vocabulary ({sorted(operators)}) - an unknown operator "
+                f"vocabulary ({sorted(vocabulary.operators)}) - an unknown operator "
                 "must abort the run, never skip the check"
             )
         argument_errors = sorted(
-            jsonschema.Draft7Validator(declared[KEY_ARGUMENTS]).iter_errors(rule_block),
+            jsonschema.Draft7Validator(declared.arguments).iter_errors(rule_file.rule),
             key=str,
         )
         if argument_errors:
@@ -382,14 +483,16 @@ def load_rules(
 
         binding = ""
         if operator == OPERATOR_NATIVE:
-            binding = rule_block[KEY_BINDING]
+            binding = _NativeRule.model_validate(rule_file.rule).binding
             implementation = _resolve_native(binding, source)
         elif operator == OPERATOR_CLI_INVOKE:
-            implementation = _compile_cli_invoke(rule_block, source)
+            implementation = _CliInvokeRule.model_validate(rule_file.rule).compiled()
         elif operator == OPERATOR_MCP_INVOKE:
-            implementation = _compile_mcp_invoke(rule_block, source)
+            implementation = _McpInvokeRule.model_validate(rule_file.rule).compiled()
         else:
-            implementation = _compile_schema_valid(rule_block, source)
+            implementation = _SchemaValidRule.model_validate(rule_file.rule).compiled(
+                source
+            )
 
         rules[check_id] = Rule(
             check_id=check_id,

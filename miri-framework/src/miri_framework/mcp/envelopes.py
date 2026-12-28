@@ -13,15 +13,19 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import wraps
-from typing import Any, Concatenate, ParamSpec
+from typing import Concatenate, ParamSpec, TypeVar
 
 from .envelope import DiscoveryError, DiscoveryErrorCode, Envelope, ErrorEnvelope
 
 _P = ParamSpec("_P")
-_Operation = Callable[Concatenate[Any, _P], Envelope]
+#: The provider an operation is a method of.
+_Provider = TypeVar("_Provider")
+_Operation = Callable[Concatenate[_Provider, _P], Envelope]
 
 
-def _as_envelope(operation: _Operation[_P]) -> _Operation[_P]:
+def _as_envelope(
+    operation: _Operation[_Provider, _P],
+) -> _Operation[_Provider, _P]:
     """Convert a raised contract error into its §4.3 envelope.
 
     Operations raise DiscoveryError internally so the failing condition
@@ -46,7 +50,7 @@ def _as_envelope(operation: _Operation[_P]) -> _Operation[_P]:
     """
 
     @wraps(operation)
-    def _wrapped(self: Any, *args: _P.args, **kwargs: _P.kwargs) -> Envelope:
+    def _wrapped(self: _Provider, *args: _P.args, **kwargs: _P.kwargs) -> Envelope:
         try:
             return operation(self, *args, **kwargs)
         except DiscoveryError as exc:

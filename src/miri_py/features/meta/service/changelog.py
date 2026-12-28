@@ -371,6 +371,11 @@ RELEASES: Final[tuple[Release, ...]] = (
             "score reads a TEMPLATES.json whose templates are keyed by id, "
             "the form the standard gives; it read only a list, and reported "
             "every template of a conforming index as missing from it",
+            "consume passes over an advisory source whose url isn't text; it "
+            "stopped with a validation error",
+            "conformance reports an MCP answer that isn't an object, or tool "
+            "text that isn't a string, as a violation; it stopped with an "
+            "error",
             "a gated serve tool called without a confirm token is refused "
             "with CONFIRMATION_REQUIRED, naming its plan tool; the call "
             "failed MCP's argument validation",
@@ -511,6 +516,15 @@ RELEASES: Final[tuple[Release, ...]] = (
             "GuideOnDisk.with_deprecations), the FIELD_ constants of "
             "core.mcp.confirm, and VERSIONS_FIELD and NESTED_SHAPE_FIELDS in "
             "the score checks",
+            "miri_framework also loses names its own code no longer needs: "
+            "the KEY_ constants of operators.cli and operators.mcp, seven "
+            "KEY_ constants of engine.rules (method, tool, argv, stdin, "
+            "expect, command and each), PRIMARY_CLASSES_KEY in mcp.documents, "
+            "and in consume.brief the _KEY constants, GUIDE_SECTIONS, "
+            "ITEM_TEXT_KEYS, TestDoublesDocument and declared_test_doubles "
+            "(use PublishedTestDocument.doubles). In consume.brief, "
+            "PATTERN_LEVELS and WARNING_MARKERS move from readers to "
+            "published, and CHANGE_SECTIONS and BREAKING_SECTIONS to upgrades",
         ],
     ),
 )
