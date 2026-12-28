@@ -1,0 +1,39 @@
+# Serena's settings for this repo, shared by everyone who clones it. Written by
+# `house-rules serena init`; edit it freely. Personal overrides go in
+# project.local.yml, which git ignores.
+# Every setting: https://oraios.github.io/serena/02-usage/050_configuration.html
+
+project_name: "{project_name}"
+language_servers:
+- python
+encoding: utf-8
+ignore_all_files_in_gitignore: true
+added_modes:
+- no-onboarding
+
+# Given to the agent in every session. Name the files that call Python by its
+# name as text, such as templates or plugin lists: Serena can't see those.
+initial_prompt: |
+  Before deleting or renaming a symbol, also search for its name as text with
+  s.fs.search_for_pattern.
+
+# Serena reads this part only in a checkout it trusts, which
+# `house-rules serena setup` arranges. It runs the analyser with the repo's
+# .venv first on PATH. Without that it can't resolve installed packages, and it
+# misses callers without an error.
+ls_specific_settings:
+  python:
+    ls_base_cmd:
+    - uvx
+    - -p
+    - "3.13"
+    - --from
+    - pyright==1.1.403
+    - python
+    - -c
+    - >-
+      import os;
+      os.environ["PATH"] = os.path.join(os.getcwd(), ".venv", "bin") + os.pathsep
+      + os.environ["PATH"];
+      from pyright.langserver import entrypoint;
+      entrypoint()

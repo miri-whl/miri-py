@@ -1,8 +1,30 @@
 {
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR\"/.serena/enabled ] || \"$CLAUDE_PROJECT_DIR\"/.venv/bin/house-rules serena remind || true",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR\"/.serena/enabled ] || \"$CLAUDE_PROJECT_DIR\"/.venv/bin/house-rules serena guard || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit",
+        "matcher": "Edit|Write|MultiEdit|mcp__serena__serena_repl",
         "hooks": [
           {
             "type": "command",

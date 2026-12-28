@@ -109,6 +109,14 @@ class Relayed(BaseModel):
     text: str
     origin: Origin
 
+    def as_block(self) -> TextBlock:
+        """This string as a content block of its own.
+
+        Returns:
+            The block, marked with who wrote it.
+        """
+        return TextBlock(text=self.text, origin=self.origin)
+
 
 class Relaying(BaseModel):
     """A document split by author: the server's rendering and the strings it relays.
@@ -169,5 +177,5 @@ def blocks(document: JsonObject, relaying: Relaying | None = None) -> list[TextB
         return [TextBlock(text=json.dumps(document))]
     return [
         TextBlock(text=json.dumps(relaying.rendered)),
-        *(TextBlock(text=item.text, origin=item.origin) for item in relaying.relayed),
+        *(item.as_block() for item in relaying.relayed),
     ]

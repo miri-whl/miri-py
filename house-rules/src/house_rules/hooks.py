@@ -4,7 +4,8 @@
 file as it is and as HEAD has it, with the same rules, and blocks only when a
 rule's count rose, or when the file holds more ignore comments that name no
 rule than HEAD's copy, so an edit to a file with old findings is not blocked
-for findings it didn't add. In a repo with no commit yet it has nothing to
+for findings it didn't add. A tool that names no file, such as Serena's, is
+judged by the files it has just written. In a repo with no commit yet it has nothing to
 compare with, so it stays silent and leaves the file to `check`.
 
 `hook stop` runs when the agent ends its turn (Stop). If a file under the
@@ -26,18 +27,20 @@ from __future__ import annotations
 import json
 import shlex
 import subprocess
+import time
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from house_rules.catalog import load_rule_set
+from house_rules.catalog import RuleSet, load_rule_set
 from house_rules.check import bare_problem, evaluate, with_base
 from house_rules.config import Settings, find_root, load_settings
 from house_rules.constants import (
     EXIT_OK,
     HOOK_BLOCK,
+    JUST_EDITED_SECONDS,
     STOP_TAIL_LINES,
     TEXT_ENCODING,
     HookMode,
@@ -171,32 +174,77 @@ def edit(hook_input: HookInput) -> HookOutcome:
         Exit 2 with each risen rule's new findings and each new bare
         comment, else exit 0. With no commit to compare with, exit 0.
     """
-    if hook_input.file_path is None:
-        return HookOutcome()
     root = find_root(hook_input.cwd)
     settings = load_settings(root)
     rule_set = load_rule_set(settings)
-    path = (hook_input.cwd / hook_input.file_path).resolve()
-    if not rule_set.active or not path.is_file():
-        return HookOutcome()
-    try:
-        relative = path.relative_to(root.resolve()).as_posix()
-    except ValueError:
-        return HookOutcome()
     head = commit_of(root, HEAD)
-    if head is None or not settings.is_scanned(relative):
+    if not rule_set.active or head is None:
         return HookOutcome()
-    now = scan_file(settings, rule_set, root, relative)
-    now_text = path.read_text(encoding=TEXT_ENCODING, errors="replace")
-    text = file_at(root, head, relative)
-    before = scan_copies(settings, rule_set, {relative: text}) if text else []
-    report = _risen(relative, now.findings, before, now_text, text or "")
-    if now.scanned:
-        added = _new_bare(relative, now_text, text)
-        report += [bare_problem(ignore) for ignore in added]
+    report = [
+        line
+        for relative in _edited_files(root, hook_input)
+        if settings.is_scanned(relative)
+        for line in _added(settings, rule_set, head, relative)
+    ]
     if not report:
         return HookOutcome()
     return HookOutcome(code=HOOK_BLOCK, stderr="\n".join([*report, _EDIT_ADVICE]))
+
+
+def _edited_files(root: Path, hook_input: HookInput) -> list[str]:
+    """The files the tool call edited.
+
+    Edit and Write name theirs. A tool that edits through code, such as
+    Serena's REPL, names none, so those are the files that differ from HEAD
+    and were written just now.
+
+    Args:
+        root: The repo root.
+        hook_input: The hook's input.
+
+    Returns:
+        Their paths relative to the root; none for a file outside it.
+    """
+    if hook_input.file_path is None:
+        since = time.time() - JUST_EDITED_SECONDS
+        return [
+            relative
+            for relative in _changed_files(root) or []
+            if (root / relative).is_file()
+            and (root / relative).stat().st_mtime >= since
+        ]
+    path = (hook_input.cwd / hook_input.file_path).resolve()
+    if not path.is_file() or not path.is_relative_to(root.resolve()):
+        return []
+    return [path.relative_to(root.resolve()).as_posix()]
+
+
+def _added(
+    settings: Settings, rule_set: RuleSet, head: str, relative: str
+) -> list[str]:
+    """What one file has now that HEAD's copy lacks.
+
+    Args:
+        settings: The repo's settings.
+        rule_set: The rules that apply.
+        head: The commit HEAD names.
+        relative: The file, relative to the repo root.
+
+    Returns:
+        The report's lines; empty when the edit added nothing.
+    """
+    now = scan_file(settings, rule_set, settings.root, relative)
+    now_text = (settings.root / relative).read_text(
+        encoding=TEXT_ENCODING, errors="replace"
+    )
+    text = file_at(settings.root, head, relative)
+    before = scan_copies(settings, rule_set, {relative: text}) if text else []
+    report = _risen(relative, now.findings, before, now_text, text or "")
+    if now.scanned:
+        report += [
+            bare_problem(ignore) for ignore in _new_bare(relative, now_text, text)
+        ]
+    return report
 
 
 def _risen(

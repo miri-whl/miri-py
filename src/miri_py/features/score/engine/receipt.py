@@ -42,7 +42,12 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from miri_framework.reporting.lint_report import LintReport
+from miri_framework.reporting.lint_report import (
+    LintReport,
+    ReportChecklist,
+    ReportLinter,
+    RunRecord,
+)
 
 from ....core.json_types import JsonObject
 
@@ -104,6 +109,18 @@ class ReceiptTool(BaseModel):
     name: str
     version: str
 
+    @classmethod
+    def from_linter(cls, linter: ReportLinter) -> ReceiptTool:
+        """The tool block for the linter a report names.
+
+        Args:
+            linter: The report's linter block.
+
+        Returns:
+            Its name and version.
+        """
+        return cls(name=linter.name, version=linter.version)
+
 
 class ReceiptChecklist(BaseModel):
     """The check definitions the result was scored against.
@@ -119,6 +136,22 @@ class ReceiptChecklist(BaseModel):
     standard_version: str
     checklist_version: str
     checks_commit_sha: str
+
+    @classmethod
+    def from_checklist(cls, checklist: ReportChecklist) -> ReceiptChecklist:
+        """The checklist block for the one a report was scored against.
+
+        Args:
+            checklist: The report's checklist block.
+
+        Returns:
+            Its versions and the commit of its definitions.
+        """
+        return cls(
+            standard_version=checklist.standard_version,
+            checklist_version=checklist.checklist_version,
+            checks_commit_sha=checklist.checks_commit_sha,
+        )
 
 
 class ReceiptRun(BaseModel):
@@ -137,6 +170,23 @@ class ReceiptRun(BaseModel):
     network: bool
     previous_releases: int
     capabilities: str
+
+    @classmethod
+    def from_run(cls, run: RunRecord) -> ReceiptRun:
+        """The run block for what a report's run could see.
+
+        Args:
+            run: The report's run record.
+
+        Returns:
+            Its capabilities, and the line that sums them up.
+        """
+        return cls(
+            execution=run.execution,
+            network=run.network,
+            previous_releases=run.previous_releases,
+            capabilities=run.describe(),
+        )
 
 
 class ReceiptResult(BaseModel):
@@ -165,6 +215,28 @@ class ReceiptResult(BaseModel):
     core_conforming: bool
     must_failures: list[str]
     unassessed_musts: int
+
+    @classmethod
+    def from_report(cls, report: LintReport) -> ReceiptResult:
+        """The claim a report supports.
+
+        Args:
+            report: The scored report.
+
+        Returns:
+            Its scores, the MUSTs that failed and how many went unassessed.
+        """
+        scores = report.scores
+        return cls(
+            conformance=scores.conformance,
+            effective_denominator=scores.effective_denominator,
+            grade=scores.grade,
+            health=scores.health,
+            is_conforming=scores.is_conforming,
+            core_conforming=scores.core_conforming,
+            must_failures=list(report.must_failures),
+            unassessed_musts=scores.undetermined,
+        )
 
 
 class ReceiptBinding(BaseModel):
@@ -229,30 +301,11 @@ class ConformanceReceipt(BaseModel):
         Returns:
             The receipt.
         """
-        scores = report.scores
         return cls(
-            tool=ReceiptTool(name=report.linter.name, version=report.linter.version),
-            checklist=ReceiptChecklist(
-                standard_version=report.checklist.standard_version,
-                checklist_version=report.checklist.checklist_version,
-                checks_commit_sha=report.checklist.checks_commit_sha,
-            ),
-            run=ReceiptRun(
-                execution=report.run.execution,
-                network=report.run.network,
-                previous_releases=report.run.previous_releases,
-                capabilities=report.run.describe(),
-            ),
-            result=ReceiptResult(
-                conformance=scores.conformance,
-                effective_denominator=scores.effective_denominator,
-                grade=scores.grade,
-                health=scores.health,
-                is_conforming=scores.is_conforming,
-                core_conforming=scores.core_conforming,
-                must_failures=list(report.must_failures),
-                unassessed_musts=scores.undetermined,
-            ),
+            tool=ReceiptTool.from_linter(report.linter),
+            checklist=ReceiptChecklist.from_checklist(report.checklist),
+            run=ReceiptRun.from_run(report.run),
+            result=ReceiptResult.from_report(report),
             binds_to=ReceiptBinding(algorithm=DIGEST_ALGORITHM, value=binds_to),
             generated_at=report.generated_at,
         )
@@ -316,6 +369,30 @@ class ReceiptVerdict(BaseModel):
             f"{self.checklist_sha[:12]} with {self.capabilities}"
         )
 
+    @classmethod
+    def from_receipt(cls, receipt: ConformanceReceipt, actual: str) -> ReceiptVerdict:
+        """The verdict on a readable receipt.
+
+        Args:
+            receipt: The receipt the wheel carries.
+            actual: The digest of the wheel's contents today.
+
+        Returns:
+            The claim, and whether it binds to these contents.
+        """
+        claimed = receipt.binds_to.value
+        return cls(
+            present=True,
+            parsed=True,
+            binds=bool(claimed) and claimed == actual,
+            checklist_sha=receipt.checklist.checks_commit_sha,
+            capabilities=receipt.run.capabilities,
+            conformance=receipt.result.conformance,
+            denominator=receipt.result.effective_denominator,
+            grade=receipt.result.grade,
+            reason="" if claimed == actual else "content digest differs",
+        )
+
 
 def verify_receipt(record_text: str, raw_receipt: str | None) -> ReceiptVerdict:
     """Check a wheel's receipt against the wheel it travelled in.
@@ -348,19 +425,7 @@ def verify_receipt(record_text: str, raw_receipt: str | None) -> ReceiptVerdict:
             if path.endswith(RECEIPT_FILENAME) or path.endswith("/RECORD")
         ),
     )
-    claimed = receipt.binds_to.value
-    verdict = ReceiptVerdict(
-        present=True,
-        parsed=True,
-        binds=bool(claimed) and claimed == actual,
-        checklist_sha=receipt.checklist.checks_commit_sha,
-        capabilities=receipt.run.capabilities,
-        conformance=receipt.result.conformance,
-        denominator=receipt.result.effective_denominator,
-        grade=receipt.result.grade,
-        reason="" if claimed == actual else "content digest differs",
-    )
-    return verdict
+    return ReceiptVerdict.from_receipt(receipt, actual)
 
 
 def _first_problem(error: ValidationError) -> str:

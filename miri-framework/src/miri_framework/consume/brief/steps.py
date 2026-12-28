@@ -19,7 +19,8 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..vocabulary import TaskId, Vehicle
+from ..models import StepOutcome
+from ..vocabulary import RetrievalMode, SkipReason, StepStatus, TaskId, Vehicle
 
 MAX_VERIFIED_SYMBOLS: Final[int] = 12
 
@@ -68,6 +69,47 @@ class StepSpec(BaseModel):
             True when the step can be attempted at all.
         """
         return self.vehicle in HELD_VEHICLES
+
+    def skipped(self, reason: SkipReason, detail: str = "") -> StepOutcome:
+        """Record that this step did not run.
+
+        Args:
+            reason: Why, from the map's closed set.
+            detail: A non-normative note. Nothing branches on it.
+
+        Returns:
+            The skipped outcome.
+        """
+        return StepOutcome(
+            task=self.task,
+            ordinal=self.ordinal,
+            purpose=self.purpose,
+            vehicle=self.vehicle,
+            status=StepStatus.SKIPPED,
+            skip_reason=reason,
+            retrieval=RetrievalMode.NOT_RETRIEVED,
+            detail=detail,
+        )
+
+    def performed(self, retrieval: RetrievalMode, detail: str = "") -> StepOutcome:
+        """Record that this step ran.
+
+        Args:
+            retrieval: How much of the document it took.
+            detail: A short note for the reader.
+
+        Returns:
+            The performed outcome.
+        """
+        return StepOutcome(
+            task=self.task,
+            ordinal=self.ordinal,
+            purpose=self.purpose,
+            vehicle=self.vehicle,
+            status=StepStatus.PERFORMED,
+            retrieval=retrieval,
+            detail=detail,
+        )
 
 
 # Consumption Map §3, transcribed. Order within a task is the map's order.

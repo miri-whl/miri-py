@@ -16,6 +16,11 @@ some-rule = ["src/boundary.py"]
 
 [hooks]
 stop-also = ["poetry run mypy src"]  # run by `hook stop` after `check`
+
+[serena]                             # the answer `serena check` expects
+method = "Report/render"
+file = "src/app/report.py"
+caller = "src/app/cli.py"
 ```
 
 A repo with no file gets the defaults: the whole repo, no local rules and
@@ -48,6 +53,7 @@ from house_rules.constants import (
     CeilingKey,
     ConfigKey,
     HooksKey,
+    SerenaKey,
 )
 
 _KNOWN_KEYS: Final[frozenset[str]] = frozenset(ConfigKey)
@@ -96,6 +102,21 @@ class Ceiling:
 
 
 @dataclass(frozen=True)
+class KnownCall:
+    """A call the repo knows of, which a working Serena must find.
+
+    Attributes:
+        method: The method, as `Class/method`.
+        file: The file that defines it, relative to the root.
+        caller: Another file that calls it, relative to the root.
+    """
+
+    method: str
+    file: str
+    caller: str
+
+
+@dataclass(frozen=True)
 class Settings:
     """What one repo's `house-rules.toml` says, or the defaults without one.
 
@@ -108,6 +129,7 @@ class Settings:
         ceilings: Each rule's ceiling, by id.
         exempt: Paths or globs whose findings each rule leaves out, by id.
         stop_also: Commands `hook stop` runs after `check`.
+        known_call: The call `serena check` asks about, or None.
     """
 
     root: Path
@@ -118,6 +140,7 @@ class Settings:
     ceilings: Mapping[str, Ceiling] = field(default_factory=dict)
     exempt: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     stop_also: tuple[str, ...] = ()
+    known_call: KnownCall | None = None
 
     @property
     def file(self) -> Path:
@@ -306,7 +329,39 @@ def load_settings(root: Path) -> Settings:
             for rule_id, value in _table(table, ConfigKey.EXEMPT).items()
         },
         stop_also=_strings(hooks.get(HooksKey.STOP_ALSO, []), HooksKey.STOP_ALSO),
+        known_call=_known_call(root, _table(table, ConfigKey.SERENA)),
     )
+
+
+def _known_call(root: Path, table: Mapping[str, object]) -> KnownCall | None:
+    """Read the `[serena]` table.
+
+    Args:
+        root: The repo root.
+        table: The parsed table, empty when the file has none.
+
+    Returns:
+        The call it names, or None without a table.
+
+    Raises:
+        ConfigError: A key is missing, unknown or not text, or a file it names
+            doesn't exist.
+    """
+    if not table:
+        return None
+    if set(table) != set(SerenaKey):
+        raise ConfigError(
+            f"{CONFIG_FILE}: [{ConfigKey.SERENA}] needs {', '.join(SerenaKey)}, "
+            "and nothing else"
+        )
+    method, file, caller = _strings([table[key] for key in SerenaKey], ConfigKey.SERENA)
+    missing = [path for path in (file, caller) if not (root / path).is_file()]
+    if missing:
+        raise ConfigError(
+            f"{CONFIG_FILE}: [{ConfigKey.SERENA}] names {missing[0]}, "
+            "which does not exist"
+        )
+    return KnownCall(method=method, file=file, caller=caller)
 
 
 def _table(table: Mapping[str, object], key: str) -> Mapping[str, object]:

@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from miri_framework.cli.output import ErrorCode
 
 from ....core.service import NullProgressSink, ProgressSink, ServiceError
+from ....core.validation_models import IssueCounts
 from ..engine.validator import MiriValidator, ValidationResult
 
 PROGRESS_RUNNING: Final[str] = "Running validation..."
@@ -114,6 +115,22 @@ class ValidationSummary(BaseModel):
     warning_count: int = Field(default=0, ge=0)
     suggestion_count: int = Field(default=0, ge=0)
 
+    @classmethod
+    def from_counts(cls, counts: IssueCounts) -> ValidationSummary:
+        """The summary of a run's issue counts.
+
+        Args:
+            counts: How many issues the run found, by severity.
+
+        Returns:
+            The same counts under their published names.
+        """
+        return cls(
+            error_count=counts.errors,
+            warning_count=counts.warnings,
+            suggestion_count=counts.suggestions,
+        )
+
 
 class ValidationPayload(BaseModel):
     """Machine payload for `miri validate`."""
@@ -140,7 +157,6 @@ class ValidationPayload(BaseModel):
         Returns:
             The payload `miri validate --json` publishes.
         """
-        counts = result.counts()
         return cls(
             scope=scope,
             is_compliant=result.is_compliant,
@@ -148,11 +164,7 @@ class ValidationPayload(BaseModel):
             errors=list(result.error_messages()),
             warnings=list(result.warning_messages()),
             suggestions=list(result.suggestions),
-            summary=ValidationSummary(
-                error_count=counts.errors,
-                warning_count=counts.warnings,
-                suggestion_count=counts.suggestions,
-            ),
+            summary=ValidationSummary.from_counts(result.counts()),
         )
 
 

@@ -386,6 +386,22 @@ class ReportOutcome(ReportModel):
             else None,
         )
 
+    def is_failed(self) -> bool:
+        """Whether the check found violations.
+
+        Returns:
+            True for a failure.
+        """
+        return self.status is WireStatus.FAIL
+
+    def is_skipped(self) -> bool:
+        """Whether the check did not run; `skip_reason` says why.
+
+        Returns:
+            True for a skip.
+        """
+        return self.status is WireStatus.SKIPPED
+
 
 class RunRecord(ReportModel):
     """What this particular run was able to see.

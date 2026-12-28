@@ -33,9 +33,6 @@ from miri_framework.mcp.documents import (
 )
 from miri_framework.mcp.envelope import (
     DEFAULT_GRAPH_DEPTH,
-    MAX_GRAPH_NODES,
-    MAX_INDEX_ENTRIES,
-    MAX_PATTERN_ENTRIES,
     AbsentEnvelope,
     ApiIndexEntry,
     ApiIndexEnvelope,
@@ -160,12 +157,7 @@ class DerivedViews(_ServesDocuments):
         except ValidationError:
             slice_ = _UsagePatternsSlice()
         if slice_.patterns is None:
-            return AbsentEnvelope(
-                package=document_envelope.package,
-                purl=document_envelope.purl,
-                name=DOC_USAGE_PATTERNS,
-                reason="usage-patterns.json declares no patterns",
-            )
+            return document_envelope.declares_no("patterns")
 
         needle = (query or "").lower()
         # The pattern is carried WHOLE (§3.7); only the filter decision is
@@ -182,14 +174,7 @@ class DerivedViews(_ServesDocuments):
                 selected.append((fields.sort_key(), raw))
         selected.sort(key=lambda pair: pair[0])
         chosen = [raw for _, raw in selected]
-        return PatternsEnvelope(
-            package=document_envelope.package,
-            purl=document_envelope.purl,
-            matched=len(chosen),
-            cap=MAX_PATTERN_ENTRIES,
-            patterns=chosen[:MAX_PATTERN_ENTRIES],
-            purl_mismatch=document_envelope.purl_mismatch,
-        )
+        return PatternsEnvelope.from_document(document_envelope, chosen)
 
     @_as_envelope
     def graph(
@@ -232,26 +217,11 @@ class DerivedViews(_ServesDocuments):
         try:
             graph = _ApiGraphSlice.model_validate(document_envelope.document)
         except ValidationError:
-            return AbsentEnvelope(
-                package=document_envelope.package,
-                purl=document_envelope.purl,
-                name=DOC_API_GRAPH,
-                reason="api-graph.json declares no graph",
-            )
+            return document_envelope.declares_no("graph")
 
         hops = depth or DEFAULT_GRAPH_DEPTH
         found = graph.neighbourhood(symbol, hops)
-        return GraphEnvelope(
-            package=document_envelope.package,
-            purl=document_envelope.purl,
-            symbol=symbol,
-            matched=found.matched,
-            cap=MAX_GRAPH_NODES,
-            depth=hops,
-            nodes=found.node_map(),
-            edges=found.edge_list(),
-            purl_mismatch=document_envelope.purl_mismatch,
-        )
+        return GraphEnvelope.from_document(document_envelope, symbol, hops, found)
 
     @_as_envelope
     def api_index(
@@ -294,12 +264,7 @@ class DerivedViews(_ServesDocuments):
         except ValidationError:
             manifest = _ManifestSlice()
         if manifest.api_index is None:
-            return AbsentEnvelope(
-                package=manifest_envelope.package,
-                purl=manifest_envelope.purl,
-                name=DOC_SDK_MANIFEST,
-                reason="sdk-manifest.json declares no api_index",
-            )
+            return manifest_envelope.declares_no("api_index")
 
         needle = (query or "").lower()
         # Scanned once for the whole view, not per entry. Only where
@@ -311,16 +276,10 @@ class DerivedViews(_ServesDocuments):
         for symbol, candidate in manifest.ordered_entries().items():
             if not candidate.matches(needle, symbol):
                 continue
-            entries[symbol] = ApiIndexEntry(
-                type=candidate.type,
-                purpose=candidate.purpose,
-                signature=candidate.signature or None,
-                file=candidate.file or None,
-                signature_disputed=signature_disputed(
-                    scan, symbol, candidate.signature or "", candidate.file or ""
-                ),
-                matched_member=candidate.matched_member(needle, symbol),
+            disputed = signature_disputed(
+                scan, symbol, candidate.signature or "", candidate.file or ""
             )
+            entries[symbol] = candidate.routed(needle, symbol, disputed)
         # NOTE: how many matched and how many the index holds cannot be
         # published. §4.1 reserves the envelope's top-level keys and
         # A consumer team reported that `truncated: true, cap: 25`
@@ -334,14 +293,4 @@ class DerivedViews(_ServesDocuments):
         #
         # `reason` is still "free text for humans; consumers MUST NOT
         # branch on it", so it remains no slot an agent may act on.
-        selected = len(entries)
-        if selected > MAX_INDEX_ENTRIES:
-            entries = dict(list(entries.items())[:MAX_INDEX_ENTRIES])
-        return ApiIndexEnvelope(
-            package=manifest_envelope.package,
-            purl=manifest_envelope.purl,
-            matched=selected,
-            cap=MAX_INDEX_ENTRIES,
-            entries=entries,
-            purl_mismatch=manifest_envelope.purl_mismatch,
-        )
+        return ApiIndexEnvelope.from_document(manifest_envelope, entries)

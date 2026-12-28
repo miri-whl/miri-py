@@ -713,9 +713,14 @@ develop = true
 
 [package.dependencies]
 ast-grep-cli = "0.51.4"
+click = {version = ">=8.1", optional = true}
+pyrefly = {version = "1.5.3", optional = true}
+PyYAML = {version = ">=6", optional = true}
 
 [package.extras]
-dev = ["PyYAML (>=6)", "build (>=1.2)", "mypy (>=1.10)", "pytest (>=7)", "ruff (==0.6.9)", "types-PyYAML (>=6)"]
+dev = ["PyYAML (>=6)", "build (>=1.2)", "house-rules[refactor,serena]", "mypy (>=1.10)", "pytest (>=7)", "ruff (==0.6.9)", "types-PyYAML (>=6)"]
+refactor = ["click (>=8.1)", "pyrefly (==1.5.3)"]
+serena = ["PyYAML (>=6)", "click (>=8.1)"]
 
 [package.source]
 type = "directory"
@@ -1847,6 +1852,29 @@ files = [
 ]
 
 [[package]]
+name = "pyrefly"
+version = "1.5.3"
+description = "A fast type checker and language server for Python with powerful IDE features"
+optional = false
+python-versions = ">=3.8"
+groups = ["dev"]
+files = [
+    {file = "pyrefly-1.5.3-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:906d8eef3c02c3b0663755208acf60ef289a5191d7cadfc77e06b88f580fa65d"},
+    {file = "pyrefly-1.5.3-py3-none-macosx_11_0_arm64.whl", hash = "sha256:7851870a932bac8d3db37ffc3da56ed3a817c9a577bbb3cd6a36d1ec3687b116"},
+    {file = "pyrefly-1.5.3-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1ab1da13f0d66deea53fec30bdf5c03de6f5e3be3f9c077ac872f6abb3c6e1e0"},
+    {file = "pyrefly-1.5.3-py3-none-manylinux2014_armv7l.manylinux_2_17_armv7l.whl", hash = "sha256:8d9d3a382be3fb1b8ee848b478060deff54535e3e14361af17f6f16180d31d98"},
+    {file = "pyrefly-1.5.3-py3-none-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:7ded0a0a4250291294d16d4225e8174e9a8a9bb29138a3f525196af164b0f41b"},
+    {file = "pyrefly-1.5.3-py3-none-manylinux2014_ppc64le.manylinux_2_17_ppc64le.whl", hash = "sha256:e830cf67e7be15bb5f7a055738187f8b3341c6240c659b2d7ae98ea8797f3268"},
+    {file = "pyrefly-1.5.3-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:207bd2875664e8c124c6dad1d1b5dbba2455b5a3e66a88aa615ff80ef7d22ed6"},
+    {file = "pyrefly-1.5.3-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:b994bf9150c8c58e83e9db77b8e3d4e1bf575a44685c2244ed27c80680680952"},
+    {file = "pyrefly-1.5.3-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:e36ce20f738b7a05636ad882ff09ec13cba34721fd2f2ab99be73e2d1e28311c"},
+    {file = "pyrefly-1.5.3-py3-none-win32.whl", hash = "sha256:fb4a33d566a6bcb577916d8867aa2401180cdadadb9768a9a86271f08d70b2a5"},
+    {file = "pyrefly-1.5.3-py3-none-win_amd64.whl", hash = "sha256:329ccda2802749d3cf4f5c8692bba9fed4f2a0d357fb3cec30f4643678d136ef"},
+    {file = "pyrefly-1.5.3-py3-none-win_arm64.whl", hash = "sha256:1d0b64b3234e708377c7adf5a6d6de723a62fb95c8c2dc01f5626f03b1202ebd"},
+    {file = "pyrefly-1.5.3.tar.gz", hash = "sha256:c4d1b56227559f45424cd6765da155556468989c040d5a49a282ac23e2f73612"},
+]
+
+[[package]]
 name = "pytest"
 version = "7.4.4"
 description = "pytest: simple powerful testing with Python"
@@ -2612,4 +2640,4 @@ mcp = ["mcp"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11"
-content-hash = "93d232f87f1c79ffccb31ac6a25ad78aed6f9bf3780730d6f1aa3f80bfe75441"
+content-hash = "1ae04916931624f7773583a435676a30b6faa893a542fc025e989bf4d1f0896a"

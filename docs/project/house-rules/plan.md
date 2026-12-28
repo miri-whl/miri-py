@@ -72,6 +72,8 @@ The owner answered the open questions the same day:
 6. **No driver or mypy plugin yet.** The first release ships ast-grep rules and ceilings. A driver (class index,
    type queries, cross-file joins) or a mypy plugin is added only when a rule for one of the three repos can't be
    written without it. mypy's plugin interface can change between versions, so it waits for a rule that needs it.
+   On December 27 the owner added refactoring commands to the package, built on Pyrefly behind an optional extra.
+   [The Serena plan](../serena/plan.md) describes them. The rules still use ast-grep alone.
 7. **Switch order.** H2 keeps the order below, starting with `raw-json-dict` at 0.
 8. **Ceilings.** Each repo keeps them in `house-rules.toml` at its root, not in `pyproject.toml`.
 9. **Ignore comments.** A finding under `# ast-grep-ignore: <id>` is left out of the count and listed in the

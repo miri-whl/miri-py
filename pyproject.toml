@@ -130,7 +130,7 @@ basedpyright = "^1.40.3"
 # Installed from the working copy, so this repo's gates run the rules as they
 # are on the branch. It is its own wheel and not one of the packages miri-py
 # ships ([tool.poetry] packages above).
-house-rules = {path = "house-rules", develop = true}
+house-rules = {path = "house-rules", develop = true, extras = ["refactor", "serena"]}
 
 [tool.poetry.group.docs.dependencies]
 mkdocs = "^1.6.0"
@@ -329,6 +329,7 @@ select = [
     "ANN",  # flake8-annotations (excluding ANN101, ANN102)
     "S",    # flake8-bandit
     "C4",   # flake8-comprehensions
+    "C901", # mccabe complexity, capped in [tool.ruff.lint.mccabe]
 ]
 ignore = [
     "E203",    # whitespace before ':'
@@ -363,6 +364,12 @@ exclude = [
     # Not source. See archive/README.md.
     "archive",
 ]
+
+[tool.ruff.lint.mccabe]
+# A ceiling, held at the most complex function in the repo today: `_place`
+# in miri_framework/mcp/inheritance.py. Lower it when that one is split, and
+# never raise it. Ruff's own default is 10.
+max-complexity = 23
 
 [tool.ruff.lint.per-file-ignores]
 # Package __init__ files re-export their public API.

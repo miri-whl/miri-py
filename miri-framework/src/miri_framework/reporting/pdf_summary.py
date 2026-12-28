@@ -14,7 +14,7 @@ from typing import Final
 
 from ..engine.policy import get_policy
 from ..engine.registry import CheckRegistry
-from .lint_report import LintReport, WireStatus
+from .lint_report import LintReport
 from .presentation import BAR_PRECISION as BAR_PRECISION
 from .presentation import SectionBar, SectionTier, SubstanceBar
 
@@ -152,7 +152,7 @@ def _core_line(report: LintReport, registry: CheckRegistry) -> str:
     unassessed_core_must = sorted(
         entry.check_id
         for entry in report.outcomes
-        if entry.status is WireStatus.SKIPPED
+        if entry.is_skipped()
         and entry.check_id in core
         and registry.get(entry.check_id).level.initial == LEVEL_MUST_INITIAL
     )

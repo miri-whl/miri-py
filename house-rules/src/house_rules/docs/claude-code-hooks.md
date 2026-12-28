@@ -47,6 +47,10 @@ than HEAD's copy, with the message `check` gives:
 src/app.py:1: `# ast-grep-ignore` names no rule, so it hides every rule on its line. Name one: `# ast-grep-ignore: <id>`.
 ```
 
+Some tools edit files through code and name none, such as Serena's `mcp__serena__serena_repl`. Add the tool's name to
+the hook's `matcher`. The hook then judges every file that differs from HEAD and was written in the last 60 seconds,
+and leaves older changes to the Stop hook.
+
 The edit hook stays silent in a repo with no commit yet, because it has no HEAD to compare with. The Stop hook and
 `check` in CI still judge every file.
 

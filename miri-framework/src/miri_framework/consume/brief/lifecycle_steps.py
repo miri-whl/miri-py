@@ -27,25 +27,12 @@ class _Host(Protocol):
     """What these steps need from the builder they are mixed into.
 
     A mixin's `self` is whatever class took it in, so nothing checked
-    that the three members it reaches for exist, or that it called
-    them with the arguments they take. Stating the requirement here
-    puts the mixin back under the type checker without passing the
-    builder in and calling it something else.
+    that the provider it reaches for exists. Stating the requirement
+    here puts the mixin back under the type checker without passing
+    the builder in and calling it something else.
     """
 
     provider: MetadataProvider
-
-    def _skip(
-        self, spec: StepSpec, reason: SkipReason, detail: str = ""
-    ) -> StepOutcome:
-        """Record a step that did not run."""
-        ...
-
-    def _performed(
-        self, spec: StepSpec, retrieval: RetrievalMode, detail: str = ""
-    ) -> StepOutcome:
-        """Record a step that ran."""
-        ...
 
 
 class LifecycleSteps(_Host, Protocol):
@@ -67,19 +54,18 @@ class LifecycleSteps(_Host, Protocol):
             draft.record_document(
                 DocumentState(name="lifecycle.json", attribution=Attribution.ABSENT)
             )
-            return self._skip(spec, SkipReason.ABSENT)
+            return spec.skipped(SkipReason.ABSENT)
         if not isinstance(envelope, DocumentEnvelope):
             draft.record_document(
                 DocumentState(name="lifecycle.json", attribution=Attribution.UNREADABLE)
             )
-            return self._skip(spec, SkipReason.ERROR)
+            return spec.skipped(SkipReason.ERROR)
         draft.record_document(
             DocumentState(name="lifecycle.json", attribution=Attribution.PACKAGE_CLAIMS)
         )
         draft.lifecycle = _read_lifecycle(envelope, draft.purl)
         draft.lifecycle_read = True
-        return self._performed(
-            spec,
+        return spec.performed(
             RetrievalMode.WHOLE_DOCUMENT,
             draft.lifecycle.status or "no status stated",
         )
@@ -100,15 +86,13 @@ class LifecycleSteps(_Host, Protocol):
             a second, misleading `absent`.
         """
         if not draft.lifecycle_read:
-            return self._skip(spec, SkipReason.NOT_APPLICABLE)
+            return spec.skipped(SkipReason.NOT_APPLICABLE)
         if not draft.lifecycle.has_advisory_pointers():
-            return self._performed(
-                spec,
+            return spec.performed(
                 RetrievalMode.DERIVED_VIEW,
                 "no source declared — which is less information, not good news",
             )
-        return self._performed(
-            spec,
+        return spec.performed(
             RetrievalMode.DERIVED_VIEW,
             f"{len(draft.lifecycle.advisory_sources)} pointer(s), none queried",
         )
@@ -127,9 +111,9 @@ class LifecycleSteps(_Host, Protocol):
             The outcome.
         """
         if not draft.lifecycle_read:
-            return self._skip(spec, SkipReason.NOT_APPLICABLE)
+            return spec.skipped(SkipReason.NOT_APPLICABLE)
         if not draft.lifecycle.update_check:
-            return self._skip(spec, SkipReason.ABSENT)
-        return self._performed(
-            spec, RetrievalMode.DERIVED_VIEW, "pointer recorded, not resolved"
+            return spec.skipped(SkipReason.ABSENT)
+        return spec.performed(
+            RetrievalMode.DERIVED_VIEW, "pointer recorded, not resolved"
         )

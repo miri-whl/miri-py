@@ -15,7 +15,12 @@ from typing import Final, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...mcp.envelope import ApiIndexEnvelope, DocumentEnvelope, ResolveEnvelope
+from ...mcp.envelope import (
+    ApiIndexEnvelope,
+    DocumentEnvelope,
+    Resolution,
+    ResolveEnvelope,
+)
 from ...mcp.lookup import answers, rank_for
 from ...mcp.provider import MetadataProvider
 from ...mcp.reachability import ROOT_CALL
@@ -72,6 +77,160 @@ class IndexClaim(BaseModel):
     #: brief reported "the index claims X" about a name that came from
     #: the caller (reported as X5).
     indexed: bool = Field(default=False)
+
+    def pointer(self) -> DeclaredPointer:
+        """The declared file, classified for confinement and never opened.
+
+        Returns:
+            The classified pointer.
+        """
+        return DeclaredPointer.classify(self.file)
+
+    def confined_file(self) -> str:
+        """The declared file, when it stays inside the package.
+
+        The declared path is publisher-controlled text (the adversarial
+        fixture's is `../../etc/passwd`) and a finding reaches both the
+        terminal and `--json`, so carrying it unclassified would turn a
+        disagreement report into a way to print a hostile path. Where it
+        is not confined, the pointer section reports it on its own terms.
+
+        Returns:
+            The path, or "" when it is not confined.
+        """
+        if self.pointer().disposition is PointerDisposition.CONFINED:
+            return self.file
+        return ""
+
+    def disputes_the_file(self, resolution: Resolution) -> bool:
+        """Whether the source was found in a different file than declared.
+
+        A bare name can land on a different definition entirely, and
+        reporting that as `verified-present` vouches for more than was
+        checked.
+
+        Compared as paths, against the file alone. A location carries a
+        `:line` tail, so the prefix test this replaced measured the
+        declared path against text that was never a path.
+
+        Not compared at all for an inherited member: the scan reports the
+        BASE's file, deliberately, and the index names the class the
+        consumer asked about. Those differ for every inherited field in a
+        healthy package, and calling that a disagreement would make the
+        signal useless where inheritance carries the surface.
+
+        A resolution carrying no file of its own is not a disagreement
+        either. There is nothing to compare, and MIRI-CONSUMER-011 is
+        explicit that static analysis never refutes the publisher.
+
+        Args:
+            resolution: What the scan found.
+
+        Returns:
+            True when both files are known, comparable and different.
+        """
+        declared = self.confined_file()
+        return (
+            bool(declared)
+            and bool(resolution.file)
+            and not _is_inherited(resolution.member_kind or "")
+            and not same_source_file(declared, resolution.file or "")
+        )
+
+    def refused(self, name: str, offered: NearMatches) -> SymbolFinding:
+        """The finding for a query `resolve` would not look up.
+
+        Args:
+            name: What the caller asked for.
+            offered: The index names that come closest to it.
+
+        Returns:
+            An unverified finding, with somewhere to look next.
+        """
+        near_matches, total = offered
+        return SymbolFinding(
+            name=name,
+            purpose=self.purpose,
+            status=SymbolStatus.UNVERIFIED,
+            evidence="unresolvable",
+            raised_when=self.raised_when,
+            indexed=self.indexed,
+            matched_member=self.matched_member,
+            near_matches=near_matches,
+            near_matches_total=total,
+            pointer=self.pointer(),
+        )
+
+    def found(self, name: str, resolution: Resolution) -> SymbolFinding:
+        """The finding for a symbol the installed source defines.
+
+        Args:
+            name: The symbol as the index names it.
+            resolution: Where the scan found it, and how it is called.
+
+        Returns:
+            A verified finding, marked when the index named another file.
+        """
+        return SymbolFinding(
+            name=name,
+            # The PRECISE kind, not the publishable one. `kind` is
+            # omitted where §3.6.1's vocabulary cannot name the answer,
+            # so reading it here would report a class attribute as
+            # having no kind at all. This consumer ships beside the
+            # surface and understands the richer field.
+            kind=resolution.member_kind or resolution.kind or "",
+            purpose=self.purpose,
+            status=(
+                SymbolStatus.VERIFIED_ELSEWHERE
+                if self.disputes_the_file(resolution)
+                else SymbolStatus.VERIFIED_PRESENT
+            ),
+            evidence=resolution.evidence.value,
+            location=f"{resolution.file}:{resolution.line}",
+            # Carried, not discarded. This is the answer to "how do
+            # I call this", and it was computed and thrown away.
+            signature=resolution.signature or "",
+            declared_signature=self.signature,
+            raised_when=self.raised_when,
+            indexed=self.indexed,
+            definitions=resolution.definitions or 0,
+            matched_member=self.matched_member,
+            # On the VERIFIED finding above all. Only the unverified
+            # one carried it, which is the opposite of when a reader
+            # needs it: a symbol that resolved is one they are about
+            # to call, and they still have to reach the object to
+            # call it on (reported as C9).
+            reached_by=tuple(resolution.reached_by or ()),
+            declared_file=self.confined_file(),
+            pointer=self.pointer(),
+        )
+
+    def not_found(self, name: str, resolution: Resolution) -> SymbolFinding:
+        """The finding for a symbol static analysis cannot see.
+
+        Args:
+            name: The symbol as the index names it.
+            resolution: What the scan could say about it.
+
+        Returns:
+            An unverified finding. It refutes nothing, because a symbol
+            may be built at runtime (MIRI-CONSUMER-011).
+        """
+        return SymbolFinding(
+            name=name,
+            purpose=self.purpose,
+            status=SymbolStatus.UNVERIFIED,
+            evidence=resolution.evidence.value,
+            declared_signature=self.signature,
+            raised_when=self.raised_when,
+            indexed=self.indexed,
+            may_be_inherited=bool(resolution.may_be_inherited),
+            matched_member=self.matched_member,
+            member_owners=tuple(resolution.member_owners or ()),
+            near_matches=tuple(resolution.near_matches or ()),
+            reached_by=tuple(resolution.reached_by or ()),
+            pointer=self.pointer(),
+        )
 
 
 def index_entry(provider: MetadataProvider, package: str, name: str) -> IndexClaim:
@@ -161,9 +320,6 @@ def verify_symbol(
         UNVERIFIED — never reported as non-existent, because
         `not-in-source` refutes nothing (MIRI-CONSUMER-011).
     """
-    purpose = claim.purpose
-    declared_file = claim.file
-    pointer = DeclaredPointer.classify(declared_file)
     envelope = provider.resolve(package, name)
     if not isinstance(envelope, ResolveEnvelope):
         # §3.0 says a symbol is a dotted name, so `resolve` rightly
@@ -172,107 +328,10 @@ def verify_symbol(
         # query a person types first answered neither way (reported
         # as C11). The index search the surface already offers is
         # what that query wanted.
-        offered = _index_matches(provider, package, name)
-        return SymbolFinding(
-            name=name,
-            purpose=purpose,
-            status=SymbolStatus.UNVERIFIED,
-            evidence="unresolvable",
-            raised_when=claim.raised_when,
-            indexed=claim.indexed,
-            matched_member=claim.matched_member,
-            near_matches=offered.names,
-            near_matches_total=offered.total,
-            pointer=pointer,
-        )
-    resolution = envelope.resolution
-    if resolution.found:
-        found_at = f"{resolution.file}:{resolution.line}"
-        # Where the index SAID, against where it was found. A bare
-        # name can land on a different definition entirely, and
-        # reporting that as `verified-present` vouches for more
-        # than was checked.
-        #
-        # Only a CONFINED pointer is carried. The declared path is
-        # publisher-controlled text — the adversarial fixture's is
-        # `../../etc/passwd` — and this field reaches both the
-        # terminal and `--json`, so carrying it unclassified would
-        # turn a disagreement report into a way to print a hostile
-        # path. Where the pointer is not confined the pointer
-        # section already reports it, on its own terms, and the
-        # comparison is not attempted.
-        safe_declared = (
-            declared_file if pointer.disposition is PointerDisposition.CONFINED else ""
-        )
-        # Compared as paths, against the file alone. `found_at` carries
-        # a `:line` tail, so the prefix test this replaced measured the
-        # declared path against text that was never a path.
-        #
-        # Not compared at all for an inherited member: the scan reports
-        # the BASE's file, deliberately, and the index names the class
-        # the consumer asked about. Those differ for every inherited
-        # field in a healthy package, and calling that a disagreement
-        # would make the signal useless on the packages where
-        # inheritance carries the surface.
-        #
-        # A resolution carrying no file of its own is not a
-        # disagreement either. There is nothing to compare, and
-        # MIRI-CONSUMER-011 is explicit that static analysis never
-        # refutes the publisher.
-        elsewhere = (
-            bool(safe_declared)
-            and bool(resolution.file)
-            and not _is_inherited(resolution.member_kind or "")
-            and not same_source_file(safe_declared, resolution.file or "")
-        )
-        return SymbolFinding(
-            name=name,
-            # The PRECISE kind, not the publishable one. `kind` is
-            # omitted where §3.6.1's vocabulary cannot name the answer,
-            # so reading it here would report a class attribute as
-            # having no kind at all. This consumer ships beside the
-            # surface and understands the richer field.
-            kind=resolution.member_kind or resolution.kind or "",
-            purpose=purpose,
-            status=(
-                SymbolStatus.VERIFIED_ELSEWHERE
-                if elsewhere
-                else SymbolStatus.VERIFIED_PRESENT
-            ),
-            evidence=resolution.evidence.value,
-            location=found_at,
-            # Carried, not discarded. This is the answer to "how do
-            # I call this", and it was computed and thrown away.
-            signature=resolution.signature or "",
-            declared_signature=claim.signature,
-            raised_when=claim.raised_when,
-            indexed=claim.indexed,
-            definitions=resolution.definitions or 0,
-            matched_member=claim.matched_member,
-            # On the VERIFIED finding above all. Only the unverified
-            # one carried it, which is the opposite of when a reader
-            # needs it: a symbol that resolved is one they are about
-            # to call, and they still have to reach the object to
-            # call it on (reported as C9).
-            reached_by=tuple(resolution.reached_by or ()),
-            declared_file=safe_declared,
-            pointer=pointer,
-        )
-    return SymbolFinding(
-        name=name,
-        purpose=purpose,
-        status=SymbolStatus.UNVERIFIED,
-        evidence=resolution.evidence.value,
-        declared_signature=claim.signature,
-        raised_when=claim.raised_when,
-        indexed=claim.indexed,
-        may_be_inherited=bool(resolution.may_be_inherited),
-        matched_member=claim.matched_member,
-        member_owners=tuple(resolution.member_owners or ()),
-        near_matches=tuple(resolution.near_matches or ()),
-        reached_by=tuple(resolution.reached_by or ()),
-        pointer=pointer,
-    )
+        return claim.refused(name, _index_matches(provider, package, name))
+    if envelope.resolution.found:
+        return claim.found(name, envelope.resolution)
+    return claim.not_found(name, envelope.resolution)
 
 
 #: How many index names a refused query is offered. Enough to

@@ -11,6 +11,9 @@
 - `config` writes the merged sgconfig.yml into `.house-rules/build/` for the
   editor, and removes what 0.1.0's `config` left in `.house-rules/`.
 - `hook edit` and `hook stop` are the Claude Code hooks (`house_rules.hooks`).
+- `refactor` asks Pyrefly about the code and moves files, and `serena` sets
+  Serena up. Each has a command line of its own, `cli` in its folder, because it
+  needs an optional extra.
 """
 
 from __future__ import annotations
@@ -56,7 +59,9 @@ from house_rules.constants import (
     GITIGNORE_FILE,
     NO_CEILING_TEXT,
     NOT_COUNTED_TEXT,
+    REFACTOR_EXTRA,
     RULE_PAGE_COMMAND,
+    SERENA_EXTRA,
     TEXT_ENCODING,
     Command,
     HookMode,
@@ -73,6 +78,13 @@ _RENDERERS: Final[Mapping[OutputFormat, Callable[[Report, bool], str]]] = {
     OutputFormat.GITHUB: lambda report, every: render_github(report, every=every),
     OutputFormat.JSON: lambda report, _every: render_json(report),
 }
+#: The commands with a command line of their own, and the extra each one needs.
+_TOOLS: Final[Mapping[Command, str]] = {
+    Command.REFACTOR: REFACTOR_EXTRA,
+    Command.SERENA: SERENA_EXTRA,
+}
+#: What those extras install that the command lines import.
+_EXTRA_MODULES: Final[frozenset[str]] = frozenset({"click", "yaml"})
 _COLUMNS: Final[tuple[str, ...]] = (
     "RULE",
     "ORIGIN",
@@ -152,6 +164,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     hook = commands.add_parser(Command.HOOK, help="a Claude Code hook")
     hook.add_argument("mode", choices=[str(mode) for mode in HookMode])
+    # Listed here for `--help`; `main` hands it over before this parser runs.
+    commands.add_parser(
+        Command.REFACTOR,
+        help="find uses, list a class's family, or move a file "
+        f"(needs the `{REFACTOR_EXTRA}` extra)",
+    )
+    commands.add_parser(
+        Command.SERENA,
+        help="set Serena up for a repo and a checkout "
+        f"(needs the `{SERENA_EXTRA}` extra)",
+    )
     return parser
 
 
@@ -165,7 +188,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         0 when it passed, 1 when `check` failed, 2 on an error the runner
         could not get past. A hook returns 0 or 2 as Claude Code reads them.
     """
-    arguments = _parser().parse_args(argv)
+    given = list(sys.argv[1:] if argv is None else argv)
+    tool = next((one for one in _TOOLS if given[:1] == [one]), None)
+    if tool is not None:
+        return _tool(tool, given[1:])
+    arguments = _parser().parse_args(given)
     command = Command(arguments.command)
     if command is Command.HOOK:
         return _hook(HookMode(arguments.mode))
@@ -184,6 +211,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (ConfigError, GitError, ScanError) as error:
         print(f"{DIST_NAME}: {error}", file=sys.stderr)
         return EXIT_ERROR
+
+
+def _tool(command: Command, arguments: list[str]) -> int:
+    """Hand over to a tool's own command line, if its extra is installed.
+
+    Args:
+        command: The tool.
+        arguments: What follows its name.
+
+    Returns:
+        Its exit code, or 2 when its extra is missing.
+    """
+    try:
+        if command is Command.SERENA:
+            from house_rules.serena.cli import run
+        else:
+            from house_rules.refactor.cli import run
+    except ModuleNotFoundError as error:
+        if error.name not in _EXTRA_MODULES:
+            raise
+        print(
+            f"{DIST_NAME}: `{command}` needs an extra; install "
+            f"{DIST_NAME}[{_TOOLS[command]}]",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
+    return run(arguments)
 
 
 def _check(output: OutputFormat, base: str | None, every: bool) -> int:

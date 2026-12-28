@@ -94,6 +94,13 @@ Docs, guides, README files and blog posts are checked with arghos. Load the `pro
 prose (it holds the commands, the thresholds and `writing-rules.md`), `docs-site-check` before auditing or reworking
 the MkDocs site, and `rewrite-to-brief` for writing or reworking a long piece against an approved brief.
 
+## Refactoring Python
+
+Edit, rename and delete existing Python code through Serena's symbol tools when they are available, and ask Serena
+who uses a name before you change it. Load the `serena-refactor` skill first: it holds the check that Serena can find
+callers, and the text search to run before deleting anything. Use grep for a quick look or a unique name, and grep,
+Read and Edit for Markdown, YAML, templates and logs.
+
 ## Code conventions that are actually enforced here
 
 - **No magic values**: string/numeric literals live as typed constants in `src/miri_py/constants/` (and

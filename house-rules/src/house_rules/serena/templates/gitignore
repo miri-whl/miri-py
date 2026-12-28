@@ -1,0 +1,5 @@
+# Each person's own Serena files. The settings in project.yml are shared.
+/cache
+/memories
+/project.local.yml
+/enabled

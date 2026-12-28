@@ -114,11 +114,24 @@ from git. `config` removes the two files 0.1.0 wrote, matching their exact text,
 
 The two Claude Code hooks. See [Claude Code hooks](claude-code-hooks.md).
 
+## `house-rules refactor`
+
+`refactor uses`, `refactor tree` and `refactor move` find what uses a name, list the classes built on a class, and
+move a file with its imports fixed. They need the `refactor` extra. See [Refactor with Pyrefly](refactor/index.md).
+
+## `house-rules serena`
+
+`serena init` writes the files a repo shares: Serena's settings, two Claude Code hooks and a skill. `serena setup`
+prepares one checkout and turns the hooks on, and `serena check` proves that Serena finds a call the repo names. They
+need the `serena` extra. See [Set up Serena](serena/index.md).
+
 ## Exit codes
 
 | Command | 0 | 1 | 2 |
 |---|---|---|---|
 | `check` | passed | failed | couldn't run: a settings file or rule that doesn't read, or ast-grep missing |
+| `refactor` | answered | | couldn't answer, with the reason on stderr |
+| `serena` | done | | couldn't go on, with the reason on stderr |
 | `hook edit`, `hook stop` | nothing to report, or nothing they can judge | | blocks, with the reason on stderr |
 
 A hook exits 0 on anything it can't judge, because a hook that fails on its own errors would block work for no

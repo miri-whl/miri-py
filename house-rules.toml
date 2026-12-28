@@ -10,7 +10,9 @@ paths = ["src/miri_py", "miri-framework/src/miri_framework"]
 # The discovery modules `miri build` generates from
 # src/miri_py/templates/discovery_module.py.tmpl. No audit has counted them:
 # a change to the template changes every package miri generates.
-exclude = ["**/_miri.py"]
+# The other two hold copies of old code. They lie outside `paths`, so this only
+# keeps them out of what `house-rules refactor move` lists.
+exclude = ["**/_miri.py", "archive/**", "tests/fixtures/**"]
 
 # miri-py's own rules, committed in .house-rules/. The folder's sgconfig.yml
 # and rule-tests/ sit beside rules/, because ast-grep reads every YAML file
@@ -48,9 +50,16 @@ isinstance-shape-test = { count = 108, revision = 1 }
 enum-no-str-alias = { count = 7, revision = 1 }
 nested-if-in-loop = { count = 3, revision = 1 }
 outcome-status-compare = { count = 0, revision = 1 }
-record-spill = { count = 72, revision = 1 }
-state-compare = { count = 8, revision = 1 }
+record-spill = { count = 45, revision = 1 }
+state-compare = { count = 0, revision = 1 }
 state-write = { count = 0, revision = 1 }
+
+[serena]
+# A call Serena finds only when its analyser can resolve miri_framework.
+# `house-rules serena check` asks for it.
+method = "LintReport/timed"
+file = "miri-framework/src/miri_framework/reporting/lint_report.py"
+caller = "src/miri_py/features/score/service/score.py"
 
 [hooks]
 # What the Stop hook runs after `house-rules check`, when a turn changed a file

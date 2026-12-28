@@ -28,6 +28,8 @@ from typing import Final, Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from ..models import Antipattern, TestDouble, TestPattern
+
 
 class PublishedModel(BaseModel):
     """Base for anything a publisher wrote.
@@ -178,6 +180,16 @@ class PublishedTestDouble(PublishedModel):
     import_path: str = ""
     purpose: str = ""
 
+    def as_double(self) -> TestDouble:
+        """This entry as the brief reports it.
+
+        Returns:
+            The declared test double.
+        """
+        return TestDouble(
+            name=self.name, import_path=self.import_path, purpose=self.purpose
+        )
+
 
 class PublishedAntipattern(PublishedModel):
     """One entry of a pattern's `antipatterns`.
@@ -196,6 +208,20 @@ class PublishedAntipattern(PublishedModel):
     why: str = ""
     wrong_code: str = ""
     right_code: str = ""
+
+    def as_antipattern(self) -> Antipattern:
+        """This entry as the brief reports it.
+
+        Returns:
+            The declared warning.
+        """
+        return Antipattern(
+            name=self.name,
+            severity=self.severity,
+            why=self.why,
+            wrong_code=self.wrong_code,
+            right_code=self.right_code,
+        )
 
 
 class PublishedExplanation(PublishedModel):
@@ -267,6 +293,19 @@ class PublishedTestPattern(PublishedModel):
             True only for a literal JSON `true`.
         """
         return self.requires_credentials is True
+
+    def as_pattern(self) -> TestPattern:
+        """This entry as the brief reports it.
+
+        Returns:
+            The declared pattern, with the flags that gate running it.
+        """
+        return TestPattern(
+            identifier=self.identifier,
+            name=self.name,
+            requires_network=self.needs_network(),
+            requires_credentials=self.needs_credentials(),
+        )
 
 
 class PublishedUrl(PublishedModel):

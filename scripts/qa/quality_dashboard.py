@@ -223,9 +223,13 @@ def check_bandit_security(target_dir: str) -> CheckResult:
 
 
 def check_test_coverage() -> CheckResult:
-    """Check test coverage."""
+    """Run every test on every core, and check that they pass and cover enough.
+
+    Returns:
+        The row. A failing test fails it whatever the coverage says.
+    """
     result = run_cmd(
-        "poetry run pytest --cov=src/miri_py --cov-report=term-missing --quiet"
+        "poetry run pytest -n auto --cov=src/miri_py --cov-report=term-missing --quiet"
     )
 
     # Extract coverage percentage
@@ -241,11 +245,15 @@ def check_test_coverage() -> CheckResult:
                         coverage_pct = int(part.replace("%", ""))
                         break
 
-    met = coverage_pct >= TARGET_COVERAGE
+    ran_clean = result.returncode == 0
+    met = ran_clean and coverage_pct >= TARGET_COVERAGE
+    coverage = f"Coverage: {coverage_pct}% (target: {TARGET_COVERAGE}%)"
     return CheckResult(
         passed=met,
         issues=0 if met else 1,
-        details=f"Coverage: {coverage_pct}% (target: {TARGET_COVERAGE}%)",
+        details=coverage
+        if ran_clean
+        else f"Tests failed; run `make test-ci` to see which. {coverage}",
     )
 
 

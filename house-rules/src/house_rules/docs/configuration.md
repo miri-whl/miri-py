@@ -18,6 +18,11 @@ no-print = ["src/cli.py", "scripts/**"]
 
 [hooks]
 stop-also = ["poetry run mypy src"]  # run by `hook stop` after `check`
+
+[serena]                             # the answer `serena check` expects
+method = "Report/render"
+file = "src/app/report.py"
+caller = "src/app/cli.py"
 ```
 
 ## Keys
@@ -31,6 +36,7 @@ stop-also = ["poetry run mypy src"]  # run by `hook stop` after `check`
 | `[ceilings]` | table | none | The most findings each rule may have, and the revision the count was taken at |
 | `[exempt]` | table of lists | none | Paths or globs whose findings a rule leaves out of its count |
 | `[hooks]` `stop-also` | list of commands | none | Commands the Stop hook runs after `check`. See [Claude Code hooks](claude-code-hooks.md) |
+| `[serena]` | table of `method`, `file`, `caller` | none | A call that `serena check` must find. See [Set up Serena](serena/index.md) |
 
 An unknown key is an error, so a misspelt `ceilings` can't leave every rule without a ceiling.
 

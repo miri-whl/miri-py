@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shlex
 import sys
+import time
 
 import pytest
 
 from conftest import SETTINGS, SOURCE, FixtureRepo
 from house_rules.cli import main
+from house_rules.constants import JUST_EDITED_SECONDS
 
 CEILING_ONE = SETTINGS + "\n[ceilings]\nno-print = { count = 1, revision = 1 }\n"
 
@@ -158,6 +161,71 @@ def test_edit_blocks_a_new_file_with_a_finding(
 
     assert code == 2
     assert "1 findings in this file, 0 at HEAD" in err
+
+
+def unnamed_payload(repo: FixtureRepo) -> str:
+    """The PostToolUse JSON of a tool that names no file, such as Serena's.
+
+    Args:
+        repo: The fixture repo.
+
+    Returns:
+        The JSON.
+    """
+    return json.dumps(
+        {
+            "cwd": str(repo.root),
+            "tool_name": "mcp__serena__serena_repl",
+            "tool_input": {"code": "s.edit.replace_content(...)"},
+        }
+    )
+
+
+def test_edit_judges_what_an_unnamed_tool_just_wrote(
+    repo: FixtureRepo,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A tool call that names no file is judged by each file it changed.
+
+    Args:
+        repo: The fixture repo.
+        capsys: pytest's output capture.
+        monkeypatch: pytest's patcher.
+    """
+    repo.write(SOURCE, "x = 1\n")
+    repo.snapshot()
+    repo.write(SOURCE, "print(1)\n")
+    repo.write("src/new.py", "print(1)\n")
+
+    code, _, err = run_hook(capsys, monkeypatch, "edit", unnamed_payload(repo))
+
+    assert code == 2
+    assert f"{SOURCE}: no-print has 1 findings in this file, 0 at HEAD." in err
+    assert "src/new.py: no-print has 1 findings in this file, 0 at HEAD." in err
+
+
+def test_edit_leaves_older_changes_to_the_stop_hook(
+    repo: FixtureRepo,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A call that names no file isn't blamed for a change made long before it.
+
+    Args:
+        repo: The fixture repo.
+        capsys: pytest's output capture.
+        monkeypatch: pytest's patcher.
+    """
+    repo.write(SOURCE, "x = 1\n")
+    repo.snapshot()
+    repo.write(SOURCE, "print(1)\n")
+    before = time.time() - 2 * JUST_EDITED_SECONDS
+    os.utime(repo.root / SOURCE, (before, before))
+
+    code, _, err = run_hook(capsys, monkeypatch, "edit", unnamed_payload(repo))
+
+    assert (code, err) == (0, "")
 
 
 @pytest.mark.parametrize(

@@ -15,8 +15,14 @@ requires-python = ">=3.11"
 dependencies = ["ast-grep-cli==0.51.4"]
 
 [project.optional-dependencies]
+# What `house-rules refactor` needs. Pyrefly is pinned because its answers change
+# between versions: 1.2.0 fixed one import in three that 1.5.3 fixes.
+refactor = ["click>=8.1", "pyrefly==1.5.3"]
+# What `house-rules serena` needs. Serena itself is installed once per person.
+serena = ["click>=8.1", "PyYAML>=6"]
 # The package's own checks, as its CI job runs them.
 dev = [
+    "house-rules[refactor,serena]",
     "build>=1.2",
     "mypy>=1.10",
     "pytest>=7",
@@ -36,17 +42,21 @@ where = ["src"]
 # sgconfig.yml names. agent-metadata/
 # is what `miri build` generates (gitignored, as miri-py's own is), and
 # docs/ is the user guide, shipped so an agent can read it from the wheel;
-# docs/rules/ holds a page and a drawing per rule.
+# docs/rules/ holds a page and a drawing per rule, and each other tool has a
+# folder of its own beside it.
 [tool.setuptools.package-data]
 house_rules = [
     "py.typed",
     "sgconfig.yml",
     "manifest.json",
     "rules/*.yml",
+    "serena/templates/*",
     "agent-metadata/*.json",
     "agent-metadata/*.md",
     "docs/*.md",
+    "docs/refactor/*.md",
     "docs/rules/*.md",
+    "docs/serena/*.md",
     "docs/rules/*.svg",
 ]
 

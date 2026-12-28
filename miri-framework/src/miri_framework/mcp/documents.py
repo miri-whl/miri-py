@@ -29,7 +29,7 @@ from pydantic import (
 )
 
 from ..json_types import JsonObject
-from .envelope import MAX_GRAPH_NODES
+from .envelope import MAX_GRAPH_NODES, ApiIndexEntry
 from .lookup import answers
 
 #: Where `quick_reference` names the package's entry points.
@@ -114,6 +114,27 @@ class _RawIndexEntry(BaseModel):
             if answers(needle, (str(declared),)):
                 return str(declared)
         return None
+
+    def routed(self, needle: str, symbol: str, disputed: bool | None) -> ApiIndexEntry:
+        """This entry as the api-index view carries it.
+
+        Args:
+            needle: The lowercased search term that selected it.
+            symbol: The dotted name this entry is filed under.
+            disputed: Whether the installed source contradicts the
+                declared signature, None when nothing was checked.
+
+        Returns:
+            The routing entry. An empty signature or file is omitted.
+        """
+        return ApiIndexEntry(
+            type=self.type,
+            purpose=self.purpose,
+            signature=self.signature or None,
+            file=self.file or None,
+            signature_disputed=disputed,
+            matched_member=self.matched_member(needle, symbol),
+        )
 
 
 class _ManifestSlice(BaseModel):

@@ -13,6 +13,10 @@ from typing import Final
 DIST_NAME: Final[str] = "house-rules"
 PACKAGE_NAME: Final[str] = "house_rules"
 UNKNOWN_VERSION: Final[str] = "unknown"
+#: The extra that installs what `refactor` needs: click and Pyrefly.
+REFACTOR_EXTRA: Final[str] = "refactor"
+#: The extra that installs what `serena` needs: click and PyYAML.
+SERENA_EXTRA: Final[str] = "serena"
 
 #: Files and folders.
 CONFIG_FILE: Final[str] = "house-rules.toml"
@@ -116,6 +120,8 @@ class Command(StrEnum):
     RULES = "rules"
     CONFIG = "config"
     HOOK = "hook"
+    REFACTOR = "refactor"
+    SERENA = "serena"
 
 
 class HookMode(StrEnum):
@@ -135,6 +141,7 @@ class ConfigKey(StrEnum):
     CEILINGS = "ceilings"
     EXEMPT = "exempt"
     HOOKS = "hooks"
+    SERENA = "serena"
 
 
 class CeilingKey(StrEnum):
@@ -148,6 +155,14 @@ class HooksKey(StrEnum):
     """The keys of the `[hooks]` table."""
 
     STOP_ALSO = "stop-also"
+
+
+class SerenaKey(StrEnum):
+    """The keys of the `[serena]` table."""
+
+    METHOD = "method"
+    FILE = "file"
+    CALLER = "caller"
 
 
 class ManifestKey(StrEnum):
@@ -173,6 +188,12 @@ class MatchKey(StrEnum):
     MESSAGE = "message"
     SEVERITY = "severity"
     TEXT = "text"
+
+
+#: How recently a file was written to count as edited by a tool call that
+#: names no file. Longer than one edit takes, short enough to leave out
+#: earlier work in the same tree.
+JUST_EDITED_SECONDS: Final[int] = 60
 
 
 class PayloadKey(StrEnum):

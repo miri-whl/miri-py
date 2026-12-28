@@ -49,7 +49,7 @@ REPLACED_SCRIPTS: Final[tuple[str, ...]] = (
 )
 EDIT_EVENT: Final[str] = "PostToolUse"
 STOP_EVENT: Final[str] = "Stop"
-EDIT_MATCHER: Final[str] = "Edit|Write|MultiEdit"
+EDIT_MATCHER: Final[str] = "Edit|Write|MultiEdit|mcp__serena__serena_repl"
 EDIT_HOOK: Final[str] = "poetry run house-rules hook edit"
 STOP_HOOK: Final[str] = "poetry run house-rules hook stop"
 BASEDPYRIGHT: Final[str] = "poetry run basedpyright"
