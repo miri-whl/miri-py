@@ -362,6 +362,12 @@ RELEASES: Final[tuple[Release, ...]] = (
             "changelog --since refuses a value that is not a version with "
             "VALIDATION; it compared the value as text and answered ok: true",
             "a usage error under --json leaves only the error envelope on stdout",
+            "score reads the components inside an SBOM's components, so a "
+            "bundled library listed only there counts as covered; the "
+            "check that a wheel with binaries ships an SBOM failed it",
+            "score skips a TEMPLATES.json entry whose file isn't a string; "
+            "one such entry made the templates check ignore the whole index "
+            "and report every shipped template as missing from it",
             "a gated serve tool called without a confirm token is refused "
             "with CONFIRMATION_REQUIRED, naming its plan tool; the call "
             "failed MCP's argument validation",

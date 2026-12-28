@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from typing import Final
 from urllib.parse import urlparse
 
-from pydantic import JsonValue
+from pydantic import JsonValue, StrictStr
 
+from miri_framework.foreign import Foreign
 from miri_framework.purl import Purl
 
 from .....core.naming import normalize_name
@@ -22,7 +24,6 @@ from ..constants import (
     DISTRIBUTION_VALUES,
     FIELD_ADVISORY_SOURCES,
     FIELD_COMPONENTS,
-    FIELD_NAME,
     FIELD_PURL,
     FILE_EXT_JSON,
     INTERNAL_HOST_MARKERS,
@@ -440,12 +441,35 @@ def _sbom_covers_a_bundled_component(context: WheelContext) -> bool:
     return False
 
 
+class SbomComponent(Foreign):
+    """One component an SBOM lists, with the components it is made of.
+
+    Attributes:
+        name: The component's name; "" when it gives none.
+        components: The components inside it, in the document's order.
+    """
+
+    name: StrictStr = ""
+    components: tuple[SbomComponent, ...] = ()
+
+    def names(self) -> Iterator[str]:
+        """Its own name, then the names of the components inside it.
+
+        Yields:
+            Each name given, at any depth.
+        """
+        if self.name:
+            yield self.name
+        for inner in self.components:
+            yield from inner.names()
+
+
 def _collect_component_names(node: JsonValue) -> list[str]:
     """Every component name a parsed SBOM declares.
 
-    Reads `name` only under a `components` list, so the document's own
-    metadata.component — which names the wheel, not a bundled library —
-    cannot satisfy coverage of itself.
+    Reads `name` only under a `components` list, a component's own list
+    included, so the document's metadata.component — which names the
+    wheel, not a bundled library — cannot satisfy coverage of itself.
 
     Args:
         node: Any parsed JSON node.
@@ -457,12 +481,8 @@ def _collect_component_names(node: JsonValue) -> list[str]:
     if isinstance(node, dict):
         for key, value in node.items():
             if key == FIELD_COMPONENTS and isinstance(value, list):
-                for item in value:
-                    if not isinstance(item, dict):
-                        continue
-                    name = item.get(FIELD_NAME)
-                    if isinstance(name, str):
-                        found.append(name)
+                listed = SbomComponent.read({FIELD_COMPONENTS: value})
+                found.extend(listed.names() if listed else ())
             else:
                 found.extend(_collect_component_names(value))
     elif isinstance(node, list):

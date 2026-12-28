@@ -63,6 +63,19 @@ class TestATemplatesIndex:
 
         assert _outcome(tmp_path, {"templates": [3, good, None]}).is_passed()
 
+    def test_an_entry_with_a_bad_file_costs_the_others_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        """A `file` that isn't a string names no file; the next one still does.
+
+        Args:
+            tmp_path: Where the wheel is built.
+        """
+        good: JsonValue = {"file": "templates/basic.py", "placeholders": []}
+        bad: JsonValue = {"file": 3, "placeholders": []}
+
+        assert _outcome(tmp_path, {"templates": [bad, good]}).is_passed()
+
     def test_an_entry_without_placeholders_is_reported(self, tmp_path: Path) -> None:
         """Absent placeholders are a problem; the test above passes on null ones.
 
@@ -82,12 +95,7 @@ class TestATemplatesIndex:
             None,
             {},
             {"templates": {"file": "basic.py"}},
-            {
-                "templates": [
-                    {"file": "basic.py", "placeholders": []},
-                    {"file": 3, "placeholders": []},
-                ]
-            },
+            {"templates": [{"file": 3, "placeholders": []}]},
         ],
     )
     def test_an_index_of_the_wrong_shape_indexes_nothing(

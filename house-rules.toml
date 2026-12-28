@@ -46,7 +46,7 @@ outcome-status-compare = ["miri-framework/src/miri_framework/engine/findings.py"
 raw-json-dict = { count = 0, revision = 1 }
 any-in-annotation = { count = 9, revision = 1 }
 bare-container-annotation = { count = 33, revision = 1 }
-isinstance-shape-test = { count = 90, revision = 1 }
+isinstance-shape-test = { count = 89, revision = 1 }
 enum-no-str-alias = { count = 7, revision = 1 }
 nested-if-in-loop = { count = 0, revision = 1 }
 outcome-status-compare = { count = 0, revision = 1 }

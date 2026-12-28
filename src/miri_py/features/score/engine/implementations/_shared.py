@@ -297,13 +297,10 @@ class TemplatesIndex(Foreign):
 
         Returns:
             The index. A document that is not the shape claimed indexes
-            nothing, and so does one with an entry whose `file` isn't a
-            string.
+            nothing. An entry whose `file` isn't a string names no file,
+            and costs the entries beside it nothing.
         """
-        index = cls.read(document)
-        if index is None or any(entry.unread() for entry in index.templates):
-            return cls()
-        return index
+        return cls.read(document) or cls()
 
 
 DISTRIBUTION_PRIVATE: Final[str] = "private"
