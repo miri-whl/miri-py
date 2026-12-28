@@ -24,6 +24,13 @@ No single tool finds every caller. [Serena](../serena/index.md) finds the real u
 follows calls through a protocol, and `git grep` finds names written as text. Write down what must stay the same, such
 as the printed output or a public name.
 
+## Change
+
+Run the formatter after Serena's edits. Its deletes can leave blank lines that a format check rejects.
+
+After every delete, run the type checker too. Serena can report that a delete is safe when a `Protocol` still requires
+the deleted member. [Serena's limits](../serena/limits.md) lists the other uses it misses.
+
 ## Record and prove
 
 Run the old code on real inputs and save what it prints or returns. After the change, run the new code on the same

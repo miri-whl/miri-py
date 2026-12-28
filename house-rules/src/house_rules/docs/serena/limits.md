@@ -42,6 +42,15 @@ Search for the name in every file type before you delete or rename it:
 git grep -nw "<name>"
 ```
 
+## A delete that a protocol breaks
+
+A class can satisfy a `Protocol` without naming it. When a member is used only through the protocol, Serena finds no
+caller, and `safe_delete_symbol` removes it and answers OK. This happened in one project: Serena deleted a property
+that a protocol required, and mypy caught it.
+
+Run the type checker after every delete. Before one, `house-rules refactor uses FILE Class/member` can find the calls
+that go through a protocol.
+
 ## The paid option
 
 Serena can use PyCharm in place of an analyser, through a paid JetBrains plugin with a 7-day trial. PyCharm must be
