@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
 from miri_framework.documents import ShippedQuickReference
+from miri_framework.documents.manifest import ApiEntry
 
 from .context import WheelContext
 from .doc_blocks import unbound_local_names
@@ -26,6 +28,8 @@ SUGGESTED_SYMBOLS: Final[int] = 5
 EXAMPLE_DETAIL_CAP: Final[int] = 10
 DOC_DETAIL_CAP: Final[int] = 12
 DOCSTRING_EVIDENCE_CAP: Final[int] = 5
+#: The subsystem of a symbol whose entry names no folder.
+_ROOT_MODULE: Final[str] = "(root)"
 #: The package-root document a reader is expected to find.
 FILE_README: Final[str] = "README.md"
 #: `<package>/README.md` is two segments; anything deeper is internal.
@@ -169,6 +173,38 @@ class SurfaceLens:
     by_module: dict[str, frozenset[str]]
 
 
+def _module_of(entry: ApiEntry | None) -> str:
+    """The subsystem an api_index entry belongs to.
+
+    Args:
+        entry: The entry, or None when it didn't read.
+
+    Returns:
+        The folder of the entry's file, or `(root)` when it names none.
+    """
+    source = "" if entry is None else entry.file or ""
+    return source.rpartition("/")[0] or _ROOT_MODULE
+
+
+def _symbols_by_module(
+    entries: Sequence[tuple[str, ApiEntry | None]],
+) -> dict[str, frozenset[str]]:
+    """The public symbols an api_index declares, by subsystem.
+
+    Args:
+        entries: Every api_index key with its entry.
+
+    Returns:
+        Subsystem to its symbols. A method's key counts as its class.
+    """
+    grouped: dict[str, set[str]] = {}
+    for key, entry in entries:
+        if key.startswith("_"):
+            continue
+        grouped.setdefault(_module_of(entry), set()).add(key.split(".")[0])
+    return {module: frozenset(symbols) for module, symbols in grouped.items()}
+
+
 def surface_lens(context: WheelContext, audit: DocstringAudit) -> SurfaceLens:
     """The wheel's symbol surface, declared or derived.
 
@@ -186,35 +222,24 @@ def surface_lens(context: WheelContext, audit: DocstringAudit) -> SurfaceLens:
     """
     manifest = context.shipped.manifest
     entries = [] if manifest is None else manifest.entries()
-    names = {key.split(".")[0] for key, _entry in entries if not key.startswith("_")}
-    if not names:
-        names = set(audit.public_names)
-    with_purpose = sum(
-        1
-        for _key, entry in entries
-        if entry is not None and (entry.purpose or "").strip()
-    )
     reference = (
         None if manifest is None else manifest.quick_reference
     ) or ShippedQuickReference()
-    headline = reference.primary_classes + reference.key_methods
-    grouped: dict[str, set[str]] = {}
-    for key, entry in entries:
-        symbol = key.split(".")[0]
-        if symbol.startswith("_"):
-            continue
-        source = (None if entry is None else entry.file) or ""
-        module = source.rsplit("/", 1)[0] if "/" in source else "(root)"
-        grouped.setdefault(module or "(root)", set()).add(symbol)
+    by_module = _symbols_by_module(entries)
+    declared = frozenset[str]().union(*by_module.values())
+    with_purpose = sum(
+        entry is not None and bool((entry.purpose or "").strip())
+        for _key, entry in entries
+    )
     return SurfaceLens(
-        names=frozenset(names),
-        by_module={name: frozenset(items) for name, items in grouped.items()},
+        names=declared or frozenset(audit.public_names),
+        by_module=by_module,
         label="declared" if entries else "public (AST-derived)",
         declared=bool(entries),
         index_entries=len(entries),
         with_purpose=with_purpose,
         purpose_fraction=with_purpose / len(entries) if entries else 0.0,
-        headline_symbols=headline,
+        headline_symbols=reference.primary_classes + reference.key_methods,
     )
 
 

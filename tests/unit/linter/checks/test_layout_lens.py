@@ -73,6 +73,24 @@ class TestLayoutLens:
         assert lens.python == (f"{DATA}/examples/c.py",)
         assert lens.misplaced_bytes == 3 * len(CONTENT)
 
+    @pytest.mark.parametrize(
+        ("folder", "root"),
+        [
+            ("docs", "docs"),
+            ("docs/api", "docs/api"),
+            ("docs/api/deep", "docs/api"),
+            ("demo-1.0.0.data/docs", "demo-1.0.0.data/docs"),
+            (f"{DATA}/docs", f"{DATA}/docs"),
+        ],
+    )
+    def test_files_in_one_folder_count_together(
+        self, tmp_path: Path, folder: str, root: str
+    ) -> None:
+        """A file is never reported as a folder of its own."""
+        lens = _lens(tmp_path, f"{folder}/a.md", f"{folder}/b.md")
+
+        assert lens.misplaced == {root: 2}
+
     def test_the_score_is_the_share_an_agent_can_reach(self, tmp_path: Path) -> None:
         """One shipped doc and one example against two strays."""
         lens = _lens(

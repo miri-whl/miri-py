@@ -266,6 +266,58 @@ def _named_in(
     return False
 
 
+def _moved(previous: Described, current: Described) -> dict[str, list[Surface]]:
+    """The surfaces that differ between two releases' `--describe`.
+
+    Args:
+        previous: The earlier document.
+        current: The later one.
+
+    Returns:
+        The surfaces added, removed and newly deprecated, by category.
+    """
+    was = previous.surfaces()
+    now = current.surfaces()
+    deprecated_before = _deprecated_words(deprecated_surfaces(previous.commands))
+    return {
+        FIELD_ADDED: outermost(now - was),
+        FIELD_REMOVED: outermost(was - now),
+        FIELD_DEPRECATED: [
+            surface.words
+            for surface in deprecated_surfaces(current.commands)
+            if surface.words not in deprecated_before
+        ],
+    }
+
+
+def _uncovered(
+    releases: Sequence[ChangelogRelease], moved: dict[str, list[Surface]], since: str
+) -> list[str]:
+    """What the changelog leaves out.
+
+    Args:
+        releases: The entries `changelog --since` gave.
+        moved: The surfaces that moved, by category.
+        since: The previous release.
+
+    Returns:
+        One problem per category no entry carries, then one per surface no
+        entry names.
+    """
+    return [
+        NO_CATEGORY.format(since=since, category=category)
+        for category in CATEGORIES
+        if releases and not any(release.gave(category) for release in releases)
+    ] + [
+        UNNAMED.format(
+            surface=said(surface), how=category, since=since, category=category
+        )
+        for category, surfaces in moved.items()
+        for surface in surfaces
+        if not _named_in(releases, category, surface)
+    ]
+
+
 def check_changelog_coverage(
     context: ArtifactContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -300,31 +352,8 @@ def check_changelog_coverage(
     if answer is None or answer.releases is None:
         return judged(definition, [NO_ANSWER.format(since=since)], LOCATION_CHANGELOG)
     releases = _releases(answer)
-    problems = [
-        NO_CATEGORY.format(since=since, category=category)
-        for category in CATEGORIES
-        if releases and not any(release.gave(category) for release in releases)
-    ]
-    was = previous.surfaces()
-    now = current.surfaces()
-    deprecated_before = _deprecated_words(deprecated_surfaces(previous.commands))
-    moved = {
-        FIELD_ADDED: [list(s) for s in outermost(now - was)],
-        FIELD_REMOVED: [list(s) for s in outermost(was - now)],
-        FIELD_DEPRECATED: [
-            list(s.words)
-            for s in deprecated_surfaces(current.commands)
-            if s.words not in deprecated_before
-        ],
-    }
-    problems.extend(
-        UNNAMED.format(
-            surface=said(surface), how=category, since=since, category=category
-        )
-        for category, surfaces in moved.items()
-        for surface in surfaces
-        if not _named_in(releases, category, surface)
-    )
+    moved = _moved(previous, current)
+    problems = _uncovered(releases, moved, since)
     bumped = previous.schema_version != current.schema_version
     stated = any(release.schema_version_change is not None for release in releases)
     if bumped and not stated:

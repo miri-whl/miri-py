@@ -24,12 +24,13 @@ which is the sanctioned home the check-id audit exempts by design.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from pathlib import Path
 from typing import Final
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from ..artifact import ArtifactContext
 from ..config import current
@@ -237,24 +238,40 @@ def _require_active(ids: frozenset[str], registry: CheckRegistry, source: str) -
         )
 
 
-def load_policy(registry: CheckRegistry, directory: Path | None = None) -> CheckPolicy:
-    """Load and validate the policy directory.
+def _declared_exclusions(
+    entries: Sequence[JsonValue],
+) -> tuple[DeclaredExclusion, ...]:
+    """The exclusions the capabilities file lists.
 
     Args:
-        registry: The registry every id must resolve against.
-        directory: Where to read from; the installed package's own
-            policy directory when None. Tests point this at fixtures.
+        entries: The list as the file gives it.
 
     Returns:
-        The validated policy.
+        The exclusions.
 
     Raises:
-        CheckPolicyError: On any unknown id, a check listed as its own
-            prerequisite, or a prerequisite cycle.
+        CheckPolicyError: When an entry doesn't read.
     """
-    if directory is None:
-        directory = current().policy_dir
+    try:
+        return tuple(DeclaredExclusion.model_validate(entry) for entry in entries)
+    except ValidationError as error:
+        raise CheckPolicyError(
+            f"{FILE_CAPABILITIES}:{KEY_DECLARED_EXCLUSIONS}: {error}"
+        ) from error
 
+
+def _read_policy(directory: Path) -> CheckPolicy:
+    """The three policy files as one model, before any id is resolved.
+
+    Args:
+        directory: The policy directory.
+
+    Returns:
+        The policy as written.
+
+    Raises:
+        CheckPolicyError: When a file is missing or has the wrong shape.
+    """
     relations = _read(
         directory,
         FILE_RELATIONS,
@@ -273,89 +290,113 @@ def load_policy(registry: CheckRegistry, directory: Path | None = None) -> Check
         FILE_CAPABILITIES,
         frozenset({KEY_OFFLINE_FALLBACKS, KEY_DECLARED_EXCLUSIONS}),
     )
-    try:
-        declared_exclusions = tuple(
-            DeclaredExclusion.model_validate(entry)
-            for entry in capabilities.get(KEY_DECLARED_EXCLUSIONS) or []
-        )
-    except ValidationError as error:
-        raise CheckPolicyError(
-            f"{FILE_CAPABILITIES}:{KEY_DECLARED_EXCLUSIONS}: {error}"
-        ) from error
-
-    prerequisites: dict[str, str] = relations.get(KEY_PREREQUISITES) or {}
-    policy = CheckPolicy(
-        prerequisites=prerequisites,
+    exclusions = _declared_exclusions(capabilities.get(KEY_DECLARED_EXCLUSIONS) or [])
+    conditional = relations.get(KEY_CONDITIONAL_DOCUMENTS) or {}
+    notes = relations.get(KEY_VACUOUS_PASS_NOTES) or {}
+    return CheckPolicy(
+        prerequisites=relations.get(KEY_PREREQUISITES) or {},
         metadata_artifact_checks=frozenset(
             relations.get(KEY_METADATA_ARTIFACT_CHECKS) or []
         ),
         core_profile=frozenset(profiles.get(KEY_CORE_PROFILE) or []),
         offline_fallbacks=frozenset(capabilities.get(KEY_OFFLINE_FALLBACKS) or []),
-        declared_exclusions=declared_exclusions,
+        declared_exclusions=exclusions,
         conditional_documents={
             check_id: str((entry or {}).get(KEY_VACUOUS_ARTIFACT, ""))
-            for check_id, entry in (
-                relations.get(KEY_CONDITIONAL_DOCUMENTS) or {}
-            ).items()
+            for check_id, entry in conditional.items()
         },
         vacuous_pass_notes={
             check_id: VacuousPassNote.model_validate(entry)
-            for check_id, entry in (relations.get(KEY_VACUOUS_PASS_NOTES) or {}).items()
+            for check_id, entry in notes.items()
         },
     )
 
-    _require_active(
-        frozenset(policy.prerequisites) | frozenset(policy.prerequisites.values()),
-        registry,
-        f"{FILE_RELATIONS}:{KEY_PREREQUISITES}",
-    )
-    _require_active(
-        policy.metadata_artifact_checks,
-        registry,
-        f"{FILE_RELATIONS}:{KEY_METADATA_ARTIFACT_CHECKS}",
-    )
-    _require_active(
-        policy.core_profile, registry, f"{FILE_PROFILES}:{KEY_CORE_PROFILE}"
-    )
-    _require_active(
-        frozenset(policy.conditional_documents),
-        registry,
-        f"{FILE_RELATIONS}:{KEY_CONDITIONAL_DOCUMENTS}",
-    )
-    _require_active(
-        frozenset(policy.vacuous_pass_notes),
-        registry,
-        f"{FILE_RELATIONS}:{KEY_VACUOUS_PASS_NOTES}",
-    )
-    _require_active(
-        policy.offline_fallbacks,
-        registry,
-        f"{FILE_CAPABILITIES}:{KEY_OFFLINE_FALLBACKS}",
-    )
-    for exclusion in policy.declared_exclusions:
-        _require_active(
-            exclusion.checks,
-            registry,
-            f"{FILE_CAPABILITIES}:{KEY_DECLARED_EXCLUSIONS}",
-        )
 
-    for check_id, parent in policy.prerequisites.items():
+def _require_known_ids(policy: CheckPolicy, registry: CheckRegistry) -> None:
+    """Refuse a policy that names a check the registry doesn't have active.
+
+    Args:
+        policy: The policy as written.
+        registry: The vendored registry.
+
+    Raises:
+        CheckPolicyError: On the first file and key naming an unknown id.
+    """
+    prerequisites = policy.prerequisites
+    named: list[tuple[frozenset[str], str]] = [
+        (
+            frozenset(prerequisites) | frozenset(prerequisites.values()),
+            f"{FILE_RELATIONS}:{KEY_PREREQUISITES}",
+        ),
+        (
+            policy.metadata_artifact_checks,
+            f"{FILE_RELATIONS}:{KEY_METADATA_ARTIFACT_CHECKS}",
+        ),
+        (policy.core_profile, f"{FILE_PROFILES}:{KEY_CORE_PROFILE}"),
+        (
+            frozenset(policy.conditional_documents),
+            f"{FILE_RELATIONS}:{KEY_CONDITIONAL_DOCUMENTS}",
+        ),
+        (
+            frozenset(policy.vacuous_pass_notes),
+            f"{FILE_RELATIONS}:{KEY_VACUOUS_PASS_NOTES}",
+        ),
+        (policy.offline_fallbacks, f"{FILE_CAPABILITIES}:{KEY_OFFLINE_FALLBACKS}"),
+    ]
+    named.extend(
+        (exclusion.checks, f"{FILE_CAPABILITIES}:{KEY_DECLARED_EXCLUSIONS}")
+        for exclusion in policy.declared_exclusions
+    )
+    for ids, source in named:
+        _require_active(ids, registry, source)
+
+
+def _refuse_cycles(prerequisites: Mapping[str, str]) -> None:
+    """Refuse prerequisites that lead back to where they started.
+
+    Args:
+        prerequisites: Child check id to its parent's.
+
+    Raises:
+        CheckPolicyError: On a check listed as its own prerequisite, or a
+            longer cycle.
+    """
+    for check_id, parent in prerequisites.items():
         if check_id == parent:
             raise CheckPolicyError(
-                f"{FILE_RELATIONS}: {check_id} lists itself as its own " "prerequisite"
+                f"{FILE_RELATIONS}: {check_id} lists itself as its own prerequisite"
             )
-    for check_id in policy.prerequisites:
+    for check_id in prerequisites:
         seen: list[str] = []
-        node: str | None = check_id
-        while node in policy.prerequisites:
+        node = check_id
+        while node in prerequisites:
             if node in seen:
                 raise CheckPolicyError(
                     f"{FILE_RELATIONS}: prerequisite cycle reached from "
                     f"{check_id}: {' -> '.join([*seen, node])}"
                 )
             seen.append(node)
-            node = policy.prerequisites[node]
+            node = prerequisites[node]
 
+
+def load_policy(registry: CheckRegistry, directory: Path | None = None) -> CheckPolicy:
+    """Load and validate the policy directory.
+
+    Args:
+        registry: The registry every id must resolve against.
+        directory: Where to read from; the installed package's own
+            policy directory when None. Tests point this at fixtures.
+
+    Returns:
+        The validated policy.
+
+    Raises:
+        CheckPolicyError: On any unknown id, a check listed as its own
+            prerequisite, or a prerequisite cycle.
+    """
+    policy = _read_policy(current().policy_dir if directory is None else directory)
+    _require_known_ids(policy, registry)
+    _refuse_cycles(policy.prerequisites)
     return policy
 
 

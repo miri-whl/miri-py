@@ -491,17 +491,19 @@ def _content_root(member: str) -> str:
 
     The deepest content root, not the wheel's .data wrapper: data/docs
     and data/examples are different remediation targets and the
-    breakdown must say so.
+    breakdown must say so. The file's own name is never part of it:
+    `docs/a.md` counts under `docs`, where it used to be reported as a
+    folder called `docs/a.md`.
 
     Args:
-        member: A misplaced member path.
+        member: A misplaced member path, always inside a folder.
 
     Returns:
-        Its first two path parts, or three inside a `.data` folder.
+        Its first two folders, or three inside a `.data` folder.
     """
-    parts = member.split("/")
-    depth = 3 if ".data" in parts[0] and len(parts) > 3 else 2
-    return "/".join(parts[:depth])
+    folders = member.split("/")[:-1]
+    depth = 3 if ".data" in folders[0] else 2
+    return "/".join(folders[:depth])
 
 
 def _total_bytes(context: WheelContext, members: list[str]) -> int:

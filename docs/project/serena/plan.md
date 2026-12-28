@@ -92,8 +92,9 @@ The cycle found three more things on the way:
 - One answer was wrong before the change and still is. When a file has several star imports, the scan dates them all by
   the first one. The test corpus now holds that case as an expected failure, and the fix gets its own commit.
 
-Ruff now fails on any function over 20, the highest value left. That is only part of S3, because a new function with a
-complexity between 11 and 20 still passes.
+Eight more functions were split the same way on December 27, and their outputs matched too. Ruff now fails on any
+function over 18, the highest value left. That is only part of S3, because a new function with a complexity between 11
+and 18 still passes.
 
 ### One package for the shared tools
 
