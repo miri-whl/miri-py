@@ -35,14 +35,17 @@ In a Poetry project:
 
 ```toml
 [tool.poetry.group.dev.dependencies]
-house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.2.0", subdirectory = "house-rules"}
+house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.3.0", subdirectory = "house-rules"}
 ```
 
 In a setuptools project installed with pip, in the `dev` extra:
 
 ```toml
-dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.2.0#subdirectory=house-rules"]
+dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.3.0#subdirectory=house-rules"]
 ```
+
+The `refactor` and `serena` commands each need an extra of the same name. In Poetry, add `extras = ["refactor",
+"serena"]` to the line above. With pip, start the line with `house-rules[refactor,serena] @`.
 
 The package needs Python 3.11 or later. It installs a pinned `ast-grep-cli`, about 9 MB on Linux. That wheel has no
 musllinux build, and an Alpine image builds ast-grep from source. Once installed, `house-rules --version` and
