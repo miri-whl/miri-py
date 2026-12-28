@@ -210,13 +210,11 @@ class MiriValidator(ValidationReporting):
         for document in MetadataDocument:
             file_path = metadata_dir / document.filename
             if file_path.exists():
-                schema_errors = self.schema_loader.validate_file(
+                found = self.schema_loader.validate_file(
                     file_path, document.schema
-                )
-                if schema_errors:
-                    errors.extend(
-                        [f"{document.filename}: {error}" for error in schema_errors]
-                    )
+                ).labelled(document.filename)
+                errors.extend(found.errors)
+                warnings.extend(found.warnings)
 
         return ValidationResult(
             is_compliant=len(errors) == 0,

@@ -34,6 +34,7 @@ from ...core.package_layout import (
     has_miri_config,
     locate_named_package,
 )
+from ...core.pyproject import MiriTableError
 from ...core.service import (
     NullProgressSink,
     ProgressSink,
@@ -217,8 +218,8 @@ class InitJob:
         Raises:
             ServiceError: CONFLICT when the metadata on disk is not the
                 expected version; INIT_FAILED when no package can be
-                found, or the project is already set up and `force` is
-                off.
+                found, a `[tool.miri]` value has the wrong type, or the
+                project is already set up and `force` is off.
         """
         project = project_path.resolve()
         check_expected_version(
@@ -227,7 +228,10 @@ class InitJob:
             f"{project}'s agent metadata",
         )
         chosen = template or InitTemplate.BASIC.value
-        name = detect_package_name(project)
+        try:
+            name = detect_package_name(project)
+        except MiriTableError as error:
+            raise ServiceError(ErrorCode.INIT_FAILED, str(error)) from error
         if not name:
             raise ServiceError(
                 ErrorCode.INIT_FAILED, ERROR_NO_PACKAGE_NAME.format(project=project)

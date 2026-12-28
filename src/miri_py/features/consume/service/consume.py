@@ -30,10 +30,10 @@ from miri_framework.consume import (
     TestDouble,
     TestPattern,
 )
-from miri_framework.mcp.envelope import Envelope
+from miri_framework.mcp.envelope import DiscoveryErrorCode, Envelope
 
 from ....core.service import ServiceError
-from ..engine.provider import LocalMetadataProvider
+from ..engine.provider import InstalledInventory, LocalMetadataProvider
 
 COMMAND_NAME: Final[str] = "consume"
 USAGE_EXIT_CODE: Final[int] = 2
@@ -43,6 +43,14 @@ ERROR_NO_PACKAGE: Final[str] = (
 ERROR_UNREADABLE: Final[str] = "cannot read {package!r}: {reason}"
 SUGGESTION_INSTALLED: Final[str] = (
     "confirm `{package}` is installed in this environment"
+)
+SUGGESTION_IMPORT_NAME: Final[str] = (
+    "`{package}` is the name it is installed under; consume takes the import "
+    "name: run {commands}"
+)
+SUGGESTION_UNREADABLE: Final[str] = (
+    "`{package}` is installed, but its metadata is not valid JSON in UTF-8; "
+    "tell its maintainers"
 )
 SUGGESTION_LIST: Final[str] = (
     "run `miri consume --list` to see packages that ship agent metadata"
@@ -240,6 +248,25 @@ def consume_package(
         raise ServiceError(
             ErrorCode.INVALID_PACKAGE_PATH,
             ERROR_UNREADABLE.format(package=package, reason=brief.error),
-            suggestions=[SUGGESTION_INSTALLED.format(package=package), SUGGESTION_LIST],
+            suggestions=[_what_to_do(package, brief.error), SUGGESTION_LIST],
         )
     return brief
+
+
+def _what_to_do(package: str, reason: str) -> str:
+    """The first thing to try when a package can't be read.
+
+    Args:
+        package: The name as given.
+        reason: The provider's error code.
+
+    Returns:
+        A suggestion that fits the reason.
+    """
+    if reason == DiscoveryErrorCode.METADATA_UNREADABLE:
+        return SUGGESTION_UNREADABLE.format(package=package)
+    names = InstalledInventory.scan().import_names(package)
+    if not names:
+        return SUGGESTION_INSTALLED.format(package=package)
+    commands = " or ".join(f"`miri consume {name}`" for name in names)
+    return SUGGESTION_IMPORT_NAME.format(package=package, commands=commands)

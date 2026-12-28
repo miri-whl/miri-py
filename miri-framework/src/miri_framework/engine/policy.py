@@ -41,6 +41,7 @@ from pydantic import (
 
 from ..artifact import ArtifactContext
 from ..config import current
+from ..foreign import Foreign
 from ..json_types import JsonObject
 from .registry import CheckRegistry, get_registry
 
@@ -114,11 +115,13 @@ class DeclaredExclusion(BaseModel):
 
         Returns:
             True only when the document parses and the field holds the
-            value. An absent or unreadable document declares nothing, so
-            the checks stay in scope and judge it themselves.
+            value. A document that is absent, unreadable or not an object
+            declares nothing, so the checks stay in scope and judge it
+            themselves.
         """
         document, _problem = context.document(self.document)
-        return document is not None and document.get(self.field) == self.equals
+        declared = Foreign.read(document)
+        return declared is not None and declared.written(self.field) == self.equals
 
 
 class CheckPolicy(BaseModel):

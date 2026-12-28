@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Final
 
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
@@ -130,7 +131,7 @@ def validate_command(
         # command reports the failure as the envelope instead.
         if output == OutputFormat.JSON:
             raise
-        console.print(f"[red]❌ Validation failed: {e}[/red]")
+        console.print(f"[red]❌ Validation failed: {escape(str(e))}[/red]")
         if verbose:
             console.print_exception()
         return 1
@@ -232,7 +233,7 @@ def _output_text(
             f"[/bold {style}]"
         )
         for position, message in group.numbered():
-            console.print(f"  {position}. {message}")
+            console.print(f"  {position}. {escape(message)}")
 
     # Final message
     if result.is_compliant:
@@ -299,14 +300,17 @@ def _attempt_fix(project_path: Path, error: str, quiet: bool) -> bool:
         repaired = _apply_fix(project_path, error)
     except OSError as failure:
         if not quiet:
-            console.print(f"  [red]❌[/red] Error fixing '{error}': {failure}")
+            console.print(
+                f"  [red]❌[/red] Error fixing '{escape(error)}': "
+                f"{escape(str(failure))}"
+            )
         return False
 
     if not quiet:
         console.print(
-            f"  [green]✅[/green] Fixed: {error}"
+            f"  [green]✅[/green] Fixed: {escape(error)}"
             if repaired
-            else f"  [red]❌[/red] Could not fix: {error}"
+            else f"  [red]❌[/red] Could not fix: {escape(error)}"
         )
     return repaired
 

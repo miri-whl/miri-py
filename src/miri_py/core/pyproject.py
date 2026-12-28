@@ -19,21 +19,34 @@ have had to be found six times. The file is a boundary — arbitrary TOML
 written by someone else — so it is parsed once, here, into a model that
 declares the slice this codebase actually reads.
 
-Nothing here raises. A pyproject that is absent, unreadable or not valid
-TOML yields None, because a project without one is a valid input; a
-table that is present but malformed is dropped with its reason recorded
-in `malformed`, so one bad table does not cost the file.
+A pyproject that is absent, unreadable or not valid TOML yields None,
+because a project without one is a valid input. An identity table that is
+present but malformed is dropped with its reason recorded in `malformed`,
+so one bad table does not cost the other.
+
+`[tool.miri]` is the one table that raises (`MiriTableError`). Dropping a
+value from it would write the open-source defaults its producer meant to
+replace, so a value of the wrong type stops the run and names its key.
 """
 
 from __future__ import annotations
 
 import difflib
+import reprlib
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic_core import ErrorDetails
+
+from miri_framework.foreign import (
+    ERROR_INPUT,
+    ERROR_LOCATION,
+    ERROR_MESSAGE,
+    ERROR_TYPE,
+)
 
 from ..constants.files import FILE_PYPROJECT_TOML
 from .json_types import JsonObject
@@ -74,6 +87,21 @@ _MIRI: Final[str] = "miri"
 _LIFECYCLE: Final[str] = "lifecycle"
 _SETUPTOOLS: Final[str] = "setuptools"
 _PACKAGE_DATA: Final[str] = "package-data"
+
+#: What a `[tool.miri]` key must hold, by the type of pydantic's error. An
+#: error of any other type is reported in pydantic's own sentence.
+_EXPECTED: Final[Mapping[str, str]] = {
+    "string_type": "text",
+    "bool_type": "true or false",
+    "bool_parsing": "true or false",
+    "tuple_type": "a list",
+    "dict_type": "a table",
+    "model_type": "a table",
+}
+
+
+class MiriTableError(ValueError):
+    """A `[tool.miri]` value has the wrong type, and the message names it."""
 
 
 def _url_named(urls: Mapping[str, str], wanted: tuple[str, ...]) -> str | None:
@@ -429,6 +457,9 @@ class PyprojectDocument(BaseModel):
         Returns:
             The document, or None when the file is absent, unreadable,
             or not valid TOML.
+
+        Raises:
+            MiriTableError: When a `[tool.miri]` value has the wrong type.
         """
         path = project_path / FILE_PYPROJECT_TOML
         try:
@@ -446,6 +477,9 @@ class PyprojectDocument(BaseModel):
 
         Returns:
             The document, or None when the text is not valid TOML.
+
+        Raises:
+            MiriTableError: When a `[tool.miri]` value has the wrong type.
         """
         try:
             return cls._of(tomllib.loads(content))
@@ -462,6 +496,9 @@ class PyprojectDocument(BaseModel):
         Returns:
             The document. Each identity table is validated on its own so
             that one malformed table does not cost the other.
+
+        Raises:
+            MiriTableError: When a `[tool.miri]` value has the wrong type.
         """
         tool = _table(data.get(_TOOL)) or {}
 
@@ -471,7 +508,7 @@ class PyprojectDocument(BaseModel):
         return cls(
             project=project,
             poetry=poetry,
-            miri=_table(tool.get(_MIRI)),
+            miri=_miri_table(tool.get(_MIRI)),
             package_data=_package_data(tool.get(_SETUPTOOLS)),
             malformed=tuple(
                 message for message in (project_error, poetry_error) if message
@@ -598,3 +635,45 @@ def _validated(value: JsonValue, path: str) -> tuple[ProjectTable | None, str]:
         return ProjectTable.model_validate(table), ""
     except ValidationError as error:
         return None, f"[{path}]: {error}"
+
+
+def _miri_table(value: JsonValue) -> MiriTable | None:
+    """The `[tool.miri]` table.
+
+    Args:
+        value: Whatever the file put there.
+
+    Returns:
+        The table, or None when the file has none.
+
+    Raises:
+        MiriTableError: When a value in it has the wrong type.
+    """
+    table = _table(value)
+    if table is None:
+        return None
+    try:
+        return MiriTable.model_validate(table)
+    except ValidationError as error:
+        problems = "; ".join(_wrong_type(detail) for detail in error.errors())
+        raise MiriTableError(f"{FILE_PYPROJECT_TOML}: {problems}") from error
+
+
+def _wrong_type(detail: ErrorDetails) -> str:
+    """One `[tool.miri]` value of the wrong type, in plain words.
+
+    Args:
+        detail: What pydantic found.
+
+    Returns:
+        The table, the key, what it must hold and what it holds.
+    """
+    parts = [str(part) for part in detail[ERROR_LOCATION]]
+    table = f"tool.{_MIRI}"
+    if parts[0] == _LIFECYCLE and len(parts) > 1:
+        table = f"{table}.{parts.pop(0)}"
+    where = f"[{table}] {'.'.join(parts)}"
+    expected = _EXPECTED.get(detail[ERROR_TYPE])
+    if expected is None:
+        return f"{where}: {detail[ERROR_MESSAGE]}"
+    return f"{where} must be {expected}, not {reprlib.repr(detail[ERROR_INPUT])}"

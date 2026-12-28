@@ -236,7 +236,8 @@ class LocalMetadataProvider(DerivedViews):
         Raises:
             DiscoveryError: DOCUMENT_NOT_SERVABLE when the path does not
                 resolve to a regular file physically inside the package's
-                agent-metadata directory (MIRI-SURFACE-021).
+                agent-metadata directory (MIRI-SURFACE-021);
+                METADATA_UNREADABLE when the file is not UTF-8.
         """
         if resolved.metadata_dir is None:
             return None
@@ -259,6 +260,8 @@ class LocalMetadataProvider(DerivedViews):
             raise DiscoveryError(DiscoveryErrorCode.DOCUMENT_NOT_SERVABLE)
         try:
             return real_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            raise DiscoveryError(DiscoveryErrorCode.METADATA_UNREADABLE) from exc
         except OSError:
             return None
 

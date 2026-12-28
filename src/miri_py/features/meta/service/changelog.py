@@ -373,6 +373,22 @@ RELEASES: Final[tuple[Release, ...]] = (
             "every template of a conforming index as missing from it",
             "consume passes over an advisory source whose url isn't text; it "
             "stopped with a validation error",
+            "score reports a lifecycle.json that is valid JSON but not an "
+            "object as invalid; it stopped with an error",
+            "a [tool.miri] value of the wrong type is refused with the "
+            "table, the key and the type it must have. The message was the "
+            "validation library's own report, and init stopped with an error",
+            "validate prints the table's name in a message such as Missing "
+            "required field in [tool.miri]; the terminal dropped it",
+            "MiriValidator.validate_schemas, and "
+            "validate_command(schemas_only=True), pass a project whose "
+            "documents match their schemas; they listed the result's own "
+            "fields as errors, so every project failed",
+            "consume reports metadata that isn't UTF-8 as "
+            "METADATA_UNREADABLE; it stopped with an error",
+            "consume, given the name a package is installed under, such as "
+            "miri-py, suggests the import name, miri_py; it said to confirm "
+            "that the package is installed",
             "conformance reports an MCP answer that isn't an object, or tool "
             "text that isn't a string, as a violation; it stopped with an "
             "error",

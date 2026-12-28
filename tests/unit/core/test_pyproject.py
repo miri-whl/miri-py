@@ -3,8 +3,10 @@
 from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 
-from miri_py.core.pyproject import PyprojectDocument
+from miri_py.app.cli import miri
+from miri_py.core.pyproject import MiriTableError, PyprojectDocument
 
 REQUIRED_MIRI_FIELDS = ("enabled", "version")
 
@@ -134,3 +136,106 @@ class TestToolTables:
         )
         assert document is not None
         assert document.package_data == {"good": ("*.json",)}
+
+
+@pytest.mark.unit
+class TestAWrongTypeInTheMiriTable:
+    """A `[tool.miri]` value of the wrong type is refused in plain words."""
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            (
+                "[tool.miri.lifecycle]\nartifact_kind = 3\n",
+                "[tool.miri.lifecycle] artifact_kind must be text, not 3",
+            ),
+            (
+                '[tool.miri]\nlifecycle = "x"\n',
+                "[tool.miri] lifecycle must be a table, not 'x'",
+            ),
+            (
+                "[tool.miri]\nversion = 0.14\n",
+                "[tool.miri] version must be text, not 0.14",
+            ),
+            (
+                "[tool.miri]\nenabled = 7\n",
+                "[tool.miri] enabled must be true or false, not 7",
+            ),
+            (
+                '[tool.miri]\nexclude = "gen/*"\n',
+                "[tool.miri] exclude must be a list, not 'gen/*'",
+            ),
+            (
+                '[tool.miri]\nexclude = ["gen/*", 4]\n',
+                "[tool.miri] exclude.1 must be text, not 4",
+            ),
+            (
+                '[tool.miri.lifecycle]\nadvisory_sources = ["osv"]\n',
+                "[tool.miri.lifecycle] advisory_sources.0 must be a table, not 'osv'",
+            ),
+        ],
+    )
+    def test_the_message_names_the_key_and_the_type(
+        self, tmp_path: Path, text: str, message: str
+    ) -> None:
+        """It was pydantic's own report, with a link to its error pages.
+
+        Args:
+            tmp_path: The project directory.
+            text: The file.
+            message: What the refusal says.
+        """
+        with pytest.raises(MiriTableError) as raised:
+            PyprojectDocument.read(write(tmp_path, text))
+
+        assert str(raised.value) == f"pyproject.toml: {message}"
+
+    def test_every_wrong_value_is_named(self, tmp_path: Path) -> None:
+        """Two mistakes take one run to find, not two.
+
+        Args:
+            tmp_path: The project directory.
+        """
+        text = "[tool.miri]\nversion = 1\n[tool.miri.lifecycle]\npurl = 2\n"
+
+        with pytest.raises(MiriTableError) as raised:
+            PyprojectDocument.read(write(tmp_path, text))
+
+        assert "[tool.miri] version must be text, not 1" in str(raised.value)
+        assert "[tool.miri.lifecycle] purl must be text, not 2" in str(raised.value)
+
+    @pytest.mark.parametrize("command", ["init", "generate", "validate"])
+    def test_each_command_prints_the_whole_message(
+        self, tmp_path: Path, command: str
+    ) -> None:
+        """`init` ended in a traceback, and `validate` lost the table's name.
+
+        Args:
+            tmp_path: The project directory.
+            command: The command to run.
+        """
+        (tmp_path / "pkg").mkdir()
+        (tmp_path / "pkg" / "__init__.py").write_text("")
+        write(tmp_path, '[project]\nname = "pkg"\n[tool.miri]\nversion = 1\n')
+
+        result = CliRunner().invoke(miri, [command, str(tmp_path)])
+
+        printed = " ".join(result.output.split())
+        assert result.exit_code == 1
+        assert isinstance(result.exception, SystemExit)
+        assert "[tool.miri] version must be text, not 1" in printed
+
+    def test_a_missing_field_names_its_table(self, tmp_path: Path) -> None:
+        """The terminal read `[tool.miri]` as a style and printed nothing.
+
+        Args:
+            tmp_path: The project directory.
+        """
+        (tmp_path / "pkg").mkdir()
+        (tmp_path / "pkg" / "__init__.py").write_text("")
+        write(tmp_path, '[project]\nname = "pkg"\n[tool.miri]\nenabled = true\n')
+
+        result = CliRunner().invoke(miri, ["validate", str(tmp_path)])
+
+        printed = " ".join(result.output.split())
+        assert "Missing required field in [tool.miri]: version" in printed
