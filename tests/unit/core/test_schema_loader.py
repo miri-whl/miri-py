@@ -8,7 +8,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from miri_py.core.models import ValidationResult
-from miri_py.features.validate.engine.schema_loader import SchemaLoader
+from miri_py.features.validate.engine.schema_loader import (
+    JsonSchemaDocument,
+    SchemaLoader,
+)
 
 
 class TestSchemaLoader:
@@ -262,3 +265,32 @@ class TestSchemaLoader:
             "schema1.json",
             "schema2.json",
         }
+
+
+class TestASchemaOfAnotherShape:
+    """A schema is written by hand, so any key may hold anything."""
+
+    def test_a_collection_of_another_type_reads_as_empty(self) -> None:
+        """`required` must be a list and `properties` an object."""
+        info = JsonSchemaDocument.of({"required": "name", "properties": []}).summary()
+
+        assert info.required_fields == ()
+        assert info.properties == ()
+
+    def test_names_and_titles_are_read_as_text(self) -> None:
+        """A number is summarised by its text, and a null title is a missing one."""
+        info = JsonSchemaDocument.of({"title": 3, "required": [1, None]}).summary()
+
+        assert info.title == "3"
+        assert info.required_fields == ("1", "None")
+        assert JsonSchemaDocument.of({"title": None}).summary().title == "Unknown"
+
+    def test_a_schema_that_is_not_an_object_does_not_load(self, tmp_path: Path) -> None:
+        """The loader answers None instead of passing the list on.
+
+        Args:
+            tmp_path: Where the schema file goes.
+        """
+        (tmp_path / "list.json").write_text("[]")
+
+        assert SchemaLoader(tmp_path).load_schema("list.json") is None

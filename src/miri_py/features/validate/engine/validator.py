@@ -13,15 +13,9 @@ import json
 from pathlib import Path
 from typing import Final
 
-from miri_py.constants.files import (
-    DIR_DOCS,
-    DIR_EXAMPLES,
-    DIR_TEMPLATES,
-    FILE_PYPROJECT_TOML,
-)
 from miri_py.constants.validation import ComplianceLevel
 
-from ....constants.files import ProjectDirectory
+from ....constants.files import FILE_PYPROJECT_TOML, ProjectDirectory
 from ....constants.metadata import (
     MIRI_API_GRAPH_FILE,
     MIRI_MANIFEST_FILE,
@@ -277,11 +271,11 @@ class MiriValidator(ValidationReporting):
             errors.append("Could not find package directory")
         else:
             # Check for required directories
-            if not (package_dir / DIR_EXAMPLES).exists():
+            if not (package_dir / ProjectDirectory.EXAMPLES).exists():
                 errors.append("Missing examples directory")
 
             # Check for quickstart
-            if not (package_dir / DIR_EXAMPLES / "quickstart.py").exists():
+            if not (package_dir / ProjectDirectory.EXAMPLES / "quickstart.py").exists():
                 errors.append("Missing quickstart.py example")
 
         compliance_level = ComplianceLevel.NONE if errors else ComplianceLevel.BASIC
@@ -331,7 +325,7 @@ class MiriValidator(ValidationReporting):
         # inside the import package, and `examples/` ships as package
         # data either way. Reported as an ERROR, it failed a tree whose
         # wheel passed every MUST (miri-py #52).
-        required_dirs = [DIR_EXAMPLES]
+        required_dirs = [ProjectDirectory.EXAMPLES]
         for dir_name in required_dirs:
             dir_path = package_dir / dir_name
             if not dir_path.exists():
@@ -343,7 +337,7 @@ class MiriValidator(ValidationReporting):
                 )
 
         # Optional directories (warnings if missing)
-        optional_dirs = [DIR_DOCS, DIR_TEMPLATES]
+        optional_dirs = [ProjectDirectory.DOCS, ProjectDirectory.TEMPLATES]
         for dir_name in optional_dirs:
             dir_path = package_dir / dir_name
             if not dir_path.exists():
@@ -443,7 +437,7 @@ class MiriValidator(ValidationReporting):
         if not package_dir:
             return LabelledMessages()
 
-        examples_dir = package_dir / DIR_EXAMPLES
+        examples_dir = package_dir / ProjectDirectory.EXAMPLES
         if not examples_dir.exists():
             errors.append("Missing examples directory")
             return LabelledMessages(errors=errors, warnings=warnings)

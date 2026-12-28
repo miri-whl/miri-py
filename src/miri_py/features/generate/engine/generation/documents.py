@@ -15,10 +15,11 @@ instead of left implicit.
 from __future__ import annotations
 
 import ast
-import json
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
+
+from miri_framework.foreign import Foreign
 
 from .....constants.files import FILE_EXT_PY, FILE_PACKAGE_INIT, ProjectDirectory
 from .....constants.metadata import FIELD_PATTERNS, MIRI_MANIFEST_FILE
@@ -673,12 +674,9 @@ class DocumentGeneration:
         Returns:
             The parsed document, or None when absent or unparsable.
         """
-        path = self.output_dir / basename
-        if not path.exists():
-            return None
         try:
-            with open(path) as f:
-                document = json.load(f)
+            text = (self.output_dir / basename).read_text()
         except (OSError, ValueError):
             return None
-        return document if isinstance(document, dict) else None
+        document = Foreign.parse(text)
+        return None if document is None else document.as_written()

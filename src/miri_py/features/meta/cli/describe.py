@@ -31,6 +31,7 @@ from miri_framework.cli.describe import (
 )
 
 from ....core.deprecations import RECORD
+from ....core.json_types import JsonObject
 from ..service.identity import DESCRIBE_CONFIG
 
 # The wiring moved to the service layer, where the MCP server reads it;
@@ -38,7 +39,7 @@ from ..service.identity import DESCRIBE_CONFIG
 CONFIG: Final[DescribeConfig] = DESCRIBE_CONFIG
 
 
-def build_describe_document(group: click.Group) -> dict:
+def build_describe_document(group: click.Group) -> JsonObject:
     """Build the introspection document from the live command group.
 
     Args:

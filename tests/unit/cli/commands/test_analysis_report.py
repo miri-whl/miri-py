@@ -16,6 +16,8 @@ went in against what came out catches it.
 
 from __future__ import annotations
 
+import subprocess
+
 import pytest
 from rich.console import Console
 
@@ -34,7 +36,6 @@ from miri_py.features.analyze.service.report import (
     RuffReport,
     ToolReport,
     grade_for,
-    report_for,
 )
 
 
@@ -144,7 +145,7 @@ def test_grades_fall_on_their_declared_boundaries(score: float, grade: str) -> N
 @pytest.mark.unit
 def test_an_external_tool_outcome_becomes_a_report_entry() -> None:
     """The integrations layer produces outcomes; the report holds entries."""
-    entry = report_for(
+    entry = ToolReport.from_outcome(
         ToolOutcome(status=ToolStatus.COMPLETED, score=90.0, issues=["x"])
     )
 
@@ -156,10 +157,40 @@ def test_an_external_tool_outcome_becomes_a_report_entry() -> None:
 @pytest.mark.unit
 def test_an_unavailable_outcome_becomes_an_entry_without_a_score() -> None:
     """`ToolOutcome.score` defaults to 0.0; an entry must not publish it."""
-    entry = report_for(ToolOutcome(status=ToolStatus.UNAVAILABLE, error="install it"))
+    entry = ToolReport.from_outcome(
+        ToolOutcome(status=ToolStatus.UNAVAILABLE, error="install it")
+    )
 
     assert entry.score is None
     assert entry.error == "install it"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("stdout", "errors", "score"),
+    [
+        ("", 0, 100.0),
+        ("a.py:1: error: x\na.py:2: note: y\n", 1, 98.0),
+        ("a.py:1: error: x\n" * 80, 80, 0.0),
+    ],
+)
+def test_a_mypy_run_counts_its_own_error_lines(
+    stdout: str, errors: int, score: float
+) -> None:
+    """Notes don't count, and the score stops at zero.
+
+    Args:
+        stdout: What mypy printed.
+        errors: The errors in it.
+        score: What that many errors earn.
+    """
+    run = subprocess.CompletedProcess(["mypy"], 1, stdout, "")
+
+    entry = MypyReport.from_process(run)
+
+    assert entry.completed()
+    assert (entry.error_count, entry.score) == (errors, score)
+    assert (entry.output, entry.exit_code) == (stdout, 1)
 
 
 @pytest.mark.unit

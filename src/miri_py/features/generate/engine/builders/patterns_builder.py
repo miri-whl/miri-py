@@ -8,9 +8,9 @@ nothing is defaulted or invented for patterns that declare none.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from enum import Enum
-from typing import Any, Final
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -137,6 +137,48 @@ class LearningPathKind(Enum):
         self.description = description
 
 
+def _format_minutes(total_minutes: int) -> str:
+    """Format a minute total as a human-readable duration.
+
+    Args:
+        total_minutes: The total in minutes.
+
+    Returns:
+        "N minutes", "H hour(s)", or "H hour(s) M minutes".
+    """
+    if total_minutes < MINUTES_PER_HOUR:
+        return f"{total_minutes} minutes"
+    hours, minutes = divmod(total_minutes, MINUTES_PER_HOUR)
+    hours_label = f"{hours} hour{'s' if hours > 1 else ''}"
+    if minutes == 0:
+        return hours_label
+    return f"{hours_label} {minutes} minutes"
+
+
+def _declared_total_time(patterns: list[ExtractedPattern]) -> str | None:
+    """Sum the time estimates the patterns themselves declare.
+
+    Patterns without a parseable "NN minutes" estimate contribute
+    nothing — no default minutes are invented for them.
+
+    Args:
+        patterns: The patterns of one learning path.
+
+    Returns:
+        The formatted total, or None when no pattern declares one.
+    """
+    total_minutes = 0
+    declared = False
+    for pattern in patterns:
+        match = _MINUTES_PATTERN.search(pattern.estimated_time)
+        if match:
+            total_minutes += int(match.group(1))
+            declared = True
+    if not declared:
+        return None
+    return _format_minutes(total_minutes)
+
+
 class LearningPath(BaseModel):
     """One learning progression (schema definition learning_path).
 
@@ -150,6 +192,26 @@ class LearningPath(BaseModel):
     description: str = Field(default="")
     patterns: list[str] = Field(default_factory=list)
     estimated_total_time: str | None = Field(default=None)
+
+    @classmethod
+    def from_kind(
+        cls, kind: LearningPathKind, included: list[ExtractedPattern]
+    ) -> LearningPath:
+        """One progression over the patterns it includes.
+
+        Args:
+            kind: Which progression, with its published name and copy.
+            included: Its patterns, in the order a reader takes them.
+
+        Returns:
+            The path.
+        """
+        return cls(
+            name=kind.title,
+            description=kind.description,
+            patterns=[pattern.id for pattern in included],
+            estimated_total_time=_declared_total_time(included),
+        )
 
 
 class UsagePatternsDocument(BaseModel):
@@ -174,7 +236,7 @@ class PatternsBuilder:
 
     def build_patterns(
         self,
-        patterns: Sequence[ExtractedPattern] | Sequence[Mapping[str, Any]],
+        patterns: Sequence[ExtractedPattern] | Sequence[JsonObject],
         include_complexity: bool = True,
     ) -> JsonObject:
         """Build the complete usage patterns document.
@@ -256,52 +318,7 @@ class PatternsBuilder:
             LearningPathKind.PRODUCTION: production,
         }
         return {
-            kind.key: LearningPath(
-                name=kind.title,
-                description=kind.description,
-                patterns=[pattern.id for pattern in included],
-                estimated_total_time=self._declared_total_time(included),
-            )
+            kind.key: LearningPath.from_kind(kind, included)
             for kind, included in members.items()
             if included
         }
-
-    def _declared_total_time(self, patterns: list[ExtractedPattern]) -> str | None:
-        """Sum the time estimates the patterns themselves declare.
-
-        Patterns without a parseable "NN minutes" estimate contribute
-        nothing — no default minutes are invented for them.
-
-        Args:
-            patterns: The patterns of one learning path.
-
-        Returns:
-            The formatted total, or None when no pattern declares one.
-        """
-        total_minutes = 0
-        declared = False
-        for pattern in patterns:
-            match = _MINUTES_PATTERN.search(pattern.estimated_time)
-            if match:
-                total_minutes += int(match.group(1))
-                declared = True
-        if not declared:
-            return None
-        return self._format_minutes(total_minutes)
-
-    def _format_minutes(self, total_minutes: int) -> str:
-        """Format a minute total as a human-readable duration.
-
-        Args:
-            total_minutes: The total in minutes.
-
-        Returns:
-            "N minutes", "H hour(s)", or "H hour(s) M minutes".
-        """
-        if total_minutes < MINUTES_PER_HOUR:
-            return f"{total_minutes} minutes"
-        hours, minutes = divmod(total_minutes, MINUTES_PER_HOUR)
-        hours_label = f"{hours} hour{'s' if hours > 1 else ''}"
-        if minutes == 0:
-            return hours_label
-        return f"{hours_label} {minutes} minutes"

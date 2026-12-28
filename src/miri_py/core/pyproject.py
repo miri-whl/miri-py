@@ -463,18 +463,16 @@ class PyprojectDocument(BaseModel):
             The document. Each identity table is validated on its own so
             that one malformed table does not cost the other.
         """
-        tool = data.get(_TOOL)
-        tool_table = tool if isinstance(tool, dict) else {}
-        miri = tool_table.get(_MIRI)
+        tool = _table(data.get(_TOOL)) or {}
 
         project, project_error = _validated(data.get(_PROJECT), PROJECT_TABLE_PATH)
-        poetry, poetry_error = _validated(tool_table.get(_POETRY), POETRY_TABLE_PATH)
+        poetry, poetry_error = _validated(tool.get(_POETRY), POETRY_TABLE_PATH)
 
         return cls(
             project=project,
             poetry=poetry,
-            miri=miri if isinstance(miri, dict) else None,
-            package_data=_package_data(tool_table.get(_SETUPTOOLS)),
+            miri=_table(tool.get(_MIRI)),
+            package_data=_package_data(tool.get(_SETUPTOOLS)),
             malformed=tuple(
                 message for message in (project_error, poetry_error) if message
             ),
@@ -551,6 +549,19 @@ class PyprojectDocument(BaseModel):
         return [field for field in required if not declared.declares(field)]
 
 
+def _table(value: JsonValue) -> JsonObject | None:
+    """The table at one key, for every key a file may put anything under.
+
+    Args:
+        value: Whatever the file put there.
+
+    Returns:
+        The table, or None when the key is absent or holds something else.
+        An empty table is a table.
+    """
+    return value if isinstance(value, dict) else None
+
+
 def _package_data(setuptools: JsonValue) -> dict[str, tuple[str, ...]]:
     """The `[tool.setuptools.package-data]` table.
 
@@ -561,30 +572,27 @@ def _package_data(setuptools: JsonValue) -> dict[str, tuple[str, ...]]:
         Package name to its glob patterns, dropping any entry that is
         not a list of strings.
     """
-    if not isinstance(setuptools, dict):
-        return {}
-    table = setuptools.get(_PACKAGE_DATA)
-    if not isinstance(table, dict):
-        return {}
+    declared = _table((_table(setuptools) or {}).get(_PACKAGE_DATA)) or {}
     return {
         package: tuple(item for item in patterns if isinstance(item, str))
-        for package, patterns in table.items()
+        for package, patterns in declared.items()
         if isinstance(patterns, list)
     }
 
 
-def _validated(table: JsonValue, path: str) -> tuple[ProjectTable | None, str]:
+def _validated(value: JsonValue, path: str) -> tuple[ProjectTable | None, str]:
     """One identity table, validated on its own.
 
     Args:
-        table: Whatever the file put at that path.
+        value: Whatever the file put at that path.
         path: The dotted path, for the message.
 
     Returns:
         (table, "") when it validates, (None, message) when it is
         present but malformed, and (None, "") when it is simply absent.
     """
-    if not isinstance(table, dict):
+    table = _table(value)
+    if table is None:
         return None, ""
     try:
         return ProjectTable.model_validate(table), ""

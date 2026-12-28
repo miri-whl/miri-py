@@ -499,6 +499,18 @@ RELEASES: Final[tuple[Release, ...]] = (
             "EventKind.is_required, "
             "DocumentEnvelope.identity_is_disputed, Site.unplaced, "
             "SubstanceMetrics.headline and ScoringMethodInfo.as_document",
+            "miri_py also loses names its own code no longer needs: "
+            "DIR_EXAMPLES and DIR_TEMPLATES in constants.files (use "
+            "ProjectDirectory.EXAMPLES and ProjectDirectory.TEMPLATES), "
+            "EXAMPLES_DIR_NAME in features.build.engine, the DETAIL_ "
+            "constants of features.build.service (FailureDetails reads and "
+            "writes those keys), report_for in "
+            "features.analyze.service.report (use ToolReport.from_outcome), "
+            "FIELD_COMPLEXITY in features.analyze.service.code_quality, "
+            "with_derived_deprecations in the migration builder (use "
+            "GuideOnDisk.with_deprecations), the FIELD_ constants of "
+            "core.mcp.confirm, and VERSIONS_FIELD and NESTED_SHAPE_FIELDS in "
+            "the score checks",
         ],
     ),
 )

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from .._version import package_version
 from ..constants.files import FILE_PYPROJECT_TOML
-from .pyproject import PyprojectDocument
+from .pyproject import DeclaredVersion, PyprojectDocument
 
 
 class VersionSource(StrEnum):
@@ -96,6 +96,24 @@ class VersionInfo(BaseModel):
     location: str = Field(default="")
     source_type: VersionSource = Field(default=VersionSource.TOML)
 
+    @classmethod
+    def from_declared(cls, file_path: Path, declared: DeclaredVersion) -> VersionInfo:
+        """A version a pyproject states, placed in the file that states it.
+
+        Args:
+            file_path: The pyproject it was read from.
+            declared: The version, and the table that declares it.
+
+        Returns:
+            The entry.
+        """
+        return cls(
+            file_path=file_path,
+            version=declared.version,
+            location=declared.location,
+            source_type=VersionSource.TOML,
+        )
+
 
 class VersionConsistencyReport(BaseModel):
     """What every version-carrying file in the project says.
@@ -127,6 +145,30 @@ class VersionConsistencyReport(BaseModel):
             True when nothing disagrees.
         """
         return not self.inconsistencies
+
+
+def _versions_in(value: JsonValue, path: str = "") -> Iterator[tuple[str, str]]:
+    """Every version string inside a JSON value, at any depth.
+
+    Args:
+        value: The value to walk.
+        path: Where it sits in its document; empty at the root.
+
+    Yields:
+        Each version's path in the document, and the version.
+    """
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _versions_in(item, f"{path}[{index}]")
+        return
+    if not isinstance(value, dict):
+        return
+    for key, item in value.items():
+        location = f"{path}.{key}" if path else key
+        if key in JSON_VERSION_KEYS and isinstance(item, str):
+            yield location, item
+            continue
+        yield from _versions_in(item, location)
 
 
 # Where this project states its version. A mutable class-level list of
@@ -273,12 +315,7 @@ class VersionManager:
             return cls._toml_versions_by_regex(file_path, content)
 
         return [
-            VersionInfo(
-                file_path=file_path,
-                version=declared.version,
-                location=declared.location,
-                source_type=VersionSource.TOML,
-            )
+            VersionInfo.from_declared(file_path, declared)
             for declared in document.declared_versions()
         ]
 
@@ -387,40 +424,29 @@ class VersionManager:
 
     @classmethod
     def _extract_from_json(cls, file_path: Path, content: str) -> list[VersionInfo]:
-        """Extract version from JSON files."""
-        versions = []
+        """Extract version from JSON files.
+
+        Args:
+            file_path: The file the content came from.
+            content: Its text.
+
+        Returns:
+            One entry per version key holding a string, at any depth; none
+            when the text is not JSON.
+        """
         try:
-            data = json.loads(content)
-
-            def find_versions(obj: JsonValue, path: str = "") -> None:
-                if isinstance(obj, list):
-                    for index, item in enumerate(obj):
-                        find_versions(item, f"{path}[{index}]")
-                    return
-                if not isinstance(obj, dict):
-                    return
-
-                for key, value in obj.items():
-                    current_path = f"{path}.{key}" if path else key
-                    if key in JSON_VERSION_KEYS and isinstance(value, str):
-                        versions.append(
-                            VersionInfo(
-                                file_path=file_path,
-                                version=value,
-                                location=current_path,
-                                source_type=VersionSource.JSON,
-                            )
-                        )
-                        continue
-                    if isinstance(value, dict | list):
-                        find_versions(value, current_path)
-
-            find_versions(data)
-
+            document: JsonValue = json.loads(content)
         except json.JSONDecodeError:
-            pass
-
-        return versions
+            return []
+        return [
+            VersionInfo(
+                file_path=file_path,
+                version=version,
+                location=location,
+                source_type=VersionSource.JSON,
+            )
+            for location, version in _versions_in(document)
+        ]
 
     @classmethod
     def validate_version_consistency(cls) -> VersionConsistencyReport:

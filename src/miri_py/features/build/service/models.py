@@ -9,6 +9,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ....core.json_types import JsonObject
+from ....core.service import ServiceError
 from ...generate import PlannedDocument
 
 
@@ -112,6 +114,50 @@ class BuildPayload(BaseModel):
     dry_run: bool = Field(default=False)
     plan: BuildPlan = Field(default_factory=BuildPlan)
     artifacts: list[str] = Field(default_factory=list)
+
+
+class FailureDetails(BaseModel):
+    """What a failed build says beyond its one-line message.
+
+    The field names are the published `details` keys. Each failure sets
+    only the ones it has something to say under; the command reads them
+    back from the error it is given.
+
+    Attributes:
+        errors: Why the project did not validate.
+        stderr: What the build backend printed.
+        written: The metadata documents generation wrote.
+        failed: The ones it did not.
+        must_failures: The MUST checks that failed, as "wheel: CHECK-ID".
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    errors: list[str] | None = Field(default=None)
+    stderr: str | None = Field(default=None)
+    written: list[str] | None = Field(default=None)
+    failed: list[str] | None = Field(default=None)
+    must_failures: list[str] | None = Field(default=None)
+
+    @classmethod
+    def from_error(cls, error: ServiceError) -> FailureDetails:
+        """The details an error carries, empty when it carries none.
+
+        Args:
+            error: The failure a build raised or returned.
+
+        Returns:
+            Its details.
+        """
+        return cls.model_validate(error.details or {})
+
+    def published(self) -> JsonObject:
+        """These details as the error envelope publishes them.
+
+        Returns:
+            The keys that were set, and no others.
+        """
+        return self.model_dump(exclude_none=True)
 
 
 class NoteLevel(StrEnum):

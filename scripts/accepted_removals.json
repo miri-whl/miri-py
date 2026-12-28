@@ -92,6 +92,8 @@
     "miri_py.features.score.engine.implementations._shared.UrlScheme.reachable",
     "miri_py.features.score.engine.implementations._shared.qualified_api_names",
     "qualified_api_names",
-    "validate_version_consistency"
+    "report_for",
+    "validate_version_consistency",
+    "with_derived_deprecations"
   ]
 }

@@ -37,7 +37,6 @@ EXAMPLES_INDEX_VERSION: Final[str] = "1.0"
 # What counts as an example module inside the archive.
 PYTHON_SUFFIX: Final[str] = ".py"
 PACKAGE_MARKER: Final[str] = "__init__.py"
-EXAMPLES_DIR_NAME: Final[str] = ProjectDirectory.EXAMPLES
 # Canonical declaration lives in constants.metadata; kept as an alias
 # so this module's existing references stay put.
 DIST_INFO_SUFFIX: Final[str] = _DIST_INFO_SUFFIX
@@ -95,6 +94,20 @@ class ExampleEntry(BaseModel):
     path: str = Field(default="")
     dependencies: tuple[str, ...] = Field(default=())
 
+    def as_document(self) -> JsonObject:
+        """This entry as the index carries it.
+
+        An example needing nothing beyond the package leaves
+        `dependencies` out rather than writing an empty array. Both
+        mean the same thing to a consumer, and the shorter one does not
+        put a key on every entry in order to say nothing.
+
+        Returns:
+            The entry.
+        """
+        empty = set() if self.dependencies else {FIELD_DEPENDENCIES}
+        return self.model_dump(mode="json", exclude=empty)
+
 
 class ExamplesIndex(BaseModel):
     """The AGENT_EXAMPLES.json document this project injects.
@@ -146,20 +159,11 @@ class ExamplesIndex(BaseModel):
     def as_document(self) -> JsonObject:
         """This index as the wheel carries it.
 
-        An example needing nothing beyond the package leaves
-        `dependencies` out rather than writing an empty array. Both
-        mean the same thing to a consumer, and the shorter one does not
-        put a key on every entry in order to say nothing.
-
         Returns:
             The document.
         """
         document: JsonObject = self.model_dump(mode="json")
-        entries = document.get(FIELD_EXAMPLES)
-        if isinstance(entries, list):
-            for entry in entries:
-                if isinstance(entry, dict) and not entry.get(FIELD_DEPENDENCIES):
-                    entry.pop(FIELD_DEPENDENCIES, None)
+        document[FIELD_EXAMPLES] = [entry.as_document() for entry in self.examples]
         return document
 
 
@@ -175,7 +179,7 @@ def _is_example_member(name: str) -> bool:
     """
     parts = name.split("/")
     return (
-        EXAMPLES_DIR_NAME in parts[:-1]
+        ProjectDirectory.EXAMPLES in parts[:-1]
         and parts[-1].endswith(PYTHON_SUFFIX)
         and parts[-1] != PACKAGE_MARKER
     )

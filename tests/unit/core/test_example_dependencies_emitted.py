@@ -28,7 +28,11 @@ from typing import Final
 
 import pytest
 
-from miri_py.features.build.engine import build_examples_index
+from miri_py.features.build.engine import (
+    ExampleEntry,
+    ExamplesIndex,
+    build_examples_index,
+)
 
 MEMBERS: Final[list[str]] = [
     "pkg/__init__.py",
@@ -99,3 +103,22 @@ class TestDependenciesAreNotInvented:
         parameters = inspect.signature(build_examples_index).parameters
 
         assert list(parameters) == ["wheel_members"]
+
+
+@pytest.mark.unit
+def test_an_entry_writes_dependencies_only_when_it_has_some() -> None:
+    """An example that needs nothing puts no key in the index."""
+    index = ExamplesIndex(
+        examples=[
+            ExampleEntry(file="a.py", path="p/examples/a.py"),
+            ExampleEntry(file="b.py", path="p/examples/b.py", dependencies=("yaml",)),
+        ]
+    )
+
+    assert index.as_document() == {
+        "version": "1.0",
+        "examples": [
+            {"file": "a.py", "path": "p/examples/a.py"},
+            {"file": "b.py", "path": "p/examples/b.py", "dependencies": ["yaml"]},
+        ],
+    }

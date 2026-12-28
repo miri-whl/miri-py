@@ -20,7 +20,6 @@ from typing import Final, TypeAlias
 
 from pydantic import ValidationError
 
-from ....core.json_types import JsonObject
 from ....core.service import NullProgressSink, ProgressSink
 from ....core.timestamps import utc_stamp
 from ..engine.bandit import BanditOutput, BanditSeverity
@@ -32,7 +31,10 @@ from ..engine.integrations import (
     run_tool,
     twine_check,
 )
+from ..engine.radon import RadonOutput
 from .report import (
+    NO_SCORE,
+    PERFECT_SCORE,
     AnalysisReport,
     BanditReport,
     MiriReport,
@@ -41,7 +43,6 @@ from .report import (
     RadonReport,
     RuffReport,
     ToolReport,
-    report_for,
 )
 
 logger = logging.getLogger(__name__)
@@ -97,13 +98,8 @@ RADON_COMMAND: Final[str] = "radon"
 RADON_SUBCOMMAND: Final[str] = "cc"
 RADON_JSON_FLAG: Final[str] = "-j"
 
-FIELD_COMPLEXITY: Final[str] = "complexity"
-
 # Each point of average complexity costs this much of the score.
 COMPLEXITY_PENALTY_PER_POINT: Final[float] = 10.0
-
-NO_SCORE: Final[float] = 0.0
-PERFECT_SCORE: Final[float] = 100.0
 
 # What one bandit finding costs this command's score. These are not the
 # analyzer's penalties (25/10/5 in `findings/security.py`): the two
@@ -282,21 +278,7 @@ class CodeQualityAnalyzer:
         if isinstance(result, ToolReport):
             return result
 
-        # Count errors and warnings
-        lines = result.stdout.split("\n") if result.stdout else []
-        error_count = len([line for line in lines if line.strip() and "error:" in line])
-
-        # Simple scoring: fewer errors = higher score
-        max_errors = 50  # Arbitrary threshold
-        score = max(0, 100 - (error_count / max_errors * 100))
-
-        return MypyReport(
-            status=ToolStatus.COMPLETED,
-            score=score,
-            error_count=error_count,
-            output=result.stdout,
-            exit_code=result.returncode,
-        )
+        return MypyReport.from_process(result)
 
     def _run_ruff(self, package_path: Path, timeout: int) -> ToolReport:
         """Run ruff linting."""
@@ -372,19 +354,10 @@ class CodeQualityAnalyzer:
         if isinstance(result, ToolReport):
             return result
 
-        complexity_data = _parse_json_object(result.stdout)
-        scores = [
-            score
-            for file_data in complexity_data.values()
-            if isinstance(file_data, list)
-            for item in file_data
-            if isinstance(item, dict)
-            and isinstance(score := item.get(FIELD_COMPLEXITY), int | float)
-            and not isinstance(score, bool)
-        ]
-
-        function_count = len(scores)
-        avg_complexity = sum(scores) / function_count if function_count else 0.0
+        output = RadonOutput.of(result.stdout)
+        complexities = output.complexities()
+        function_count = len(complexities)
+        avg_complexity = sum(complexities) / function_count if function_count else 0.0
 
         # Lower complexity earns a higher score.
         score = max(
@@ -397,7 +370,7 @@ class CodeQualityAnalyzer:
             score=score,
             average_complexity=avg_complexity,
             function_count=function_count,
-            complexity_data=complexity_data,
+            complexity_data=output.as_written(),
             exit_code=result.returncode,
         )
 
@@ -411,7 +384,7 @@ class CodeQualityAnalyzer:
         Returns:
             The tool's report entry.
         """
-        return report_for(
+        return ToolReport.from_outcome(
             run_tool(check_wheel_contents.CheckWheelContentsIntegration(), package_path)
         )
 
@@ -425,7 +398,9 @@ class CodeQualityAnalyzer:
         Returns:
             The tool's report entry.
         """
-        return report_for(run_tool(twine_check.TwineCheckIntegration(), package_path))
+        return ToolReport.from_outcome(
+            run_tool(twine_check.TwineCheckIntegration(), package_path)
+        )
 
     def _run_pyroma(self, package_path: Path, timeout: int) -> ToolReport:
         """Run pyroma against the package.
@@ -437,7 +412,9 @@ class CodeQualityAnalyzer:
         Returns:
             The tool's report entry.
         """
-        return report_for(run_tool(pyroma.PyromaIntegration(), package_path))
+        return ToolReport.from_outcome(
+            run_tool(pyroma.PyromaIntegration(), package_path)
+        )
 
     def _run_pydistcheck(self, package_path: Path, timeout: int) -> ToolReport:
         """Run pydistcheck against the package.
@@ -449,7 +426,9 @@ class CodeQualityAnalyzer:
         Returns:
             The tool's report entry.
         """
-        return report_for(run_tool(pydistcheck.PyDistCheckIntegration(), package_path))
+        return ToolReport.from_outcome(
+            run_tool(pydistcheck.PyDistCheckIntegration(), package_path)
+        )
 
     def _run_miri_analysis(self, package_path: Path) -> ToolReport:
         """Run MIRI-specific analysis."""
@@ -469,14 +448,7 @@ class CodeQualityAnalyzer:
         except Exception as error:
             return ToolReport(status=ToolStatus.ERROR, error=str(error))
 
-        return MiriReport(
-            status=ToolStatus.COMPLETED,
-            score=result.overall_score,
-            is_valid=result.is_valid,
-            errors=result.errors,
-            warnings=result.warnings,
-            suggestions=result.suggestions,
-        )
+        return MiriReport.from_lint(result)
 
 
 def _bandit_output(stdout: str) -> BanditOutput:
@@ -497,25 +469,3 @@ def _bandit_output(stdout: str) -> BanditOutput:
         return BanditOutput.model_validate_json(stdout)
     except (ValueError, ValidationError):
         return BanditOutput()
-
-
-def _parse_json_object(text: str) -> JsonObject:
-    """A tool's JSON output, when it produced a JSON object.
-
-    Args:
-        text: What the tool wrote to stdout.
-
-    Returns:
-        The object, or an empty one when the tool wrote nothing, wrote
-        something that is not JSON, or wrote a JSON value that is not an
-        object.
-    """
-    if not text:
-        return {}
-
-    try:
-        document = json.loads(text)
-    except json.JSONDecodeError:
-        return {}
-
-    return document if isinstance(document, dict) else {}

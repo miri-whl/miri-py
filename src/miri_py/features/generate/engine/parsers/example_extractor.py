@@ -443,14 +443,7 @@ class ExampleExtractor(PatternExtraction):
             example = ExampleMetadata(
                 title=f"{context_name} - Example {i + 1}",
                 description=parsed.summary or f"Example from {context_name}",
-                code_sections=[
-                    CodeSection(
-                        code=code,
-                        language=code_example.language,
-                        title=code_example.title or f"Code Example {i + 1}",
-                        executable=code_example.executable,
-                    )
-                ],
+                code_sections=[code_example.as_code_section()],
                 complexity=self._assess_complexity(code),
                 tags=["docstring", "example"],
                 use_case="documentation",

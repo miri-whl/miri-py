@@ -16,9 +16,11 @@ from typing import Final
 
 import jsonschema
 import pytest
+from pydantic import JsonValue
 
 from miri_py.core.json_types import JsonObject
 from miri_py.features.generate.engine.builders.migration_builder import (
+    GuideOnDisk,
     previous_release_line,
 )
 from miri_py.features.generate.engine.generator import MetadataGenerator, PlannedAction
@@ -235,6 +237,37 @@ class TestWithAGuide:
 
         assert set(guide) == {"generated_at", "note"}
         assert guide["generated_at"] != OLD_STAMP
+
+
+class TestAGuideOfAnotherShape:
+    """A hand-edited guide keeps whatever it says that isn't derived."""
+
+    @pytest.mark.parametrize("summary", [None, 3, "two", []])
+    def test_a_summary_that_is_not_an_object_is_left_alone(
+        self, summary: JsonValue
+    ) -> None:
+        """There is no count in it to replace.
+
+        Args:
+            summary: What the guide has under `summary`.
+        """
+        shipped = GuideOnDisk.read({"summary": summary, "deprecations": 1})
+
+        assert shipped is not None
+        updated = shipped.with_deprecations([{"id": "a"}])
+        assert updated["summary"] == summary
+        assert updated["deprecations"] == [{"id": "a"}]
+
+    @pytest.mark.parametrize("document", [None, 3, "guide", []])
+    def test_a_guide_that_is_not_an_object_does_not_read(
+        self, document: JsonValue
+    ) -> None:
+        """The generator refuses it instead of writing over it.
+
+        Args:
+            document: The whole document.
+        """
+        assert GuideOnDisk.read(document) is None
 
 
 class TestPreviousReleaseLine:

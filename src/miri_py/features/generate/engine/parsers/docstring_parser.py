@@ -213,7 +213,7 @@ class DocstringParser(DocstringStyleParsing):
         # Extract and validate code examples
         result.code_blocks = self._extract_code_blocks(cleaned_docstring)
         result.doctests = self._extract_doctests(cleaned_docstring)
-        result.validation = self._validate_examples(result.code_blocks, result.doctests)
+        result.validation = self._validate_examples(result)
 
         return result
 
@@ -389,21 +389,18 @@ class DocstringParser(DocstringStyleParsing):
 
         return doctests
 
-    def _validate_examples(
-        self, code_blocks: list[CodeBlock], doctests: list[CodeBlock]
-    ) -> DocstringValidation:
+    def _validate_examples(self, parsed: ParsedDocstring) -> DocstringValidation:
         """Whether the docstring's own examples parse.
 
         Args:
-            code_blocks: Fenced blocks found in the docstring.
-            doctests: Doctest blocks found in the docstring.
+            parsed: The docstring, its fenced blocks and doctests found.
 
         Returns:
             The verdict, listing what failed.
         """
         validation = DocstringValidation()
 
-        for index, block in enumerate(code_blocks, start=1):
+        for index, block in enumerate(parsed.code_blocks, start=1):
             if not block.executable:
                 continue
             if block.language != DEFAULT_CODE_LANGUAGE:
@@ -414,7 +411,7 @@ class DocstringParser(DocstringStyleParsing):
             validation.valid = False
             validation.errors.append(f"Code block {index}: {error}")
 
-        for index, test in enumerate(doctests, start=1):
+        for index, test in enumerate(parsed.doctests, start=1):
             if not test.executable:
                 continue
             source = _doctest_source(test.code)

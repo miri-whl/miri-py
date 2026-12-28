@@ -37,9 +37,10 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictStr
 
 from miri_framework.cli.output import ErrorCode, build_success_envelope
+from miri_framework.foreign import Foreign
 
 from ..json_types import JsonObject
 from ..service import ServiceError
@@ -49,11 +50,6 @@ from .workspace import Workspace
 #: How long a plan's token stays good: long enough to read it and ask.
 TOKEN_TTL: Final[timedelta] = timedelta(minutes=10)
 KEY_BYTES: Final[int] = 32
-FIELD_TOOL: Final[str] = "tool"
-FIELD_ARGUMENTS: Final[str] = "arguments"
-FIELD_PLAN: Final[str] = "plan"
-FIELD_INPUTS: Final[str] = "inputs"
-FIELD_EXPIRES: Final[str] = "expires"
 TOKEN_SEPARATOR: Final[str] = "."
 
 AGAIN: Final[str] = "call {plan_tool} with the same arguments for a fresh one"
@@ -95,6 +91,36 @@ class GatedTool(StrEnum):
             Its name.
         """
         return f"plan_{self.value}"
+
+
+class Claims(Foreign):
+    """What a token says it is good for, signed by the server that issued it.
+
+    A token comes back from a client, so its body is read as a foreign
+    document: only an object reads at all, and nothing in it is believed
+    until the signature over it checks out.
+
+    Attributes:
+        tool: The gated tool it starts.
+        arguments: The digest of the arguments the plan was made from.
+        plan: The digest of the plan.
+        inputs: The fingerprint of every file the run reads.
+        expires: When it lapses, in seconds since the epoch.
+    """
+
+    tool: GatedTool | None = None
+    arguments: StrictStr = ""
+    plan: StrictStr = ""
+    inputs: StrictStr = ""
+    expires: float = 0
+
+    def body(self) -> bytes:
+        """The claims as the token carries them.
+
+        Returns:
+            Their JSON, keys sorted, encoded.
+        """
+        return json.dumps(self.model_dump(mode="json"), sort_keys=True).encode()
 
 
 class Confirmation(BaseModel):
@@ -202,16 +228,13 @@ class Confirmer:
             The token, when it lapses, and what it is bound to.
         """
         expires = time.time() + TOKEN_TTL.total_seconds()
-        body = json.dumps(
-            {
-                FIELD_TOOL: tool.value,
-                FIELD_ARGUMENTS: digest(arguments),
-                FIELD_PLAN: digest(plan),
-                FIELD_INPUTS: inputs,
-                FIELD_EXPIRES: expires,
-            },
-            sort_keys=True,
-        ).encode()
+        body = Claims(
+            tool=tool,
+            arguments=digest(arguments),
+            plan=digest(plan),
+            inputs=inputs,
+            expires=expires,
+        ).body()
         return Confirmation(
             confirm=f"{_encode(body)}{TOKEN_SEPARATOR}{self._sign(body)}",
             confirm_expires_utc=datetime.fromtimestamp(expires, UTC).isoformat(),
@@ -261,18 +284,16 @@ class Confirmer:
         try:
             encoded, signature = token.split(TOKEN_SEPARATOR)
             body = _decode(encoded)
-            claims = json.loads(body)
+            claims = Claims.read(json.loads(body))
         except (ValueError, binascii.Error) as error:
             raise refuse(ERROR_MALFORMED) from error
-        if not isinstance(claims, dict):
+        if claims is None:
             raise refuse(ERROR_MALFORMED)
         if not hmac.compare_digest(signature, self._sign(body)):
             raise refuse(ERROR_FOREIGN)
-        if claims.get(FIELD_TOOL) != tool.value:
-            raise refuse(
-                ERROR_OTHER_TOOL, other=str(claims.get(FIELD_TOOL)), tool=tool.value
-            )
-        if time.time() > float(claims.get(FIELD_EXPIRES, 0)):
+        if claims.tool is not tool:
+            raise refuse(ERROR_OTHER_TOOL, other=str(claims.tool), tool=tool.value)
+        if time.time() > claims.expires:
             raise refuse(ERROR_LAPSED)
         # Before the plan comparison: a run that used this token changed the
         # project, so a retry would otherwise be told the plan moved, which
@@ -280,11 +301,11 @@ class Confirmer:
         with self._lock:
             if signature in self._spent:
                 raise refuse(ERROR_SPENT)
-        if claims.get(FIELD_ARGUMENTS) != digest(arguments):
+        if claims.arguments != digest(arguments):
             raise refuse(ERROR_OTHER_ARGUMENTS)
-        if claims.get(FIELD_PLAN) != digest(plan):
+        if claims.plan != digest(plan):
             raise refuse(ERROR_PLAN_CHANGED)
-        if claims.get(FIELD_INPUTS) != inputs:
+        if claims.inputs != inputs:
             raise refuse(ERROR_INPUTS_CHANGED)
         with self._lock:
             if signature in self._spent:

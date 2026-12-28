@@ -44,13 +44,13 @@ outcome-status-compare = ["miri-framework/src/miri_framework/engine/findings.py"
 # below its ceiling; lower the ceiling then, in the same PR.
 [ceilings]
 raw-json-dict = { count = 0, revision = 1 }
-any-in-annotation = { count = 9, revision = 1 }
-bare-container-annotation = { count = 33, revision = 1 }
-isinstance-shape-test = { count = 89, revision = 1 }
-enum-no-str-alias = { count = 7, revision = 1 }
+any-in-annotation = { count = 7, revision = 1 }
+bare-container-annotation = { count = 32, revision = 1 }
+isinstance-shape-test = { count = 67, revision = 1 }
+enum-no-str-alias = { count = 4, revision = 1 }
 nested-if-in-loop = { count = 0, revision = 1 }
 outcome-status-compare = { count = 0, revision = 1 }
-record-spill = { count = 42, revision = 1 }
+record-spill = { count = 32, revision = 1 }
 state-compare = { count = 0, revision = 1 }
 state-write = { count = 0, revision = 1 }
 
@@ -68,5 +68,5 @@ caller = "src/miri_py/features/score/service/score.py"
 # when the two differ.
 stop-also = [
   "poetry run basedpyright",
-  "poetry run python scripts/isinstance_audit.py --ceiling 195",
+  "poetry run python scripts/isinstance_audit.py --ceiling 168",
 ]

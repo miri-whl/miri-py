@@ -48,7 +48,7 @@ src/miri_py/
 ├── features/                  # one package per feature (layout audit L7); each feature with
 │                              # producer-server tools keeps them in its mcp.py
 │   ├── analyze/               # __init__ (public API), service/ (the tools and their report), cli.py,
-│   │                          # engine/ (integrations/, the packaging tools; bandit.py, its records)
+│   │                          # engine/ (integrations/, the packaging tools; bandit.py and radon.py, their records)
 │   ├── consume/               # consume, trigger and mcp: __init__ (public API), service/ (consume,
 │   │                          # trigger), cli/ (the commands, the brief's rendering), and engine/:
 │   │                          # provider/, which finds installed agent-metadata without importing

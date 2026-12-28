@@ -10,6 +10,7 @@ than the ones that were planned.
 
 from __future__ import annotations
 
+import base64
 import time
 
 import pytest
@@ -99,6 +100,19 @@ class TestEachRefusal:
         """A string that does not parse is refused, not crashed on."""
         assert "not a confirm token" in _refusal(confirmer, "abc")
         assert "not a confirm token" in _refusal(confirmer, "a.b.c")
+
+    @pytest.mark.parametrize("body", ["[]", "null", "3", '"init"', "{", ""])
+    def test_a_body_that_is_not_an_object(
+        self, confirmer: Confirmer, body: str
+    ) -> None:
+        """Only an object can hold claims, whatever signs it.
+
+        Args:
+            confirmer: The confirmer to check against.
+            body: What the token carries in place of its claims.
+        """
+        encoded = base64.urlsafe_b64encode(body.encode()).rstrip(b"=").decode()
+        assert "not a confirm token" in _refusal(confirmer, f"{encoded}.c2ln")
 
     def test_another_server_s_token(self, confirmer: Confirmer) -> None:
         """A token signed with another key, as after a restart."""
