@@ -11,7 +11,7 @@ from enum import StrEnum
 from typing import Final
 from urllib.parse import urlparse
 
-from pydantic import JsonValue, StrictStr
+from pydantic import Field, JsonValue, StrictStr
 
 from miri_framework.documents import ShippedIdentity
 from miri_framework.foreign import Foreign
@@ -278,6 +278,18 @@ class TemplateEntry(Foreign):
         return self.gave(PLACEHOLDERS_FIELD)
 
 
+class TemplatesById(Foreign):
+    """A templates index in the standard's own form (§4.4).
+
+    Attributes:
+        templates: The indexed template entries, by template id. One that
+            isn't an object is left out, and costs the entries beside it
+            nothing.
+    """
+
+    templates: dict[str, TemplateEntry] = Field(default_factory=dict)
+
+
 class TemplatesIndex(Foreign):
     """A publisher's templates-index.json, as MIRI-PY-038 reads it.
 
@@ -296,10 +308,14 @@ class TemplatesIndex(Foreign):
             document: The parsed document, of whatever shape it is.
 
         Returns:
-            The index. A document that is not the shape claimed indexes
-            nothing. An entry whose `file` isn't a string names no file,
-            and costs the entries beside it nothing.
+            The index, from either form: templates by id, as the
+            standard writes them, or a list. A document that is not the
+            shape claimed indexes nothing. An entry whose `file` isn't a
+            string names no file, and costs the entries beside it nothing.
         """
+        by_id = TemplatesById.read(document)
+        if by_id is not None and by_id.templates:
+            return cls(templates=tuple(by_id.templates.values()))
         return cls.read(document) or cls()
 
 

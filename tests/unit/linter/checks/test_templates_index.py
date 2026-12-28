@@ -76,6 +76,40 @@ class TestATemplatesIndex:
 
         assert _outcome(tmp_path, {"templates": [bad, good]}).is_passed()
 
+    @pytest.mark.parametrize(
+        ("templates", "messages"),
+        [
+            ({"basic": {"file": "templates/basic.py", "placeholders": {}}}, []),
+            (
+                {"junk": 3, "basic": {"file": "basic.py", "placeholders": {}}},
+                [],
+            ),
+            (
+                {"basic": {"file": "basic.py"}},
+                ["template entry basic.py documents no placeholders"],
+            ),
+            (
+                {"gone": {"file": "templates/gone.py", "placeholders": {}}},
+                ["indexed template 'gone.py' has no file", UNINDEXED],
+            ),
+            ({"basic": {"file": 3, "placeholders": {}}}, [UNINDEXED]),
+            ({}, [UNINDEXED]),
+        ],
+    )
+    def test_templates_keyed_by_id_are_read(
+        self, tmp_path: Path, templates: JsonValue, messages: list[str]
+    ) -> None:
+        """The standard's own form (§4.4) is judged like a list of entries.
+
+        Args:
+            tmp_path: Where the wheel is built.
+            templates: The index's `templates`, by template id.
+            messages: What the check reports, in order.
+        """
+        outcome = _outcome(tmp_path, {"templates": templates})
+
+        assert [found.message for found in outcome.violations] == messages
+
     def test_an_entry_without_placeholders_is_reported(self, tmp_path: Path) -> None:
         """Absent placeholders are a problem; the test above passes on null ones.
 

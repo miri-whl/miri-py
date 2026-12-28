@@ -368,6 +368,9 @@ RELEASES: Final[tuple[Release, ...]] = (
             "score skips a TEMPLATES.json entry whose file isn't a string; "
             "one such entry made the templates check ignore the whole index "
             "and report every shipped template as missing from it",
+            "score reads a TEMPLATES.json whose templates are keyed by id, "
+            "the form the standard gives; it read only a list, and reported "
+            "every template of a conforming index as missing from it",
             "a gated serve tool called without a confirm token is refused "
             "with CONFIRMATION_REQUIRED, naming its plan tool; the call "
             "failed MCP's argument validation",

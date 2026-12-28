@@ -202,6 +202,7 @@
           "a usage error under --json leaves only the error envelope on stdout",
           "score reads the components inside an SBOM's components, so a bundled library listed only there counts as covered; the check that a wheel with binaries ships an SBOM failed it",
           "score skips a TEMPLATES.json entry whose file isn't a string; one such entry made the templates check ignore the whole index and report every shipped template as missing from it",
+          "score reads a TEMPLATES.json whose templates are keyed by id, the form the standard gives; it read only a list, and reported every template of a conforming index as missing from it",
           "a gated serve tool called without a confirm token is refused with CONFIRMATION_REQUIRED, naming its plan tool; the call failed MCP's argument validation",
           "serve refuses a plan that would write into an installed package, a virtual environment, or miri's own rules, scoring code, schemas or miri.yaml, even when the project served is miri itself",
           "--describe marks analyze-code destructive, since it runs the project's build code, and conformance's --subject flag, since it starts another program; conformance still writes nothing",
