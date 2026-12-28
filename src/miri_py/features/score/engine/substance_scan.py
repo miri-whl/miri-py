@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import posixpath
 import re
+from collections import Counter
 from dataclasses import dataclass
 from typing import Final
 
@@ -388,6 +389,9 @@ _ENVIRONMENT_DIRS: Final[frozenset[str]] = frozenset(
     {"share", "etc", "man", "bin", "sbin", "lib", "include", "var", "completions"}
 )
 
+#: The folder a package's agent metadata lies in, wherever it ships.
+_METADATA_ROOT: Final[str] = "agent-metadata/"
+
 #: Extensions the teaching lens already measures. A payload finding for
 #: one of these would double-report a file the MOVES list names.
 _TEACHING_SUFFIXES: Final[tuple[str, ...]] = (".md", ".py", ".ipynb", ".rst", ".txt")
@@ -448,6 +452,137 @@ def _mapping_line(root: str, package: str, fixes: dict[str, str]) -> str:
     return fixes[FIX_MOVE_DOCS_DIR].format(tail=tail, package=package)
 
 
+def _is_canonical(member: str, package: str) -> bool:
+    """Whether a member lies where importlib.resources can reach it.
+
+    Args:
+        member: An archive member path.
+        package: The main import package name.
+
+    Returns:
+        True inside the import package or an agent-metadata folder.
+    """
+    return f"{package}/" in member or _METADATA_ROOT in member
+
+
+def _is_misplaced(member: str, package: str, import_roots: set[str]) -> bool:
+    """Whether a member is teaching content an agent can't reach.
+
+    Args:
+        member: An archive member path.
+        package: The main import package name.
+        import_roots: Shipped import package names.
+
+    Returns:
+        True for a teaching file under a docs or examples folder that is
+        outside every import package and the wheel's own metadata.
+    """
+    return (
+        member.endswith(_TEACHING_SUFFIXES)
+        and not _is_canonical(member, package)
+        and ".dist-info/" not in member
+        and member.split("/", 1)[0] not in import_roots
+        and CONTENT_HINT.search(member) is not None
+    )
+
+
+def _content_root(member: str) -> str:
+    """The folder a misplaced file is counted under.
+
+    The deepest content root, not the wheel's .data wrapper: data/docs
+    and data/examples are different remediation targets and the
+    breakdown must say so.
+
+    Args:
+        member: A misplaced member path.
+
+    Returns:
+        Its first two path parts, or three inside a `.data` folder.
+    """
+    parts = member.split("/")
+    depth = 3 if ".data" in parts[0] and len(parts) > 3 else 2
+    return "/".join(parts[:depth])
+
+
+def _total_bytes(context: WheelContext, members: list[str]) -> int:
+    """The combined size of some members.
+
+    Args:
+        context: The open wheel.
+        members: Their paths.
+
+    Returns:
+        Their uncompressed bytes, 0 when the archive can't be read.
+    """
+    archive = context.archive
+    if archive is None:
+        return 0
+    return sum(archive.getinfo(member).file_size for member in members)
+
+
+def _document_move(member: str, fixes: dict[str, str]) -> str | None:
+    """The move a changelog or migration guide owes.
+
+    Args:
+        member: A member path outside the canonical roots.
+        fixes: The policy texts.
+
+    Returns:
+        The mapping line, or None for any other file.
+    """
+    name = posixpath.basename(member)
+    if name == FILE_CHANGELOG_MD:
+        return fixes[FIX_MOVE_CHANGELOG].format(name=name)
+    if name.upper().startswith("MIGRATION"):
+        return fixes[FIX_MOVE_MIGRATION].format(name=name)
+    return None
+
+
+def _mapping_lines(
+    context: WheelContext,
+    package: str,
+    misplaced: dict[str, int],
+    fixes: dict[str, str],
+) -> list[str]:
+    """Every correction the layout owes, the largest roots first.
+
+    Args:
+        context: The open wheel.
+        package: The main import package name.
+        misplaced: Misplaced content root to file count.
+        fixes: The policy texts.
+
+    Returns:
+        A line per misplaced root up to the cap, then one per document
+        that converts into agent metadata.
+    """
+    largest = sorted(misplaced.items(), key=lambda item: -item[1])
+    roots = [
+        f"{_mapping_line(root, package, fixes)}  ({count} file(s))"
+        for root, count in largest[:_MAPPING_ROOT_CAP]
+    ]
+    moves = (
+        _document_move(member, fixes)
+        for member in context.names
+        if not _is_canonical(member, package)
+    )
+    return roots + [move for move in moves if move is not None]
+
+
+def _index_is_misplaced(context: WheelContext) -> bool:
+    """Whether AGENT_EXAMPLES.json ships only outside dist-info.
+
+    Args:
+        context: The open wheel.
+
+    Returns:
+        True when the wheel has the index somewhere an agent won't look.
+    """
+    return context.dist_info_text(FILE_AGENT_EXAMPLES) is None and any(
+        posixpath.basename(name) == FILE_AGENT_EXAMPLES for name in context.names
+    )
+
+
 def layout_lens(
     context: WheelContext,
     package: str,
@@ -471,90 +606,43 @@ def layout_lens(
     Returns:
         The lens, narrative details included.
     """
-    canonical_roots = (f"{package}/", "agent-metadata/")
     import_roots = set(context.import_name_candidates)
-    misplaced: dict[str, int] = {}
-    misplaced_bytes = 0
-    python: list[str] = []
-    markdown: list[str] = []
-    orphaned_payload: dict[str, int] = {}
-    for member in context.names:
-        if _is_orphaned_payload(member, import_roots):
-            key = "/".join(member.split("/")[:3])
-            orphaned_payload[key] = orphaned_payload.get(key, 0) + 1
-        if not member.endswith((".md", ".py", ".ipynb", ".rst", ".txt")):
-            continue
-        if any(root in member for root in canonical_roots):
-            continue
-        if ".dist-info/" in member:
-            continue
-        if member.split("/", 1)[0] in import_roots:
-            continue
-        if not CONTENT_HINT.search(member):
-            continue
-        # Bucket by the deepest content root, not the wheel's .data
-        # wrapper: data/docs and data/examples are different
-        # remediation targets and the breakdown must say so.
-        parts = member.split("/")
-        depth = 3 if ".data" in parts[0] and len(parts) > 3 else 2
-        key = "/".join(parts[:depth])
-        misplaced[key] = misplaced.get(key, 0) + 1
-        if member.endswith(".py"):
-            python.append(member)
-        elif member.endswith(".md"):
-            markdown.append(member)
-        archive = context.archive
-        if archive is not None:
-            misplaced_bytes += archive.getinfo(member).file_size
+    strays = [
+        member
+        for member in context.names
+        if _is_misplaced(member, package, import_roots)
+    ]
+    misplaced = dict(Counter(_content_root(member) for member in strays))
+    python = [member for member in strays if member.endswith(".py")]
+    markdown = [member for member in strays if member.endswith(".md")]
+    orphaned_payload = Counter(
+        "/".join(member.split("/")[:3])
+        for member in context.names
+        if _is_orphaned_payload(member, import_roots)
+    )
 
     canonical_docs = sum(
-        1
+        member.endswith(".md") and _is_canonical(member, package)
         for member in context.names
-        if member.endswith(".md") and any(r in member for r in canonical_roots)
     )
     canonical_count = discoverable_example_count + canonical_docs
-    misplaced_total = sum(misplaced.values())
-    score = (
-        round(canonical_count / (canonical_count + misplaced_total), 2)
-        if (canonical_count + misplaced_total)
-        else None
-    )
+    found = canonical_count + len(strays)
 
-    mapping_lines = [
-        f"{_mapping_line(root, package, fixes)}  ({count} file(s))"
-        for root, count in sorted(misplaced.items(), key=lambda item: -item[1])[
-            :_MAPPING_ROOT_CAP
-        ]
-    ]
-    for member in context.names:
-        name = member.rsplit("/", 1)[-1]
-        if any(r in member for r in canonical_roots):
-            continue
-        if name == FILE_CHANGELOG_MD:
-            mapping_lines.append(fixes[FIX_MOVE_CHANGELOG].format(name=name))
-        elif name.upper().startswith("MIGRATION"):
-            mapping_lines.append(fixes[FIX_MOVE_MIGRATION].format(name=name))
-
+    mapping_lines = _mapping_lines(context, package, misplaced, fixes)
     details = layout_narrative(
         context, package, misplaced, mapping_lines, python, markdown
     )
     return LayoutLens(
         misplaced=misplaced,
-        misplaced_bytes=misplaced_bytes,
+        misplaced_bytes=_total_bytes(context, strays),
         python=tuple(python),
         markdown=tuple(markdown),
         canonical_count=canonical_count,
         discoverable_examples=discoverable_example_count,
         canonical_docs=canonical_docs,
-        misplaced_total=misplaced_total,
-        orphaned_payload=orphaned_payload,
-        index_misplaced=(
-            context.dist_info_text(FILE_AGENT_EXAMPLES) is None
-            and any(
-                posixpath.basename(name) == FILE_AGENT_EXAMPLES
-                for name in context.names
-            )
-        ),
-        score=score,
+        misplaced_total=len(strays),
+        orphaned_payload=dict(orphaned_payload),
+        index_misplaced=_index_is_misplaced(context),
+        score=round(canonical_count / found, 2) if found else None,
         details=tuple(details),
     )
