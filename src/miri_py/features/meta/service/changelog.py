@@ -544,7 +544,9 @@ RELEASES: Final[tuple[Release, ...]] = (
             "SCHEMA_KEY_PATTERN and SCHEMA_KEY_PROPERTIES, which read a "
             "schema it no longer ships, and the unused KEY_ARGUMENTS, "
             "KEY_BINDING, KEY_CHECK, KEY_DOCUMENT, KEY_OPERATOR, "
-            "KEY_OPERATORS, KEY_REQUIRED, KEY_RULE and KEY_SCHEMA",
+            "KEY_OPERATORS, KEY_REQUIRED, KEY_RULE and KEY_SCHEMA. "
+            "miri_framework.constants loses DATA_DIR_NAME and "
+            "SCHEMA_FILENAME, which only that schema's reader used",
             "miri_framework also loses names its own code no longer needs: "
             "the KEY_ constants of operators.cli and operators.mcp, seven "
             "KEY_ constants of engine.rules (method, tool, argv, stdin, "

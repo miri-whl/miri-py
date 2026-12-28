@@ -16,7 +16,6 @@ from miri_framework.constants import (
 from miri_framework.constants import (
     CONFORMANCE_PROFILE_FULL as CONFORMANCE_PROFILE_FULL,
 )
-from miri_framework.constants import DATA_DIR_NAME as DATA_DIR_NAME
 from miri_framework.constants import DEFAULT_HEALTH_PROFILE as DEFAULT_HEALTH_PROFILE
 from miri_framework.constants import EXTENSION_ID_PREFIX as EXTENSION_ID_PREFIX
 from miri_framework.constants import GOLD_THRESHOLD as GOLD_THRESHOLD
@@ -39,7 +38,6 @@ from miri_framework.constants import MUST_FAILURE_SCORE_CAP as MUST_FAILURE_SCOR
 from miri_framework.constants import NO_CONFORMANCE as NO_CONFORMANCE
 from miri_framework.constants import PERFECT_THRESHOLD as PERFECT_THRESHOLD
 from miri_framework.constants import PROVENANCE_FILENAME as PROVENANCE_FILENAME
-from miri_framework.constants import SCHEMA_FILENAME as SCHEMA_FILENAME
 from miri_framework.constants import SILVER_THRESHOLD as SILVER_THRESHOLD
 
 from ....constants.files import DistInfoFile
