@@ -538,6 +538,13 @@ RELEASES: Final[tuple[Release, ...]] = (
             "GuideOnDisk.with_deprecations), the FIELD_ constants of "
             "core.mcp.confirm, and VERSIONS_FIELD and NESTED_SHAPE_FIELDS in "
             "the score checks",
+            "an outcome or a violation may carry the id of any check "
+            "family, as a check's definition may; the MCP and GEN families "
+            "were refused. miri_framework.engine loses CHECK_ID_FIELD, "
+            "SCHEMA_KEY_PATTERN and SCHEMA_KEY_PROPERTIES, which read a "
+            "schema it no longer ships, and the unused KEY_ARGUMENTS, "
+            "KEY_BINDING, KEY_CHECK, KEY_DOCUMENT, KEY_OPERATOR, "
+            "KEY_OPERATORS, KEY_REQUIRED, KEY_RULE and KEY_SCHEMA",
             "miri_framework also loses names its own code no longer needs: "
             "the KEY_ constants of operators.cli and operators.mcp, seven "
             "KEY_ constants of engine.rules (method, tool, argv, stdin, "

@@ -55,18 +55,6 @@ CheckImplementation = Callable[[ArtifactContext, CheckDefinition], CheckOutcome]
 FILE_RULE_SCHEMA: Final[str] = "rule-v1.json"
 FILE_OPERATORS: Final[str] = "operators-v1.json"
 
-#: The keys of a rule file and of the vocabulary, for a reader that walks one as
-#: data. This module reads them through the models below.
-KEY_CHECK: Final[str] = "check"
-KEY_RULE: Final[str] = "rule"
-KEY_OPERATOR: Final[str] = "operator"
-KEY_BINDING: Final[str] = "binding"
-KEY_DOCUMENT: Final[str] = "document"
-KEY_SCHEMA: Final[str] = "schema"
-KEY_REQUIRED: Final[str] = "required"
-KEY_OPERATORS: Final[str] = "operators"
-KEY_ARGUMENTS: Final[str] = "arguments"
-
 #: The operators a rule may name.
 OPERATOR_NATIVE: Final[str] = "native"
 OPERATOR_DOCUMENT_SCHEMA_VALID: Final[str] = "document.schema_valid"

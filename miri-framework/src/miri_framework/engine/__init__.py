@@ -17,10 +17,7 @@ from .findings import ScoreDisposition as ScoreDisposition
 from .findings import SkipReason as SkipReason
 from .findings import Violation as Violation
 from .findings import summarise as summarise
-from .models import CHECK_ID_FIELD as CHECK_ID_FIELD
 from .models import CHECK_ID_PATTERN as CHECK_ID_PATTERN
-from .models import SCHEMA_KEY_PATTERN as SCHEMA_KEY_PATTERN
-from .models import SCHEMA_KEY_PROPERTIES as SCHEMA_KEY_PROPERTIES
 from .models import CheckDefinition as CheckDefinition
 from .models import CheckExamples as CheckExamples
 from .models import CheckProvenance as CheckProvenance
@@ -48,15 +45,6 @@ from .registry import CheckRegistryError as CheckRegistryError
 from .registry import get_registry as get_registry
 from .rules import FILE_OPERATORS as FILE_OPERATORS
 from .rules import FILE_RULE_SCHEMA as FILE_RULE_SCHEMA
-from .rules import KEY_ARGUMENTS as KEY_ARGUMENTS
-from .rules import KEY_BINDING as KEY_BINDING
-from .rules import KEY_CHECK as KEY_CHECK
-from .rules import KEY_DOCUMENT as KEY_DOCUMENT
-from .rules import KEY_OPERATOR as KEY_OPERATOR
-from .rules import KEY_OPERATORS as KEY_OPERATORS
-from .rules import KEY_REQUIRED as KEY_REQUIRED
-from .rules import KEY_RULE as KEY_RULE
-from .rules import KEY_SCHEMA as KEY_SCHEMA
 from .rules import OPERATOR_DOCUMENT_SCHEMA_VALID as OPERATOR_DOCUMENT_SCHEMA_VALID
 from .rules import OPERATOR_NATIVE as OPERATOR_NATIVE
 from .rules import CheckImplementation as CheckImplementation
