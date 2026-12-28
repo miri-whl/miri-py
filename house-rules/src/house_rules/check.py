@@ -26,8 +26,10 @@ from house_rules.config import Ceiling, Settings, leftover_files
 from house_rules.constants import (
     ANNOTATION_TITLE,
     BASELINE_COMMAND,
+    COMPLEX_FUNCTION,
     DIST_NAME,
     IGNORE_TOKEN,
+    JSON_INDENT,
     NO_CEILING_TEXT,
     NOT_COUNTED_TEXT,
     RULE_PAGE_COMMAND,
@@ -50,7 +52,6 @@ _GITHUB_PROPERTY_ESCAPES: Final[tuple[tuple[str, str], ...]] = (
     (":", "%3A"),
     (",", "%2C"),
 )
-_JSON_INDENT: Final[int] = 2
 _FAILING: Final[frozenset[Verdict]] = frozenset(
     {Verdict.OVER, Verdict.NO_CEILING, Verdict.STALE}
 )
@@ -263,6 +264,8 @@ def _problem(row: RuleRow, version: str) -> str:
         )
     if row.rule.origin is Origin.LOCAL:
         return f"{rule_id} is a local rule with no ceiling here.\n{fix}"
+    if rule_id == COMPLEX_FUNCTION:
+        return f"{rule_id} is on, and has no ceiling here.\n{fix}"
     return f"{rule_id} is new in house-rules {version} and has no ceiling here.\n{fix}"
 
 
@@ -534,4 +537,4 @@ def render_json(report: Report) -> str:
     Returns:
         The report's fields as a JSON document.
     """
-    return json.dumps(asdict(report), indent=_JSON_INDENT)
+    return json.dumps(asdict(report), indent=JSON_INDENT)

@@ -28,6 +28,11 @@ BUILD_DIR: Final[str] = "build"
 SGCONFIG_FILE: Final[str] = "sgconfig.yml"
 MANIFEST_FILE: Final[str] = "manifest.json"
 RULES_DIR: Final[str] = "rules"
+#: Holds the rule that finds functions for the runner to measure, and its id. It
+#: is no part of the manifest, because a repo without a `[complexity]` table
+#: doesn't have it.
+MEASURED_DIR: Final[str] = "measured"
+COMPLEX_FUNCTION: Final[str] = "complex-function"
 #: The guide the wheel ships, and in it each shipped rule's page and drawing:
 #: `docs/rules/<id>.md` and `docs/rules/<id>.svg`.
 DOCS_DIR: Final[str] = "docs"
@@ -49,6 +54,7 @@ LEGACY_GITIGNORE: Final[str] = "*\n"
 LEGACY_SGCONFIG_HEADER: Final[str] = "# Written by `house-rules config`;"
 RULE_SUFFIXES: Final[frozenset[str]] = frozenset({".yml", ".yaml"})
 TEXT_ENCODING: Final[str] = "utf-8"
+JSON_INDENT: Final[int] = 2
 
 #: The ast-grep command, called by this name only: the wheel also installs
 #: `sg`, which on Linux is shadow-utils' command.
@@ -139,6 +145,7 @@ class ConfigKey(StrEnum):
     LOCAL_RULES = "local-rules"
     OFF = "off"
     CEILINGS = "ceilings"
+    COMPLEXITY = "complexity"
     EXEMPT = "exempt"
     HOOKS = "hooks"
     SERENA = "serena"
@@ -149,6 +156,12 @@ class CeilingKey(StrEnum):
 
     COUNT = "count"
     REVISION = "revision"
+
+
+class ComplexityKey(StrEnum):
+    """The keys of the `[complexity]` table."""
+
+    THRESHOLD = "threshold"
 
 
 class HooksKey(StrEnum):

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final
 
@@ -20,6 +20,7 @@ from house_rules.constants import (
     DOCS_DIR,
     FIRST_REVISION,
     MANIFEST_FILE,
+    MEASURED_DIR,
     PAGE_SUFFIX,
     RULE_ID_PATTERN,
     RULE_SUFFIXES,
@@ -66,11 +67,28 @@ class RuleSet:
         rules: Shipped rules first, then local ones, each sorted by id.
         rule_dirs: The folders ast-grep reads them from.
         off: The ids the repo turned off.
+        complexity: The complexity above which the rule `complex-function`
+            counts a function; None when the repo doesn't have that rule.
     """
 
     rules: tuple[Rule, ...]
     rule_dirs: tuple[Path, ...]
     off: frozenset[str]
+    complexity: int | None = None
+
+    @property
+    def scan_dirs(self) -> tuple[Path, ...]:
+        """The folders a scan reads.
+
+        `rule_dirs` is what an editor can use. It leaves out the rule that finds
+        functions to measure, which ast-grep alone would report on every one.
+
+        Returns:
+            The rule folders, with that rule's own when the repo has it.
+        """
+        if self.complexity is None:
+            return self.rule_dirs
+        return (*self.rule_dirs, Path(__file__).resolve().parent / MEASURED_DIR)
 
     @property
     def active(self) -> tuple[Rule, ...]:
@@ -134,7 +152,7 @@ def rule_file(rule_set: RuleSet, rule_id: str) -> Path | None:
         The first `<id>.yml` or `<id>.yaml` in the rule folders, shipped first;
         None when no folder holds one.
     """
-    for folder in rule_set.rule_dirs:
+    for folder in rule_set.scan_dirs:
         for suffix in sorted(RULE_SUFFIXES):
             path = folder / f"{rule_id}{suffix}"
             if path.is_file():
@@ -175,6 +193,9 @@ def load_rule_set(settings: Settings) -> RuleSet:
     """
     package = shipped_dir()
     shipped = read_manifest(package / MANIFEST_FILE)
+    if settings.complexity is not None:
+        measured = read_local_rules(Path(__file__).resolve().parent / MEASURED_DIR)
+        shipped = (*shipped, *(replace(one, origin=Origin.SHIPPED) for one in measured))
     rule_dirs = [package / RULES_DIR] if (package / RULES_DIR).is_dir() else []
     local: list[Rule] = []
     for name in settings.local_rules:
@@ -198,7 +219,12 @@ def load_rule_set(settings: Settings) -> RuleSet:
     unknown = sorted(settings.off - {rule.id for rule in rules})
     if unknown:
         raise ConfigError(f"off names no rule: {', '.join(unknown)}")
-    return RuleSet(rules=rules, rule_dirs=tuple(rule_dirs), off=settings.off)
+    return RuleSet(
+        rules=rules,
+        rule_dirs=tuple(rule_dirs),
+        off=settings.off,
+        complexity=settings.complexity,
+    )
 
 
 def read_manifest(path: Path) -> tuple[Rule, ...]:

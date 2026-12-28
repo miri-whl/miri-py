@@ -6,7 +6,7 @@ import asyncio
 import os
 import shutil
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Final
@@ -33,6 +33,9 @@ PROJECT_FILES: Final[tuple[str, ...]] = ("pyproject.toml", "pyrefly.toml")
 ANSWER_TIMEOUT_SECONDS: Final[float] = 60.0
 #: How long the index must stay the same before it counts as built.
 QUIET_SECONDS: Final[float] = 2.0
+#: How many questions go out before the answers are read. Few enough to fit in
+#: a pipe, or both sides would wait for the other to read.
+_BATCH: Final[int] = 64
 _HEADER_END: Final[bytes] = b"\r\n\r\n"
 _LENGTH_HEADER: Final[bytes] = b"content-length"
 
@@ -72,6 +75,7 @@ class Pyrefly:
         self._replies = replies
         self._questions = questions
         self._asked = 0
+        self._shown: set[Path] = set()
 
     async def ask(self, method: Method, params: object) -> Node:
         """Ask one question and wait for its answer.
@@ -86,18 +90,62 @@ class Pyrefly:
         Raises:
             RefactorError: Pyrefly refused, stopped or took too long.
         """
-        self._asked += 1
-        number = self._asked
-        try:
-            async with asyncio.timeout(ANSWER_TIMEOUT_SECONDS):
-                await self._send(Request(number, method, params))
-                reply = await self._reply_to(number)
-        except TimeoutError as error:
-            raise RefactorError(f"Pyrefly gave no answer to {method}") from error
-        failure = reply.at("error")
-        if not failure.is_empty:
-            raise RefactorError(f"Pyrefly refused {method}: {failure.value}")
-        return reply.at("result")
+        (answer,) = await self.ask_all(method, (params,))
+        return answer
+
+    async def ask_all(self, method: Method, given: Sequence[object]) -> list[Node]:
+        """Ask the same question about many things.
+
+        It sends a batch before it reads the answers, which takes a fraction of
+        the time of waiting for each one.
+
+        Args:
+            method: What to ask.
+            given: Each question's dataclass.
+
+        Returns:
+            The answers, in the questions' order.
+
+        Raises:
+            RefactorError: Pyrefly refused, stopped or took too long.
+        """
+        answers: list[Node] = []
+        for start in range(0, len(given), _BATCH):
+            batch = given[start : start + _BATCH]
+            try:
+                async with asyncio.timeout(ANSWER_TIMEOUT_SECONDS):
+                    answers += await self._batch(method, batch)
+            except TimeoutError as error:
+                raise RefactorError(f"Pyrefly gave no answer to {method}") from error
+        return answers
+
+    async def _batch(self, method: Method, given: Sequence[object]) -> list[Node]:
+        """Send some questions, then read their answers.
+
+        Args:
+            method: What to ask.
+            given: Each question's dataclass.
+
+        Returns:
+            The answers, in the questions' order.
+
+        Raises:
+            RefactorError: Pyrefly refused or stopped.
+        """
+        numbers = range(self._asked + 1, self._asked + 1 + len(given))
+        self._asked += len(given)
+        for number, params in zip(numbers, given, strict=True):
+            await self._send(Request(number, method, params))
+        found: dict[int, Node] = {}
+        while len(found) < len(numbers):
+            number, reply = await self._next_reply()
+            if number not in numbers:
+                continue
+            failure = reply.at("error")
+            if not failure.is_empty:
+                raise RefactorError(f"Pyrefly refused {method}: {failure.value}")
+            found[number] = reply.at("result")
+        return [found[number] for number in numbers]
 
     async def introduce(self, root: Path) -> None:
         """Say which repo the questions are about.
@@ -108,6 +156,21 @@ class Pyrefly:
         folder = Folder(root.as_uri(), root.name)
         await self.ask(Method.INITIALIZE, Introduction(root.as_uri(), (folder,)))
         await self._send(Notification(Method.INITIALIZED, NoFields()))
+
+    async def show(self, path: Path) -> None:
+        """Open a file without waiting, unless it is open already.
+
+        Pyrefly answers a question about a file that isn't open with an empty
+        list, the same answer it gives for a name nothing uses.
+
+        Args:
+            path: The file.
+        """
+        if path in self._shown:
+            return
+        self._shown.add(path)
+        document = OpenDocument(path.as_uri(), path.read_text(encoding=TEXT_ENCODING))
+        await self._send(Notification(Method.DID_OPEN, Opened(document)))
 
     async def open(self, path: Path, known: str) -> None:
         """Open a file, which starts the index, and wait until it is built.
@@ -122,8 +185,7 @@ class Pyrefly:
         Raises:
             RefactorError: The index never settled.
         """
-        document = OpenDocument(path.as_uri(), path.read_text(encoding=TEXT_ENCODING))
-        await self._send(Notification(Method.DID_OPEN, Opened(document)))
+        await self.show(path)
         previous: tuple[Node, ...] = ()
         for _ in range(int(ANSWER_TIMEOUT_SECONDS / QUIET_SECONDS)):
             await asyncio.sleep(QUIET_SECONDS)
@@ -133,21 +195,16 @@ class Pyrefly:
             previous = found
         raise RefactorError(f"Pyrefly never finished indexing {known}")
 
-    async def _reply_to(self, number: int) -> Node:
-        """Read messages until one answers a question.
-
-        Args:
-            number: The question's id.
+    async def _next_reply(self) -> tuple[int, Node]:
+        """Read messages until one is an answer.
 
         Returns:
-            Its answer.
+            The question's id, and the message.
         """
         while True:
             message = await self._read()
             if message.at("method").is_empty:
-                if message.at("id").value == number:
-                    return message
-                continue
+                return message.at("id").number(), message
             if not message.at("id").is_empty:
                 # It asks for settings, one per item. An empty object is the
                 # default.

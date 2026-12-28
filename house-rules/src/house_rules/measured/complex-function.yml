@@ -1,0 +1,20 @@
+# This rule finds every function. The runner keeps the ones whose complexity is
+# above `threshold` in the `[complexity]` table of house-rules.toml, and leaves
+# the rule out when the file has no such table.
+id: complex-function
+language: python
+severity: warning
+message: This function is above the complexity the repo allows.
+note: |
+  Complexity is the number of paths through a function, counted as Ruff counts
+  it for C901. Each path needs a test, and a reader has to hold them all at once.
+
+  Give each part of the work a function with a name of its own. A chain of `if`
+  tests on one value can become a table, and a guard clause at the top removes a
+  level of nesting. Don't split a function only to lower the number: a `match`
+  with one short `case` for each kind can be clearer whole. Mark that one with
+  `# ast-grep-ignore: complex-function` on the line above its `def`.
+rule:
+  kind: function_definition
+metadata:
+  revision: 1

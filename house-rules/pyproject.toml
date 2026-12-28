@@ -39,7 +39,8 @@ where = ["src"]
 
 # The rule tests and their snapshots stay in the repo: consumers never run
 # them. The rules ship one per file in rules/, which the shipped
-# sgconfig.yml names. agent-metadata/
+# sgconfig.yml names; measured/ holds the one the runner finishes in Python,
+# which is on only when a repo asks for it. agent-metadata/
 # is what `miri build` generates (gitignored, as miri-py's own is), and
 # docs/ is the user guide, shipped so an agent can read it from the wheel;
 # docs/rules/ holds a page and a drawing per rule, and each other tool has a
@@ -50,6 +51,7 @@ house_rules = [
     "sgconfig.yml",
     "manifest.json",
     "rules/*.yml",
+    "measured/*.yml",
     "serena/templates/*",
     "agent-metadata/*.json",
     "agent-metadata/*.md",

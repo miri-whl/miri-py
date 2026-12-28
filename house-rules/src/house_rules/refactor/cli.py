@@ -9,6 +9,7 @@ from typing import Final, TypeVar
 
 import click
 
+from house_rules.complexity import DEFAULT_THRESHOLD
 from house_rules.config import ConfigError, Settings, find_root, load_settings
 from house_rules.constants import DIST_NAME, EXIT_ERROR, Command
 from house_rules.jsonio import ToolError
@@ -19,12 +20,22 @@ from house_rules.refactor.actions import (
     find_uses,
     plan_move,
 )
+from house_rules.refactor.listing import unused_json, unused_lines
+from house_rules.refactor.ranking import Limits, rank
+from house_rules.refactor.report import report_json, report_lines
+from house_rules.refactor.unused import find_unused
 from house_rules.refactor.wire import Place
 
 _Result = TypeVar("_Result")
 _INDENT: Final[str] = "  "
+#: What `report` takes as the longest a file should be, and how many it shows.
+_MAX_LINES: Final[int] = 700
+_TOP: Final[int] = 15
 _SOURCE_FILE: Final[click.Path] = click.Path(
     exists=True, dir_okay=False, resolve_path=True, path_type=Path
+)
+_SOURCE_PATH: Final[click.Path] = click.Path(
+    exists=True, resolve_path=True, path_type=Path
 )
 _NEW_FILE: Final[click.Path] = click.Path(resolve_path=True, path_type=Path)
 
@@ -37,7 +48,7 @@ class _Failure(click.ClickException):
 
 @click.group(name=str(Command.REFACTOR))
 def _refactor() -> None:
-    """Ask Pyrefly who uses a name, or move a file and fix its imports."""
+    """Find what uses a name and what nothing uses, or move a file."""
 
 
 @_refactor.command("uses")
@@ -85,11 +96,83 @@ def _move(old: Path, new: Path, applied: bool) -> None:
         click.echo(line)
 
 
-def _settings_for(file: Path) -> Settings:
-    """The settings of the repo a file is in.
+@_refactor.command("unused")
+@click.argument("paths", type=_SOURCE_PATH, nargs=-1)
+@click.option("--json", "as_json", is_flag=True, help="Print JSON, for a script.")
+def _unused(paths: tuple[Path, ...], as_json: bool) -> None:
+    """List what nothing uses in PATHS: functions, methods, classes, constants.
+
+    Without PATHS it judges the `paths` of house-rules.toml. It looks for uses in
+    the whole repo, and lists a name written as text apart, with the place. It
+    deletes nothing, and exits with 0 whatever it finds.
+    """
+    settings = _settings_for(paths[0] if paths else Path.cwd())
+    outside = [path for path in paths if not path.is_relative_to(settings.root)]
+    if outside:
+        raise _Failure(f"{outside[0]} is outside {settings.root}")
+    found = _run(find_unused(settings, paths))
+    if as_json:
+        click.echo(unused_json(settings.root, found))
+        return
+    for line in unused_lines(settings.root, found):
+        click.echo(line)
+
+
+@_refactor.command("report")
+@click.option("--unused", "with_unused", is_flag=True, help="Add unused names; slower.")
+@click.option(
+    "--max-complexity",
+    type=click.IntRange(min=1),
+    help="The most complex a function should be. The default is the threshold in "
+    f"house-rules.toml, or {DEFAULT_THRESHOLD}.",
+)
+@click.option(
+    "--max-lines",
+    type=click.IntRange(min=1),
+    default=_MAX_LINES,
+    show_default=True,
+    help="The most lines a file should have.",
+)
+@click.option(
+    "--top",
+    type=click.IntRange(min=1),
+    default=_TOP,
+    show_default=True,
+    help="How many files the text shows. The JSON holds them all.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Print JSON, for a script.")
+def _report(
+    with_unused: bool,
+    max_complexity: int | None,
+    max_lines: int,
+    top: int,
+    as_json: bool,
+) -> None:
+    """Rank the files to refactor first, and say why.
+
+    A file gets points for what the house rules find in it, for functions that
+    are too complex, and for a length near the most a file should have. It exits
+    with 0 whatever it finds.
+    """
+    settings = _settings_for(Path.cwd())
+    limit = max_complexity or settings.complexity or DEFAULT_THRESHOLD
+    found = _run(find_unused(settings)) if with_unused else None
+    try:
+        ranking = rank(settings, Limits(limit, max_lines), found)
+    except (ConfigError, ToolError) as error:
+        raise _Failure(str(error)) from error
+    if as_json:
+        click.echo(report_json(ranking))
+        return
+    for line in report_lines(ranking, top):
+        click.echo(line)
+
+
+def _settings_for(path: Path) -> Settings:
+    """The settings of the repo a file or folder is in.
 
     Args:
-        file: The file.
+        path: The file or folder.
 
     Returns:
         The settings.
@@ -98,7 +181,7 @@ def _settings_for(file: Path) -> Settings:
         _Failure: They don't read.
     """
     try:
-        return load_settings(find_root(file.parent))
+        return load_settings(find_root(path if path.is_dir() else path.parent))
     except ConfigError as error:
         raise _Failure(str(error)) from error
 

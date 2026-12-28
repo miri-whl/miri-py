@@ -8,13 +8,13 @@
 from __future__ import annotations
 
 import re
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
 from house_rules.config import Settings
 from house_rules.constants import TEXT_ENCODING
+from house_rules.refactor.git import grep
 from house_rules.refactor.server import running
 from house_rules.refactor.source import (
     PACKAGE_FILE,
@@ -42,8 +42,6 @@ from house_rules.refactor.wire import (
 )
 
 PYTHON_SUFFIX: Final[str] = ".py"
-#: git grep exits 0 with a match and 1 with none.
-_GREP_EXIT_CODES: Final[frozenset[int]] = frozenset({0, 1})
 _GREP_LINE: Final[re.Pattern[str]] = re.compile(
     r"^(?P<path>[^\0]+)\0(?P<line>\d+)[:\0](?P<text>.*)$"
 )
@@ -330,7 +328,7 @@ def _python_files_naming(settings: Settings, module: Path) -> tuple[Path, ...]:
         The files, except those the repo excludes.
     """
     pattern = f"*{PYTHON_SUFFIX}"
-    found = _git_grep(settings, "-lz", "-e", module.stem, "--", pattern).split("\0")
+    found = grep(settings, "-lz", "-e", module.stem, "--", pattern).split("\0")
     named = {
         settings.root / path
         for path in found
@@ -353,36 +351,10 @@ def _mentions(settings: Settings, module: Path) -> tuple[Mention, ...]:
         RefactorError: git failed.
     """
     path = module.relative_to(settings.root).as_posix()
-    found = _git_grep(settings, "-nz", "-e", module_name(module), "-e", path)
+    found = grep(settings, "-nz", "-e", module_name(module), "-e", path)
     matches = (_GREP_LINE.match(line) for line in found.split("\n"))
     return tuple(
         Mention(Place(settings.root / match["path"], int(match["line"])), match["text"])
         for match in matches
         if match is not None and not settings.is_excluded(match["path"])
     )
-
-
-def _git_grep(settings: Settings, *arguments: str) -> str:
-    """Search the repo's own files for whole words.
-
-    Args:
-        settings: The repo's settings.
-        *arguments: The output's form and the words.
-
-    Returns:
-        What git printed, empty when nothing matches.
-
-    Raises:
-        RefactorError: git failed.
-    """
-    done = subprocess.run(  # noqa: S603 - our own arguments
-        ["git", "grep", "-IwF", "--untracked", *arguments],  # noqa: S607
-        cwd=settings.root,
-        capture_output=True,
-        encoding=TEXT_ENCODING,
-        errors="replace",
-        check=False,
-    )
-    if done.returncode not in _GREP_EXIT_CODES:
-        raise RefactorError(f"git grep failed: {done.stderr.strip()}")
-    return done.stdout

@@ -15,7 +15,7 @@ and a troubleshooting page.
 | [local-rules.md](local-rules.md) | write a rule that only one repo needs, in `.house-rules/` |
 | [ignore-comments.md](ignore-comments.md) | mark a site that breaks a rule on purpose |
 | [claude-code-hooks.md](claude-code-hooks.md) | check each file as Claude Code edits it, and list new findings when it stops |
-| [refactor/index.md](refactor/index.md) | find what uses a name, and move a file with its imports fixed |
+| [refactor/index.md](refactor/index.md) | rank where to refactor, find what uses a name or what nothing uses, and move a file with its imports fixed |
 | [refactor/cycle.md](refactor/cycle.md) | choose a refactor, and prove that it changed nothing else |
 | [serena/index.md](serena/index.md) | let Claude Code edit Python by symbol, set up the same way for everyone |
 | [serena/limits.md](serena/limits.md) | know which callers Serena misses, and which tool finds them |

@@ -5,7 +5,7 @@ and show afterwards that nothing else changed. Make each refactor its own commit
 
 | Step | What you do | Tool |
 |---|---|---|
-| 1. Pick | Choose code that is long, complex, changed often or repeated | `house-rules check --all` lists what the rules find |
+| 1. Pick | Choose code that is long, complex, changed often or repeated | `house-rules refactor report` ranks the files |
 | 2. Map | List the callers, the classes built on it and the places that name it as text | Serena, `house-rules refactor`, `git grep` |
 | 3. Record | Save what the code outputs today | A small script for that feature |
 | 4. Change | Edit, rename, move or delete with a tool that updates every use | Serena, or `house-rules refactor move` |
@@ -14,8 +14,9 @@ and show afterwards that nothing else changed. Make each refactor its own commit
 
 ## Pick
 
-Take the evidence before the opinion. A linter's complexity limit, the length of each function and `git log` point at
-different code than the pattern you happen to be fixing. In one repo, a ranking by length
+Take the evidence before the opinion. `house-rules refactor report` ranks the files by their findings, complexity and
+length, and `house-rules refactor unused` lists code you may be able to delete. Add `git log`, because code that
+changes often repays a refactor sooner. Together they point at different code than the pattern you happen to be fixing. In one repo, a ranking by length
 showed a function of 336 lines that the rule being followed had never flagged.
 
 ## Map
@@ -42,4 +43,5 @@ identical output, and a comparison of errors proves nothing.
 ## Lock
 
 When a count falls, lower that rule's ceiling in `house-rules.toml` in the same commit. The next change that brings the
-problem back then fails `house-rules check`.
+problem back then fails `house-rules check`. After you split a complex function, the ceiling to lower is the one on
+[the number of complex functions](../configuration.md#hold-the-number-of-complex-functions).

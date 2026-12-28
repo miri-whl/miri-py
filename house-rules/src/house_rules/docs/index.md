@@ -18,7 +18,7 @@ repo can add its own local rules beside them. One command checks both.
 | [Ignore comments](ignore-comments.md) | Mark a site that breaks a rule on purpose |
 | [Local rules](local-rules.md) | Write a rule only your repo uses |
 | [Claude Code hooks](claude-code-hooks.md) | Check each edit Claude Code makes, and each turn it ends |
-| [Refactor with Pyrefly](refactor/index.md) | Find what uses a name, and move a file with its imports fixed |
+| [Refactor with Pyrefly](refactor/index.md) | Rank where to refactor, find what uses a name or what nothing uses, and move a file with its imports fixed |
 | [The refactoring cycle](refactor/cycle.md) | Choose a refactor, and prove that it changed nothing else |
 | [Set up Serena](serena/index.md) | Let Claude Code edit Python by symbol, set up the same way for everyone |
 | [Serena's limits](serena/limits.md) | Know which callers it misses, and which tool finds them |
