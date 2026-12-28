@@ -94,8 +94,8 @@ def test_the_guide_readme_links_every_page() -> None:
     """GitHub shows docs/README.md, so it links each guide page, and each link lands."""
     readme = DOCS / "README.md"
     links = README_LINK.findall(readme.read_text("utf-8"))
-    # Each tool has a folder; `rules/` has a README of its own.
-    guide = [*DOCS.glob("*.md"), *DOCS.glob("*/index.md")]
+    # `rules/` has a README of its own, which its generator writes.
+    guide = [page for page in DOCS.rglob("*.md") if page.parent.name != "rules"]
     pages = sorted(
         page.relative_to(DOCS).as_posix() for page in guide if page != readme
     )

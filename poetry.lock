@@ -715,10 +715,12 @@ develop = true
 ast-grep-cli = "0.51.4"
 click = {version = ">=8.1", optional = true}
 pyrefly = {version = "1.5.3", optional = true}
+PyYAML = {version = ">=6", optional = true}
 
 [package.extras]
-dev = ["PyYAML (>=6)", "build (>=1.2)", "house-rules[refactor]", "mypy (>=1.10)", "pytest (>=7)", "ruff (==0.6.9)", "types-PyYAML (>=6)"]
+dev = ["PyYAML (>=6)", "build (>=1.2)", "house-rules[refactor,serena]", "mypy (>=1.10)", "pytest (>=7)", "ruff (==0.6.9)", "types-PyYAML (>=6)"]
 refactor = ["click (>=8.1)", "pyrefly (==1.5.3)"]
+serena = ["PyYAML (>=6)", "click (>=8.1)"]
 
 [package.source]
 type = "directory"
@@ -2638,4 +2640,4 @@ mcp = ["mcp"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11"
-content-hash = "5c08c9d87d85ed3349da3806ba637f4d01755a61ac3f99800cb5d6f90ff95db3"
+content-hash = "1ae04916931624f7773583a435676a30b6faa893a542fc025e989bf4d1f0896a"

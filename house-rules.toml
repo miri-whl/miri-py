@@ -54,6 +54,13 @@ record-spill = { count = 45, revision = 1 }
 state-compare = { count = 0, revision = 1 }
 state-write = { count = 0, revision = 1 }
 
+[serena]
+# A call Serena finds only when its analyser can resolve miri_framework.
+# `house-rules serena check` asks for it.
+method = "LintReport/timed"
+file = "miri-framework/src/miri_framework/reporting/lint_report.py"
+caller = "src/miri_py/features/score/service/score.py"
+
 [hooks]
 # What the Stop hook runs after `house-rules check`, when a turn changed a file
 # under `paths`: the two type-sweep gates that need real types and so stay in

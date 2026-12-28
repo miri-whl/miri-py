@@ -49,6 +49,7 @@ make serena-setup
 `make serena-setup` trusts this checkout in Serena's settings, checks that Serena finds a known caller, and turns
 the hooks on. A Serena that is already running keeps its old settings, so restart it: in VS Code or Cursor, run
 `Developer: Reload Window`; in a terminal, quit Claude Code and start it again. To turn the hooks off, delete `.serena/enabled`.
+[Set up Serena](../house-rules/serena/index.md) explains each step.
 
 ## Run the tests
 

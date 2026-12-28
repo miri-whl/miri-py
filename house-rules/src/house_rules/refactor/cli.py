@@ -11,6 +11,7 @@ import click
 
 from house_rules.config import ConfigError, Settings, find_root, load_settings
 from house_rules.constants import DIST_NAME, EXIT_ERROR, Command
+from house_rules.jsonio import ToolError
 from house_rules.refactor.actions import (
     Family,
     Move,
@@ -18,7 +19,7 @@ from house_rules.refactor.actions import (
     find_uses,
     plan_move,
 )
-from house_rules.refactor.wire import Place, RefactorError
+from house_rules.refactor.wire import Place
 
 _Result = TypeVar("_Result")
 _INDENT: Final[str] = "  "
@@ -116,7 +117,7 @@ def _run(question: Coroutine[None, None, _Result]) -> _Result:
     """
     try:
         return asyncio.run(question)
-    except RefactorError as error:
+    except ToolError as error:
         raise _Failure(str(error)) from error
 
 

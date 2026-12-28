@@ -119,8 +119,8 @@ setup-help: ## Show help for setup targets
 
 .PHONY: serena-setup
 serena-setup: ## Set up Serena for this checkout, prove it finds callers, and turn its Claude Code hooks on
-	@poetry run python scripts/setup/serena.py setup
+	@poetry run house-rules serena setup
 
 .PHONY: serena-check
 serena-check: ## Check that Serena finds callers in this checkout (changes nothing)
-	@poetry run python scripts/setup/serena.py check
+	@poetry run house-rules serena check

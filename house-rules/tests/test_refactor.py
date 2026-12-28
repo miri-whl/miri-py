@@ -9,6 +9,7 @@ import pytest
 
 from conftest import FixtureRepo
 from house_rules.cli import main
+from house_rules.jsonio import Node, encode
 from house_rules.refactor import server
 from house_rules.refactor.source import (
     from_imports,
@@ -20,12 +21,10 @@ from house_rules.refactor.wire import (
     AtPosition,
     Document,
     FileEdits,
-    Node,
     Position,
     RefactorError,
     Span,
     TextEdit,
-    encode,
 )
 
 SHAPES = """\

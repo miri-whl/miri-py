@@ -1,7 +1,8 @@
 # Refactor with Pyrefly
 
 `house-rules refactor` answers questions about code from its types, where a text search would guess. It lists what
-uses a name, shows the classes built on a class, and moves a file with its imports fixed.
+uses a name, shows the classes built on a class, and moves a file with its imports fixed. [The refactoring
+cycle](cycle.md) shows where these fit in a whole refactor.
 
 ## Install it
 

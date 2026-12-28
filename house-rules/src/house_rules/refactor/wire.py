@@ -1,27 +1,26 @@
 """The messages Pyrefly reads and writes, as frozen dataclasses.
 
 Pyrefly speaks the language server protocol: JSON objects with camelCase names.
-`encode` writes a dataclass as that JSON, and `Node` reads it back. No other
-module handles a raw JSON value.
+`house_rules.jsonio` writes a dataclass as that JSON, and its `Node` reads it
+back.
 """
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass, field, fields, is_dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
-from house_rules.constants import TEXT_ENCODING
+from house_rules.jsonio import Node, NoFields, ToolError
 
 JSONRPC_VERSION: Final[str] = "2.0"
 PYTHON: Final[str] = "python"
 
 
-class RefactorError(Exception):
+class RefactorError(ToolError):
     """A question that can't be answered, worded for the person asking."""
 
 
@@ -36,149 +35,6 @@ class Method(StrEnum):
     PREPARE_TREE = "textDocument/prepareTypeHierarchy"
     SUBTYPES = "typeHierarchy/subtypes"
     WILL_RENAME = "workspace/willRenameFiles"
-
-
-@dataclass(frozen=True)
-class Node:
-    """One value in a message from Pyrefly, read by name.
-
-    Attributes:
-        value: The parsed JSON.
-    """
-
-    value: object = None
-
-    @property
-    def is_empty(self) -> bool:
-        """Whether there is nothing here: null, or a name that wasn't sent.
-
-        Returns:
-            True when the value is None.
-        """
-        return self.value is None
-
-    def at(self, *names: str) -> Node:
-        """Follow names down through nested objects.
-
-        Args:
-            *names: Each object's field, outermost first.
-
-        Returns:
-            The value there, empty when a name is missing.
-        """
-        value = self.value
-        for name in names:
-            value = value.get(name) if isinstance(value, dict) else None
-        return Node(value)
-
-    def each(self) -> tuple[Node, ...]:
-        """The items of a list.
-
-        Returns:
-            Its items, none when the value isn't a list.
-        """
-        if not isinstance(self.value, list):
-            return ()
-        return tuple(Node(item) for item in self.value)
-
-    def named(self) -> tuple[tuple[str, Node], ...]:
-        """The fields of an object.
-
-        Returns:
-            Each name with its value, none when the value isn't an object.
-        """
-        if not isinstance(self.value, dict):
-            return ()
-        return tuple((str(name), Node(item)) for name, item in self.value.items())
-
-    def text(self) -> str:
-        """The value as a string.
-
-        Returns:
-            The string.
-
-        Raises:
-            RefactorError: The value is something else.
-        """
-        if not isinstance(self.value, str):
-            raise RefactorError(f"Pyrefly sent {self.value!r} where text belongs")
-        return self.value
-
-    def number(self) -> int:
-        """The value as a whole number.
-
-        Returns:
-            The number.
-
-        Raises:
-            RefactorError: The value is something else.
-        """
-        if not isinstance(self.value, int):
-            raise RefactorError(f"Pyrefly sent {self.value!r} where a number belongs")
-        return self.value
-
-
-def decode(body: bytes) -> Node:
-    """Read one message.
-
-    Args:
-        body: Its JSON.
-
-    Returns:
-        The message.
-
-    Raises:
-        RefactorError: It isn't JSON.
-    """
-    try:
-        return Node(json.loads(body))
-    except ValueError as error:
-        raise RefactorError(f"Pyrefly wrote JSON that doesn't read: {error}") from error
-
-
-def encode(message: object) -> bytes:
-    """Write one message.
-
-    Args:
-        message: A dataclass from this module.
-
-    Returns:
-        Its JSON.
-    """
-    return json.dumps(_plain(message)).encode(TEXT_ENCODING)
-
-
-def _plain(value: object) -> object:
-    """Turn a dataclass into what `json` can write.
-
-    Args:
-        value: A dataclass, a tuple of them, a `Node`, or a plain value.
-
-    Returns:
-        The same content as JSON's own types.
-    """
-    if isinstance(value, Node):
-        return value.value
-    if isinstance(value, tuple):
-        return [_plain(item) for item in value]
-    if is_dataclass(value):
-        return {
-            _camel(one.name): _plain(getattr(value, one.name)) for one in fields(value)
-        }
-    return value
-
-
-def _camel(name: str) -> str:
-    """A field's name as the protocol spells it.
-
-    Args:
-        name: The Python name, such as `text_document`.
-
-    Returns:
-        The protocol's name, such as `textDocument`.
-    """
-    first, *rest = name.split("_")
-    return first + "".join(part.capitalize() for part in rest)
 
 
 def path_of(uri: str) -> Path:
@@ -362,11 +218,6 @@ class FileEdits:
             for uri, edits in pairs
         )
         return tuple(sorted((one for one in read if one.edits), key=lambda o: o.path))
-
-
-@dataclass(frozen=True)
-class NoFields:
-    """An empty object, which means "the defaults" wherever the protocol takes one."""
 
 
 @dataclass(frozen=True)

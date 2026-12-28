@@ -1,6 +1,7 @@
 # A better refactoring cycle with Serena
 
-**Status**: draft, written on December 27, 2026. No step has started.
+**Status**: started on December 27, 2026. S7 is done. S5 has worked in scratch clones, the
+skill for S6 is written, and S8 has begun: the refactor commands and the Serena setup are in house-rules.
 **Goal**: choose refactors from evidence, make each one with the right tool, and prove that the output did not change.
 **Recommendation**: improve the free setup first. Try the paid JetBrains setup once, on the folder moves planned for
 after 0.14.0, and keep it only if it beats the free tools there.
@@ -8,58 +9,14 @@ after 0.14.0, and keep it only if it beats the free tools there.
 ## What we learned
 
 We use Serena to read a symbol, find its callers, edit it and delete it. That covers the middle of a refactor. We
-still choose the work by hand, and we have no tool that moves code between files.
+still chose the work by hand, and had no tool that moved code between files.
 
 Serena gets its knowledge of Python from a separate program, called a language server or analyser. Serena 2.1.0 can
 use five of them for Python, and we have only used the default, pyright. We tested the other four on a scratch copy of
 this repository, and some of what looked like a paid feature turned out to be free.
 
-## Does Serena use the VS Code Python plugins?
-
-Serena doesn't use them. It starts its own analyser and never talks to the editor. The extensions installed in VS Code
-or Cursor have no effect on it.
-
-- Pylance is Microsoft's extension, licensed for Microsoft's products, and Serena can't run it. It is built on
-  pyright, the open-source analyser that Serena already runs.
-- Cursor ships its own Python extension. Cursor's staff describe it as a fork of basedpyright, which Serena can run.
-
-## What each option gives us
-
-The first three columns are free. "Tested" means that we ran the analyser directly on the scratch copy. The JetBrains
-column comes from Serena's documentation and code, and we have not tested it.
-
-| Need | pyright (today) | basedpyright | Pyrefly | JetBrains plugin |
-|---|---|---|---|---|
-| Find the users of a name | Tested, works | Tested, same count as pyright | Tested, misses names in `__all__` | Yes |
-| Rename everywhere | Tested, includes `__all__` | Tested, includes `__all__` | Tested, misses names in `__all__` | Yes, and in comments and text as a best effort |
-| Find the classes that implement an interface | No | Tested, works | Returned nothing in our test | Yes |
-| Follow a protocol to the class that provides it | Missed the calls | Missed the calls | Tested, found them | Not known |
-| Show a class's family tree | No | No | Tested, works | Yes |
-| Move a file and fix its imports | No | Not confirmed | Tested, works in 1.5.3 | Yes |
-| Move a function or class | No | No | Tested, to a new file only | Yes, to a file we choose |
-| Inline or extract code | No | No | Offered, not tested | Inline |
-| Delete code along with its uses | No | No | No | Yes |
-| Debugger for the agent | No | No | No | Yes |
-
-We also tried two others. With our setup, ty and jedi each found 2 uses of `LintReport` where pyright found 68.
-That rules them out for now.
-
-### Limits on the free side
-
-- Serena's free setup has no call for moving code or for a family tree, even when the analyser supports them. We
-  would need a small script that talks to Pyrefly directly.
-- The analyser's version changes the result. Serena 2.1.0 pins Pyrefly 1.2.0, which fixed the imports in 1 of 3 files when we moved
-  `pointers.py`. Pyrefly 1.5.3 fixed all 3. Serena has a setting to change the version.
-- None of them reads rule YAML or HTML templates, and we saw them miss names in `@patch("...")` strings. The
-  `git grep` step stays, whichever tool we choose.
-
-### What the paid side costs
-
-- PyCharm's core features are free. Serena's plugin is paid and has a 7-day trial.
-- One third-party article gives the price as $5 a month or $50 a year. We could not confirm it, so check the plugin's
-  page before buying.
-- PyCharm must be open on the project while Serena works.
-- It can be turned on for one person in `.serena/project.local.yml`, which git ignores. Contributors would not need it.
+The guide now holds the comparison of the analysers, the uses they all miss and the paid option, in
+[Serena's limits](../../house-rules/serena/limits.md).
 
 ## What we can already build
 
@@ -86,18 +43,10 @@ lines. The house rule we had been following never pointed at it.
 
 ## The new cycle
 
-| Step | What happens | Tool |
-|---|---|---|
-| 1. Pick | Rank code by complexity, length, change count and unused code. Choose the top item with the owner | A report script |
-| 2. Map | List callers, family tree and text references. Write down what must stay the same | Serena, Pyrefly, `git grep` |
-| 3. Record | Save what the code outputs today | A script for that feature |
-| 4. Change | Rename, move, split or delete with the tool that updates every use | Serena, or Pyrefly for moves |
-| 5. Prove | Compare the new output with the recording, then run the gates | The same script, then the six gates |
-| 6. Lock | Lower a ceiling so that the problem can't return | `house-rules.toml` |
-
-Steps 1 and 3 are the new ones. Step 3 has already paid off: we built 144 briefs before and after a refactor and
-compared them byte for byte. The first attempt reported a match only because every run on both sides had
-failed with the same error, so the script must also check that the runs succeeded.
+[The refactoring cycle](../../house-rules/refactor/cycle.md) in the guide holds the six steps: pick, map, record,
+change, prove and lock. Picking from evidence and recording the output are the new ones. Recording has already paid
+off. We built 144 briefs before and after a refactor and compared them byte for byte, and the first match turned out to
+be the same error on both sides.
 
 ## The work
 
@@ -131,16 +80,16 @@ Each tool has a folder in the package and a folder of the same name in the guide
 |---|---|---|---|
 | `rules/` | `docs/rules/` | The ast-grep rules | Released |
 | `refactor/` | `docs/refactor/` | `uses`, `tree` and `move`, then the ranked report (S2) | The three commands are written |
-| `serena/` | `docs/serena/` | Settings, setup, the health check, the edit guard and the skill | Next |
+| `serena/` | `docs/serena/` | Settings, setup, the health check, the two hooks and the skill | Written, and used here |
 | `mypy/` | `docs/mypy/` | The strict settings we expect, and a check that a repository has them | Later, on its own branch |
 
 Three rules keep the package small. A tool goes in only when more than one repository needs it. A heavy tool is an
 optional extra, so a plain install stays ast-grep and the rules. And we use each tool here before a release carries it
 to the others.
 
-`house-rules serena setup` will write the settings, the hook lines and the skill into a repository, which commits them.
-Everyone who clones it then has them, and only Serena itself is installed per person. The guard's code stays in the
-package, so a fix arrives with the next release.
+The Serena setup has two halves. `house-rules serena init` writes the shared files once per repository, which commits
+them, and `house-rules serena setup` prepares each checkout. The hooks' code stays in the package, so a fix arrives with
+the next release. [Set up Serena](../../house-rules/serena/index.md) has the steps.
 
 mypy can't inherit settings from an installed package. `house-rules mypy` therefore checks that a repository's own
 settings are at least as strict as ours, and the editor and CI keep reading that repository's file.
@@ -150,6 +99,9 @@ settings are at least as strict as ours, and the editor and CI keep reading that
 
 The layout plan moves `data/`, `models.py`, `report/`, `core/cli/` and `constants/` after 0.14.0. Those moves are the
 best test for the paid tools, so the 7-day trial should start with them.
+
+The plugin is paid. One third-party article gives the price as $5 a month or $50 a year, which we could not confirm,
+so check the plugin's page before buying.
 
 1. Move one folder with the free tools and one of a similar size with JetBrains.
 2. For each, count the imports fixed by hand, the text references missed and the time taken.
@@ -167,7 +119,7 @@ best test for the paid tools, so the 7-day trial should start with them.
 ## What we have not tested
 
 - Any of these analysers running inside Serena, apart from pyright. We ran them directly.
-- Every claim in the JetBrains column.
+- Every claim about the JetBrains plugin.
 
 ## Sources
 

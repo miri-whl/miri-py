@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/.serena/enabled\" ] || PATH=\"$HOME/.local/bin:$PATH\" serena-hooks remind --client claude-code",
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR\"/.serena/enabled ] || \"$CLAUDE_PROJECT_DIR\"/.venv/bin/house-rules serena remind || true",
             "timeout": 10
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/serena_python_guard.py\"",
+            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR\"/.serena/enabled ] || \"$CLAUDE_PROJECT_DIR\"/.venv/bin/house-rules serena guard || true",
             "timeout": 10
           }
         ]

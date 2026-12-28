@@ -43,7 +43,11 @@ nav:
     - Ignore comments: house-rules/ignore-comments.md
     - Local rules: house-rules/local-rules.md
     - Claude Code hooks: house-rules/claude-code-hooks.md
-    - Refactor with Pyrefly: house-rules/refactor/index.md
+    - Refactoring:
+      - The refactoring cycle: house-rules/refactor/cycle.md
+      - Refactor with Pyrefly: house-rules/refactor/index.md
+      - Set up Serena: house-rules/serena/index.md
+      - Serena's limits: house-rules/serena/limits.md
     - Upgrading: house-rules/upgrading.md
     - Troubleshooting: house-rules/troubleshooting.md
     - API reference: house-rules/api_reference.md

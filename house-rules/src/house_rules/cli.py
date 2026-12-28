@@ -11,8 +11,9 @@
 - `config` writes the merged sgconfig.yml into `.house-rules/build/` for the
   editor, and removes what 0.1.0's `config` left in `.house-rules/`.
 - `hook edit` and `hook stop` are the Claude Code hooks (`house_rules.hooks`).
-- `refactor` asks Pyrefly about the code and moves files. It has a command line
-  of its own (`house_rules.refactor.cli`), because it needs an optional extra.
+- `refactor` asks Pyrefly about the code and moves files, and `serena` sets
+  Serena up. Each has a command line of its own, `cli` in its folder, because it
+  needs an optional extra.
 """
 
 from __future__ import annotations
@@ -60,6 +61,7 @@ from house_rules.constants import (
     NOT_COUNTED_TEXT,
     REFACTOR_EXTRA,
     RULE_PAGE_COMMAND,
+    SERENA_EXTRA,
     TEXT_ENCODING,
     Command,
     HookMode,
@@ -76,6 +78,13 @@ _RENDERERS: Final[Mapping[OutputFormat, Callable[[Report, bool], str]]] = {
     OutputFormat.GITHUB: lambda report, every: render_github(report, every=every),
     OutputFormat.JSON: lambda report, _every: render_json(report),
 }
+#: The commands with a command line of their own, and the extra each one needs.
+_TOOLS: Final[Mapping[Command, str]] = {
+    Command.REFACTOR: REFACTOR_EXTRA,
+    Command.SERENA: SERENA_EXTRA,
+}
+#: What those extras install that the command lines import.
+_EXTRA_MODULES: Final[frozenset[str]] = frozenset({"click", "yaml"})
 _COLUMNS: Final[tuple[str, ...]] = (
     "RULE",
     "ORIGIN",
@@ -161,6 +170,11 @@ def _parser() -> argparse.ArgumentParser:
         help="find uses, list a class's family, or move a file "
         f"(needs the `{REFACTOR_EXTRA}` extra)",
     )
+    commands.add_parser(
+        Command.SERENA,
+        help="set Serena up for a repo and a checkout "
+        f"(needs the `{SERENA_EXTRA}` extra)",
+    )
     return parser
 
 
@@ -175,8 +189,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         could not get past. A hook returns 0 or 2 as Claude Code reads them.
     """
     given = list(sys.argv[1:] if argv is None else argv)
-    if given[:1] == [Command.REFACTOR]:
-        return _refactor(given[1:])
+    tool = next((one for one in _TOOLS if given[:1] == [one]), None)
+    if tool is not None:
+        return _tool(tool, given[1:])
     arguments = _parser().parse_args(given)
     command = Command(arguments.command)
     if command is Command.HOOK:
@@ -198,23 +213,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_ERROR
 
 
-def _refactor(arguments: list[str]) -> int:
-    """Hand over to the `refactor` command line, if its extra is installed.
+def _tool(command: Command, arguments: list[str]) -> int:
+    """Hand over to a tool's own command line, if its extra is installed.
 
     Args:
-        arguments: What follows `refactor`.
+        command: The tool.
+        arguments: What follows its name.
 
     Returns:
-        Its exit code, or 2 when click is missing.
+        Its exit code, or 2 when its extra is missing.
     """
     try:
-        from house_rules.refactor.cli import run
+        if command is Command.SERENA:
+            from house_rules.serena.cli import run
+        else:
+            from house_rules.refactor.cli import run
     except ModuleNotFoundError as error:
-        if error.name != "click":
+        if error.name not in _EXTRA_MODULES:
             raise
         print(
-            f"{DIST_NAME}: `{Command.REFACTOR}` needs an extra; install "
-            f"{DIST_NAME}[{REFACTOR_EXTRA}]",
+            f"{DIST_NAME}: `{command}` needs an extra; install "
+            f"{DIST_NAME}[{_TOOLS[command]}]",
             file=sys.stderr,
         )
         return EXIT_ERROR

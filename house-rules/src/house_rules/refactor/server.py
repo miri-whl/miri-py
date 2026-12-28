@@ -12,21 +12,18 @@ from pathlib import Path
 from typing import Final
 
 from house_rules.constants import DIST_NAME, REFACTOR_EXTRA, TEXT_ENCODING
+from house_rules.jsonio import Node, NoFields, decode, encode
 from house_rules.refactor.wire import (
     Answer,
     Folder,
     Introduction,
     Method,
-    Node,
-    NoFields,
     Notification,
     OpenDocument,
     Opened,
     RefactorError,
     Request,
     SymbolSearch,
-    decode,
-    encode,
 )
 
 PYREFLY: Final[str] = "pyrefly"

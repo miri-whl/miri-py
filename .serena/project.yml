@@ -58,10 +58,14 @@ added_modes:
 # initial prompt for the project. It will always be given to the LLM upon activating the project
 # (contrary to the memories, which are loaded on demand).
 initial_prompt: |
-  Rule YAML under src/miri_py/features/score/engine/policy/rules names Python
-  functions as text (binding: module:function), and src/miri_py/_aliases.py maps
-  old module paths. Before deleting or renaming a symbol, also run
-  s.fs.search_for_pattern for its name.
+  Before deleting or renaming a symbol, also run s.fs.search_for_pattern for its
+  name. These name Python code as text, and Serena doesn't link them:
+  - rule YAML under src/miri_py/features/score/engine/policy/rules
+    (binding: module:function)
+  - src/miri_py/_aliases.py, which maps old module paths until 0.14.0
+  - HTML templates: report.html.j2 reads row.failed
+  - tests that patch by path, such as
+    @patch("miri_py.features.validate.service.validate.MiriValidator")
 
 # advanced configuration option allowing to configure language server-specific options.
 # Maps the language key to the options.

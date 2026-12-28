@@ -15,6 +15,8 @@ PACKAGE_NAME: Final[str] = "house_rules"
 UNKNOWN_VERSION: Final[str] = "unknown"
 #: The extra that installs what `refactor` needs: click and Pyrefly.
 REFACTOR_EXTRA: Final[str] = "refactor"
+#: The extra that installs what `serena` needs: click and PyYAML.
+SERENA_EXTRA: Final[str] = "serena"
 
 #: Files and folders.
 CONFIG_FILE: Final[str] = "house-rules.toml"
@@ -119,6 +121,7 @@ class Command(StrEnum):
     CONFIG = "config"
     HOOK = "hook"
     REFACTOR = "refactor"
+    SERENA = "serena"
 
 
 class HookMode(StrEnum):
@@ -138,6 +141,7 @@ class ConfigKey(StrEnum):
     CEILINGS = "ceilings"
     EXEMPT = "exempt"
     HOOKS = "hooks"
+    SERENA = "serena"
 
 
 class CeilingKey(StrEnum):
@@ -151,6 +155,14 @@ class HooksKey(StrEnum):
     """The keys of the `[hooks]` table."""
 
     STOP_ALSO = "stop-also"
+
+
+class SerenaKey(StrEnum):
+    """The keys of the `[serena]` table."""
+
+    METHOD = "method"
+    FILE = "file"
+    CALLER = "caller"
 
 
 class ManifestKey(StrEnum):
