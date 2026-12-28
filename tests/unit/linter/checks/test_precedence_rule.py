@@ -39,6 +39,7 @@ from miri_py.features.score.engine.implementations.history import _absent_prior_
 from miri_py.features.score.engine.implementations.network import (
     check_publish_attestations,
 )
+from tests.unit.linter.checks.test_identity_security import lifecycle_wheel
 from tests.unit.linter.checks.test_library_only import LIBRARY_ONLY
 
 DUAL_FLAGGED = (
@@ -69,12 +70,19 @@ def registry() -> CheckRegistry:
 
 
 @pytest.fixture(scope="module")
-def wheel() -> Path:
-    """A built wheel of this project, or skip."""
-    built = sorted(Path("dist").glob("miri_py-*.whl"))
-    if not built:
-        pytest.skip("no wheel in dist/ — run `make build` first")
-    return built[-1]
+def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A wheel whose lifecycle document declares a public distribution.
+
+    It was whatever `miri_py` wheel `dist/` held. The tests skipped without
+    one, and failed on a current one, which declares a private distribution.
+
+    Args:
+        tmp_path_factory: Where the wheel is built.
+
+    Returns:
+        The wheel.
+    """
+    return lifecycle_wheel(tmp_path_factory.mktemp("public"))
 
 
 @pytest.mark.unit

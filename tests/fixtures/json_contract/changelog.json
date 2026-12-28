@@ -207,6 +207,7 @@
           "score reports a lifecycle.json that is valid JSON but not an object as invalid; it stopped with an error",
           "a [tool.miri] value of the wrong type is refused with the table, the key and the type it must have. The message was the validation library's own report, and init stopped with an error",
           "validate prints the table's name in a message such as Missing required field in [tool.miri]; the terminal dropped it",
+          "init refuses a project whose only MIRI table is one such as [tool.miri.lifecycle], as it does [tool.miri], unless given --force; it deleted that table. With --force it also replaces [[tool.miri...]] arrays, and keeps a table such as [tool.miriam]. validate reads such a project; it said it had no MIRI configuration",
           "MiriValidator.validate_schemas, and validate_command(schemas_only=True), pass a project whose documents match their schemas; they listed the result's own fields as errors, so every project failed",
           "consume reports metadata that isn't UTF-8 as METADATA_UNREADABLE; it stopped with an error",
           "consume, given the name a package is installed under, such as miri-py, suggests the import name, miri_py; it said to confirm that the package is installed",

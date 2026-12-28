@@ -380,6 +380,12 @@ RELEASES: Final[tuple[Release, ...]] = (
             "validation library's own report, and init stopped with an error",
             "validate prints the table's name in a message such as Missing "
             "required field in [tool.miri]; the terminal dropped it",
+            "init refuses a project whose only MIRI table is one such as "
+            "[tool.miri.lifecycle], as it does [tool.miri], unless given "
+            "--force; it deleted that table. With --force it also replaces "
+            "[[tool.miri...]] arrays, and keeps a table such as "
+            "[tool.miriam]. validate reads such a project; it said it had "
+            "no MIRI configuration",
             "MiriValidator.validate_schemas, and "
             "validate_command(schemas_only=True), pass a project whose "
             "documents match their schemas; they listed the result's own "
