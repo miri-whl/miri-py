@@ -80,8 +80,20 @@ We rendered 757 briefs at two widths before and after the change, and all 1,514 
 show that the comparison can fail, we broke one marker on purpose, and 726 of them changed. The same commit adds tests
 for the parts of the section that the repository's own tests had missed.
 
-Ruff now fails on any function over 23, the highest value left. That is only part of S3, because a new function with a
-complexity between 11 and 23 still passes.
+The second run split `_place`, which decides which class a base name refers to. It was 221 lines long with a
+complexity of 23. The code now lives in `miri_framework/mcp/placement.py`, where the highest complexity is 7. We froze
+the inputs from 65 installed packages, the packages our tests build and 4,000 random ones. All 51,489 answers matched.
+
+The cycle found three more things on the way:
+
+- Two lines of `_place` could never run.
+- Two methods on the unused list, `first_file_for` and `only_file`, did what `_place`'s helpers wrote out by hand. The
+  new code calls them.
+- One answer was wrong before the change and still is. When a file has several star imports, the scan dates them all by
+  the first one. The test corpus now holds that case as an expected failure, and the fix gets its own commit.
+
+Ruff now fails on any function over 20, the highest value left. That is only part of S3, because a new function with a
+complexity between 11 and 20 still passes.
 
 ### One package for the shared tools
 

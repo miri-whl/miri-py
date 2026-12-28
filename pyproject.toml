@@ -366,10 +366,10 @@ exclude = [
 ]
 
 [tool.ruff.lint.mccabe]
-# A ceiling, held at the most complex function in the repo today: `_place`
-# in miri_framework/mcp/inheritance.py. Lower it when that one is split, and
-# never raise it. Ruff's own default is 10.
-max-complexity = 23
+# A ceiling, held at the most complex function in the repo today:
+# `_collect_bindings` in score/engine/implementations/_imports.py. Lower it
+# when that one is split, and never raise it. Ruff's own default is 10.
+max-complexity = 20
 
 [tool.ruff.lint.per-file-ignores]
 # Package __init__ files re-export their public API.
