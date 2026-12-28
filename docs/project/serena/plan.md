@@ -1,6 +1,6 @@
 # A better refactoring cycle with Serena
 
-**Status**: started on December 27, 2026. S7 is done. S5 has worked in scratch clones, the
+**Status**: started on December 27, 2026. S4 and S7 are done, and S3 has a first limit. S5 has worked in scratch clones, the
 skill for S6 is written, and S8 has begun: the refactor commands and the Serena setup are in house-rules.
 **Goal**: choose refactors from evidence, make each one with the right tool, and prove that the output did not change.
 **Recommendation**: improve the free setup first. Try the paid JetBrains setup once, on the folder moves planned for
@@ -38,8 +38,8 @@ The 19 are candidates for deletion. A person still has to check each one, becaus
 other packages call. The 53 need the same care, since some are called through an interface.
 
 **Choosing the next refactor.** Free tools ranked our code by size, complexity and how often it changes. They found 24
-functions over ruff's default complexity limit and 19 longer than 100 lines. The longest is `_render_symbols`, at 336
-lines. The house rule we had been following never pointed at it.
+functions over ruff's default complexity limit and 19 longer than 100 lines. The longest was `_render_symbols`, at 336
+lines. The house rule we had been following never pointed at it, and it became the first run of the new cycle (S4).
 
 ## The new cycle
 
@@ -63,11 +63,25 @@ Each step is one commit, and each ends with something we can measure.
 | S7 | Fix the hook that counts reads of settings files and logs as code reads | Reading a YAML file no longer triggers the Serena reminder |
 | S8 | Move the Serena setup, guard and skill into house-rules, then share it | One other repository completes a cycle using only the written steps |
 
-S1 to S3 don't depend on each other. S4 needs S2 and S3, and S6 waits for the results of S4 and S5. We tell the other
+S1 to S3 don't depend on each other. S6 waits for the results of S4 and S5. We tell the other
 projects at S8, once the cycle has worked here.
 
 S5 has passed its first trials. `house-rules refactor move` moved `consume/pointers.py` to another folder in a scratch
 clone in about 5 seconds and fixed the import in all 4 files that use it. The consume tests passed afterwards.
+
+S4 split `_render_symbols` into small functions in their own module, `consume/cli/surface.py`:
+
+| Measure | Before | After |
+|---|---|---|
+| Complexity of the most complex function in the section | 33 | 4 |
+| Highest complexity in the repository | 33 | 23 |
+
+We rendered 757 briefs at two widths before and after the change, and all 1,514 outputs matched byte for byte. To
+show that the comparison can fail, we broke one marker on purpose, and 726 of them changed. The same commit adds tests
+for the parts of the section that the repository's own tests had missed.
+
+Ruff now fails on any function over 23, the highest value left. That is only part of S3, because a new function with a
+complexity between 11 and 23 still passes.
 
 ### One package for the shared tools
 
