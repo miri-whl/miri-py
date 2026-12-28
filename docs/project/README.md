@@ -20,6 +20,7 @@ docs site's Internals section, and the pages marked "not in the site menu" are b
 | [miri-families.md](miri-families.md) | see what each family of checks judges, and when it runs |
 | [house-rules/explained.md](house-rules/explained.md) | see what house-rules checks in this repo, how it runs and why |
 | [house-rules/plan.md](house-rules/plan.md) | read the phase plan house-rules was built from (not in the site menu) |
+| [serena/plan.md](serena/plan.md) | read the draft plan for choosing, making and proving refactors with Serena (not in the site menu) |
 | [type-sweep/plan.md](type-sweep/plan.md) | read the plan for modelling the data and dropping `isinstance` checks (not in the site menu) |
 
 ## The shared-layout working papers

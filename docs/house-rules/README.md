@@ -16,6 +16,7 @@ no link here, or a page here is a copy instead of a link.
 | [local-rules](../../house-rules/src/house_rules/docs/local-rules.md) | write a rule that only one repo needs, in `.house-rules/` |
 | [ignore-comments](../../house-rules/src/house_rules/docs/ignore-comments.md) | mark a site that breaks a rule on purpose |
 | [claude-code-hooks](../../house-rules/src/house_rules/docs/claude-code-hooks.md) | check each file as Claude Code edits it, and list new findings when it stops |
+| [refactor](../../house-rules/src/house_rules/docs/refactor/index.md) | find what uses a name, and move a file with its imports fixed |
 | [upgrading](../../house-rules/src/house_rules/docs/upgrading.md) | move to a release that adds or widens a rule |
 | [troubleshooting](../../house-rules/src/house_rules/docs/troubleshooting.md) | read an error and fix its cause |
 | [api_reference](../../house-rules/src/house_rules/docs/api_reference.md) | call the four steps of a check from a script |

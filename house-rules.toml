@@ -10,7 +10,9 @@ paths = ["src/miri_py", "miri-framework/src/miri_framework"]
 # The discovery modules `miri build` generates from
 # src/miri_py/templates/discovery_module.py.tmpl. No audit has counted them:
 # a change to the template changes every package miri generates.
-exclude = ["**/_miri.py"]
+# The other two hold copies of old code. They lie outside `paths`, so this only
+# keeps them out of what `house-rules refactor move` lists.
+exclude = ["**/_miri.py", "archive/**", "tests/fixtures/**"]
 
 # miri-py's own rules, committed in .house-rules/. The folder's sgconfig.yml
 # and rule-tests/ sit beside rules/, because ast-grep reads every YAML file

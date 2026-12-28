@@ -11,6 +11,8 @@
 - `config` writes the merged sgconfig.yml into `.house-rules/build/` for the
   editor, and removes what 0.1.0's `config` left in `.house-rules/`.
 - `hook edit` and `hook stop` are the Claude Code hooks (`house_rules.hooks`).
+- `refactor` asks Pyrefly about the code and moves files. It has a command line
+  of its own (`house_rules.refactor.cli`), because it needs an optional extra.
 """
 
 from __future__ import annotations
@@ -56,6 +58,7 @@ from house_rules.constants import (
     GITIGNORE_FILE,
     NO_CEILING_TEXT,
     NOT_COUNTED_TEXT,
+    REFACTOR_EXTRA,
     RULE_PAGE_COMMAND,
     TEXT_ENCODING,
     Command,
@@ -152,6 +155,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     hook = commands.add_parser(Command.HOOK, help="a Claude Code hook")
     hook.add_argument("mode", choices=[str(mode) for mode in HookMode])
+    # Listed here for `--help`; `main` hands it over before this parser runs.
+    commands.add_parser(
+        Command.REFACTOR,
+        help="find uses, list a class's family, or move a file "
+        f"(needs the `{REFACTOR_EXTRA}` extra)",
+    )
     return parser
 
 
@@ -165,7 +174,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         0 when it passed, 1 when `check` failed, 2 on an error the runner
         could not get past. A hook returns 0 or 2 as Claude Code reads them.
     """
-    arguments = _parser().parse_args(argv)
+    given = list(sys.argv[1:] if argv is None else argv)
+    if given[:1] == [Command.REFACTOR]:
+        return _refactor(given[1:])
+    arguments = _parser().parse_args(given)
     command = Command(arguments.command)
     if command is Command.HOOK:
         return _hook(HookMode(arguments.mode))
@@ -184,6 +196,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (ConfigError, GitError, ScanError) as error:
         print(f"{DIST_NAME}: {error}", file=sys.stderr)
         return EXIT_ERROR
+
+
+def _refactor(arguments: list[str]) -> int:
+    """Hand over to the `refactor` command line, if its extra is installed.
+
+    Args:
+        arguments: What follows `refactor`.
+
+    Returns:
+        Its exit code, or 2 when click is missing.
+    """
+    try:
+        from house_rules.refactor.cli import run
+    except ModuleNotFoundError as error:
+        if error.name != "click":
+            raise
+        print(
+            f"{DIST_NAME}: `{Command.REFACTOR}` needs an extra; install "
+            f"{DIST_NAME}[{REFACTOR_EXTRA}]",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
+    return run(arguments)
 
 
 def _check(output: OutputFormat, base: str | None, every: bool) -> int:

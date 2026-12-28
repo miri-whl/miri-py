@@ -14,10 +14,11 @@ repo can add its own local rules beside them. One command checks both.
 | [Getting started](getting-started.md) | Install house-rules, record the first ceilings, and call it from CI |
 | [The shipped rules](rules.md) | See each shipped rule's page: why it exists, with a drawing of the bug it stops, what it finds and how to fix a finding |
 | [Configuration](configuration.md) | Learn every key of `house-rules.toml` |
-| [Commands](commands.md) | Look up `check`, `baseline`, `rules`, `config` and their exit codes |
+| [Commands](commands.md) | Look up `check`, `baseline`, `rules`, `config`, `refactor` and their exit codes |
 | [Ignore comments](ignore-comments.md) | Mark a site that breaks a rule on purpose |
 | [Local rules](local-rules.md) | Write a rule only your repo uses |
 | [Claude Code hooks](claude-code-hooks.md) | Check each edit Claude Code makes, and each turn it ends |
+| [Refactor with Pyrefly](refactor/index.md) | Find what uses a name, and move a file with its imports fixed |
 | [Upgrading](upgrading.md) | Move to a release that adds or changes a rule |
 | [Troubleshooting](troubleshooting.md) | Read what an error means and how to clear it |
 | [API reference](api_reference.md) | Call the runner's steps from a script of your own |
@@ -35,6 +36,7 @@ python -m house_rules.examples.read_a_report_as_json     # the verdict as JSON, 
 ## What it needs
 
 - Python 3.11 or later.
+- For `house-rules refactor` only, the `refactor` extra. It installs Pyrefly, about 17 MB, and click.
 - `ast-grep-cli`, pinned to one version, which house-rules installs. Its wheel is about 9 MB on Linux. There is no
   musllinux wheel, so an Alpine image builds ast-grep from source with Rust.
 - The same wheel installs a command called `sg`. On Linux that name belongs to the shadow-utils `sg` command, and a

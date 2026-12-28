@@ -13,6 +13,8 @@ from typing import Final
 DIST_NAME: Final[str] = "house-rules"
 PACKAGE_NAME: Final[str] = "house_rules"
 UNKNOWN_VERSION: Final[str] = "unknown"
+#: The extra that installs what `refactor` needs: click and Pyrefly.
+REFACTOR_EXTRA: Final[str] = "refactor"
 
 #: Files and folders.
 CONFIG_FILE: Final[str] = "house-rules.toml"
@@ -116,6 +118,7 @@ class Command(StrEnum):
     RULES = "rules"
     CONFIG = "config"
     HOOK = "hook"
+    REFACTOR = "refactor"
 
 
 class HookMode(StrEnum):

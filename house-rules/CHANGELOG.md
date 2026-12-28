@@ -5,6 +5,8 @@ release can change what `check` counts.
 
 **Unreleased.** No rule counts differently.
 
+- New commands, `house-rules refactor uses`, `tree` and `move`: find every use of a name, list the classes built on a
+  class, and move a file with its imports fixed. They need the new `refactor` extra, which installs Pyrefly and click.
 - `hook edit` judges tools that name no file, such as Serena's REPL: it checks each file that differs from HEAD and
   was written in the last 60 seconds. Add the tool's name to the hook's `matcher` to use it.
 

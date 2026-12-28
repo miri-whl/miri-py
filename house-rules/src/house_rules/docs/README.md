@@ -15,6 +15,7 @@ and a troubleshooting page.
 | [local-rules.md](local-rules.md) | write a rule that only one repo needs, in `.house-rules/` |
 | [ignore-comments.md](ignore-comments.md) | mark a site that breaks a rule on purpose |
 | [claude-code-hooks.md](claude-code-hooks.md) | check each file as Claude Code edits it, and list new findings when it stops |
+| [refactor/index.md](refactor/index.md) | find what uses a name, and move a file with its imports fixed |
 | [upgrading.md](upgrading.md) | move to a release that adds or widens a rule |
 | [troubleshooting.md](troubleshooting.md) | read an error and fix its cause |
 | [api_reference.md](api_reference.md) | call the four steps of a check from a script |
