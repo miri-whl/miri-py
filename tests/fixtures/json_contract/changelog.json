@@ -212,6 +212,7 @@
           "consume reports metadata that isn't UTF-8 as METADATA_UNREADABLE; it stopped with an error",
           "consume, given the name a package is installed under, such as miri-py, suggests the import name, miri_py; it said to confirm that the package is installed",
           "conformance reports an MCP answer that isn't an object, or tool text that isn't a string, as a violation; it stopped with an error",
+          "score and build warn that a change is between two builds of one version, or runs backwards, when the previous release is not an older one; the warning said the checks would report no change",
           "a gated serve tool called without a confirm token is refused with CONFIRMATION_REQUIRED, naming its plan tool; the call failed MCP's argument validation",
           "serve refuses a plan that would write into an installed package, a virtual environment, or miri's own rules, scoring code, schemas or miri.yaml, even when the project served is miri itself",
           "--describe marks analyze-code destructive, since it runs the project's build code, and conformance's --subject flag, since it starts another program; conformance still writes nothing",

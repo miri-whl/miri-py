@@ -398,6 +398,9 @@ RELEASES: Final[tuple[Release, ...]] = (
             "conformance reports an MCP answer that isn't an object, or tool "
             "text that isn't a string, as a violation; it stopped with an "
             "error",
+            "score and build warn that a change is between two builds of one "
+            "version, or runs backwards, when the previous release is not an "
+            "older one; the warning said the checks would report no change",
             "a gated serve tool called without a confirm token is refused "
             "with CONFIRMATION_REQUIRED, naming its plan tool; the call "
             "failed MCP's argument validation",
