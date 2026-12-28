@@ -3,7 +3,8 @@
 What each release of house-rules changed, newest first. [Upgrading](src/house_rules/docs/upgrading.md) says how a
 release can change what `check` counts.
 
-**Unreleased.** No rule counts differently.
+**0.3.0**, prepared on December 27, 2026. It adds commands and changes no rule, so every revision stays the same and no
+ceiling goes stale. A plain install is as small as before, because the new commands sit behind extras.
 
 - New commands, `house-rules refactor uses`, `tree` and `move`: find every use of a name, list the classes built on a
   class, and move a file with its imports fixed. They need the new `refactor` extra, which installs Pyrefly and click.
@@ -13,7 +14,7 @@ release can change what `check` counts.
 - `hook edit` judges tools that name no file, such as Serena's REPL: it checks each file that differs from HEAD and
   was written in the last 60 seconds. Add the tool's name to the hook's `matcher` to use it.
 
-**0.2.0**, prepared on December 26, 2026. It adds two rules, `state-compare` and `state-write`, so `check` fails
+**0.2.0**, tagged `house-rules-v0.2.0` on December 26, 2026. It adds two rules, `state-compare` and `state-write`, so `check` fails
 until a repo runs `house-rules baseline` for each and commits the ceilings. No other rule finds more than in 0.1.2,
 so every revision stays at 1 and no other ceiling goes stale.
 
