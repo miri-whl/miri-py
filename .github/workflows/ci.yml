@@ -71,6 +71,15 @@ jobs:
       - name: Test with coverage
         run: poetry run pytest tests miri-framework/tests -n auto --cov=src/miri_py --cov-fail-under=65 --cov-report=term --tb=short -q
 
+      # The comparison a producer is told to make and miri did not make on
+      # itself: the wheel this commit builds against the last published
+      # release. Two releases dropped public names and no job said so. A
+      # name outside scripts/accepted_removals.json fails here.
+      - name: Compare with the last release, no unaccepted removals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: make compare-release
+
       # Dogfood gate (round-3 A3): the DOCUMENTED pipeline — miri build,
       # miri score — must reproduce the cited numbers from a cold rebuild.
       #
