@@ -455,6 +455,41 @@ RELEASES: Final[tuple[Release, ...]] = (
             "that errored as well as one no rule judged. grade, "
             "must_forfeited, failed and profile keep their names through "
             "0.14.0",
+            "score's layout findings name the folder a misplaced file is "
+            "in. A file directly inside a folder, such as docs/a.md, was "
+            "reported as a folder of its own, so a wheel with thirty such "
+            "files got thirty lines where it now gets one",
+            "load_policy refuses a check policy file that is not valid "
+            "YAML, or that holds a value of the wrong shape, with "
+            "CheckPolicyError naming the file and the key. It let the "
+            "YAML, type or validation error through",
+            "miri_py no longer has these names, which nothing in it used. "
+            "In core.validation_models, ValidationResult loses add_error, "
+            "add_warning, add_suggestion, is_perfect and "
+            "validate_compliance_level; append to errors, warnings or "
+            "suggestions. In core.version_manager, get_version and "
+            "validate_version_consistency go, and VersionManager keeps "
+            "the methods of the same names; "
+            "VersionManager.update_metadata_files and VersionStamp go "
+            "with no replacement",
+            "miri_py also loses, unused: constants.validation.FileRule, "
+            "ProjectDirectory.holds_no_source, FIELD_GENERATED_AT and "
+            "FIELD_MIRI_VERSION in constants.metadata, "
+            "deprecation_on_flag and command_deprecations in "
+            "core.deprecations, AdvisorySource.location, "
+            "SupportBlock.declares_security_policy, "
+            "WheelFilename.rendered, FailedAnalysis.location, "
+            "ImportsByCategory.all_records, "
+            "ParsedDocstring.documents_anything, "
+            "PackageVersion.is_parsable, and JsonSchemaDocument's "
+            "declared_version, property_named and pattern_of",
+            "miri_framework loses, unused: "
+            "ConsumptionBrief.skipped_steps, "
+            "PointerDisposition.is_confined, RetrievalMode.is_scoped, "
+            "Vehicle.is_served, CheckTarget.package_dir, "
+            "EventKind.is_required, "
+            "DocumentEnvelope.identity_is_disputed, Site.unplaced, "
+            "SubstanceMetrics.headline and ScoringMethodInfo.as_document",
         ],
     ),
 )
