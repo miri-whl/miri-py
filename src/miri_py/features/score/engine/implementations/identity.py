@@ -39,6 +39,7 @@ from ..models import CheckDefinition
 from ._shared import (
     _is_wellformed_url,
     _single_violation,
+    fields_at_any_depth,
 )
 
 #: Where a problem about the whole advisory list sorts: before every entry's.
@@ -471,7 +472,7 @@ def _collect_component_names(node: JsonValue) -> list[str]:
 
 
 def _collect_purls(node: JsonValue) -> list[str]:
-    """Recursively collect values of 'purl' keys from a parsed document.
+    """Every purl a parsed document gives, wherever it sits.
 
     Args:
         node: Any parsed JSON node.
@@ -479,17 +480,11 @@ def _collect_purls(node: JsonValue) -> list[str]:
     Returns:
         Every string found under a 'purl' key, in document order.
     """
-    found: list[str] = []
-    if isinstance(node, dict):
-        for key, value in node.items():
-            if key == FIELD_PURL and isinstance(value, str):
-                found.append(value)
-            else:
-                found.extend(_collect_purls(value))
-    elif isinstance(node, list):
-        for item in node:
-            found.extend(_collect_purls(item))
-    return found
+    return [
+        value
+        for name, value in fields_at_any_depth(node)
+        if name == FIELD_PURL and isinstance(value, str)
+    ]
 
 
 def check_sbom_purls(

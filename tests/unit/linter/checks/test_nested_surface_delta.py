@@ -28,6 +28,7 @@ from typing import Final
 import pytest
 
 from miri_framework.documents import ShippedManifest
+from miri_framework.json_types import JsonObject
 from miri_py.features.score.engine.implementations.freshness import _measured_delta
 
 CLASS_ENTRY: Final[dict] = {
@@ -139,3 +140,40 @@ class TestARemovedMethodIsADelta:
         }
 
         assert _measured_delta({"Client": reworded}, {"Client": CLASS_ENTRY}) == []
+
+
+@pytest.mark.unit
+class TestAMalformedNesting:
+    """Two releases whose entries carry a nesting of the wrong shape."""
+
+    @pytest.mark.parametrize(
+        ("current", "previous", "changed"),
+        [
+            # A nesting that isn't a map is not part of the shape.
+            ({"key_methods": [{"name": "a"}]}, {"key_methods": 3}, False),
+            ({"key_methods": None}, {}, False),
+            # An empty map is, and so is a child that isn't an object.
+            ({"key_methods": {}}, {}, True),
+            ({"key_methods": {"a": 1}}, {"key_methods": {"a": 2}}, True),
+            ({"key_methods": {"a": None}}, {"key_methods": {"a": {}}}, True),
+            ({"members": {"a": [1]}}, {"members": {"a": [1]}}, False),
+            # A null field is given; an absent one is not.
+            ({"returns": None}, {}, True),
+            ({"members": {"a": {"params": None}}}, {"members": {"a": {}}}, True),
+            # `params` carries a signature below the top level only.
+            ({"params": 1}, {"params": 2}, False),
+        ],
+    )
+    def test_only_what_can_be_compared_is(
+        self, current: JsonObject, previous: JsonObject, changed: bool
+    ) -> None:
+        """Junk compares as written, and equal junk is no change.
+
+        Args:
+            current: This release's entry.
+            previous: The prior release's entry.
+            changed: Whether that is a changed shape.
+        """
+        delta = _measured_delta({"Client": current}, {"Client": previous})
+
+        assert delta == ([("Client", "changed the shape of")] if changed else [])

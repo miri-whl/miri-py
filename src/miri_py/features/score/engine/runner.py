@@ -54,10 +54,7 @@ def run_checks(
     previous_chain: WheelContext | None = None
     for chain_path in reversed(chain_paths):
         previous_chain = WheelContext(chain_path, previous_wheel=previous_chain)
-    context = WheelContext(
-        wheel_path,
-        previous_wheel=previous_chain,
-        network_allowed=capabilities.network,
-        execution_allowed=capabilities.execution,
+    context = WheelContext.from_capabilities(
+        wheel_path, capabilities, previous_wheel=previous_chain
     )
     return _run_engine(context, registry, capabilities)

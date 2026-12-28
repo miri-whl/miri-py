@@ -393,3 +393,24 @@ class TestSbomChecks:
         assert outcome_025.status is OutcomeStatus.FAILED
         assert len(outcome_025.violations) == 1
         assert "not-a-purl" in outcome_025.violations[0].message
+
+    def test_a_purl_is_found_wherever_the_document_puts_it(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """025 reports each malformed purl, in the document's order."""
+        sbom = {
+            "components": [[{"purl": "first", "components": [{"purl": "second"}]}]],
+            "purl": {"purl": ["third is not a string", {"purl": "fourth"}]},
+            "metadata": {"purl": 5, "component": {"purl": "pkg:pypi/fine@1"}},
+            "last": {"purl": "fifth"},
+        }
+        wheel = build_wheel(
+            tmp_path, {f"{DIST_INFO}/sboms/bom.cdx.json": json.dumps(sbom)}
+        )
+
+        outcome = outcome_map(wheel, registry)[CHECK_SBOM_PURLS]
+
+        assert [found.message for found in outcome.violations] == [
+            f"malformed component purl {purl!r}"
+            for purl in ("first", "second", "fourth", "fifth")
+        ]

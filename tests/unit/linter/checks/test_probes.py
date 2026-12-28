@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ast
 import json
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -181,6 +182,29 @@ class TestFailureReason:
         """With no stderr, the exit code is all that is known."""
         result = SubprocessResult(returncode=3, stdout="", stderr="", timed_out=False)
         assert result.failure_reason == f"{REASON_EXIT_PREFIX}3"
+
+
+class TestFromCompleted:
+    """A child that ended by itself, read off its finished process."""
+
+    @pytest.mark.parametrize(("exit_code", "ok"), [(0, True), (3, False)])
+    def test_the_streams_and_the_exit_code_keep_their_places(
+        self, exit_code: int, ok: bool
+    ) -> None:
+        """Output, errors and exit code each land in their own field.
+
+        Args:
+            exit_code: What the child exited with.
+            ok: Whether that is a success.
+        """
+        result = SubprocessResult.from_completed(
+            subprocess.CompletedProcess(["x"], exit_code, stdout="out", stderr="err")
+        )
+
+        assert result == SubprocessResult(
+            returncode=exit_code, stdout="out", stderr="err", timed_out=False
+        )
+        assert result.ok is ok
 
 
 def _namespace_package_wheel(tmp_path: Path) -> Path:

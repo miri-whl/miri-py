@@ -32,9 +32,6 @@ from pydantic import (
 # document the standard permits.
 LINE_WILDCARDS: Final[tuple[str, ...]] = ("x", "*")
 
-# PEP 691 names the release list on a simple-index project page.
-VERSIONS_FIELD: Final[str] = "versions"
-
 # The two VEX formats this linter recognises, and the key a
 # document carries when it is neither but still carries claims.
 OPENVEX_CONTEXT_MARKER: Final[str] = "openvex"
@@ -177,11 +174,12 @@ class SimpleIndexResponse(BaseModel):
 
     Attributes:
         versions: The versions the index lists, exactly as declared.
+            Required, and a list: a page without one is not an answer.
     """
 
     model_config = ConfigDict(frozen=True, extra="ignore")
 
-    versions: list[JsonValue] = Field(default_factory=list)
+    versions: list[JsonValue]
 
     @classmethod
     def of(cls, body: JsonValue) -> SimpleIndexResponse | None:
@@ -191,15 +189,12 @@ class SimpleIndexResponse(BaseModel):
             body: The decoded response body.
 
         Returns:
-            The response, or None when the document is not an object or
-            declares `versions` as something other than a list — which
-            the caller reports as an unqueryable index rather than as a
-            project with no releases. The two are different answers and
-            collapsing them would turn "could not check" into "first
-            release" for MIRI-PY-009.
+            The response, or None when the document is not an object, or
+            gives no `versions` list — which the caller reports as an
+            unqueryable index rather than as a project with no releases.
+            The two are different answers and collapsing them would turn
+            "could not check" into "first release" for MIRI-PY-009.
         """
-        if not isinstance(body, dict) or not isinstance(body.get(VERSIONS_FIELD), list):
-            return None
         try:
             return cls.model_validate(body)
         except ValidationError:

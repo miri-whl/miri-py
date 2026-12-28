@@ -119,3 +119,33 @@ class TestInvalidImportsStillFail:
     def test_a_missing_submodule_fails(self, context: WheelContext) -> None:
         """Submodule resolution must check the wheel, not assume."""
         assert _problems(context, "from example_pkg.resources import nosuchmodule")
+
+    @pytest.mark.parametrize(
+        ("line", "problems"),
+        [
+            ("from example_pkg.gone import a", ["names module 'example_pkg.gone'"]),
+            ("import example_pkg.gone", ["names module 'example_pkg.gone'"]),
+            ("from zz_absent.sub import a", ["imports from 'zz_absent', which"]),
+            ("import os, zz_absent.sub", ["imports 'zz_absent', which"]),
+            ("from . import anything", []),
+            ("from example_pkg.scoped import *", []),
+            ("import zz_absent; run()", ["imports 'zz_absent'", "is not an import"]),
+            ("from (", ["does not parse as an import"]),
+        ],
+    )
+    def test_each_kind_of_line_gives_its_own_problem(
+        self, context: WheelContext, line: str, problems: list[str]
+    ) -> None:
+        """One problem per name that fails, in the order the line gives them.
+
+        Args:
+            context: The wheel under analysis.
+            line: The import line.
+            problems: What each reported problem says, in order.
+        """
+        reported = _problems(context, line)
+
+        assert len(reported) == len(problems)
+        for said, expected in zip(reported, problems, strict=True):
+            assert said.startswith(f"{WHERE}: {line!r}")
+            assert expected in said

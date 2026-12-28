@@ -112,6 +112,38 @@ class Rung:
         """
         return cls(evidence=evidence)
 
+    @classmethod
+    def unimplemented(cls, blocker: str) -> Rung:
+        """A rung this linter could not judge, for a gap of its own.
+
+        Args:
+            blocker: What the linter would need to judge it.
+
+        Returns:
+            The unassessable rung, which forfeits with that blocker when
+            it is the obligation.
+        """
+        return cls(
+            unassessable=blocker,
+            reason=SkipReason.NOT_IMPLEMENTED,
+            blocker=blocker,
+        )
+
+    def forfeit(self, definition: CheckDefinition) -> CheckOutcome:
+        """The check withdrawn, because this rung was its obligation.
+
+        Args:
+            definition: The check.
+
+        Returns:
+            A skip with the reason this rung gave rather than a fixed one.
+        """
+        if self.reason is SkipReason.NOT_IMPLEMENTED:
+            return CheckOutcome.unimplemented(
+                definition, blocker=self.blocker or self.unassessable
+            )
+        return CheckOutcome.skipped(definition, self.reason)
+
 
 def _parked(tier: Tier) -> bool:
     """Whether a tier is inactive for every run, not just this one.
@@ -209,13 +241,8 @@ def climb(
         rung = evaluate()
         if rung.unassessable:
             if tier.rank <= conformance.rank:
-                # The obligation itself went unassessed: forfeit, with
-                # the reason the rung gave rather than a fixed one.
-                if rung.reason is SkipReason.NOT_IMPLEMENTED:
-                    return CheckOutcome.unimplemented(
-                        definition, blocker=rung.blocker or rung.unassessable
-                    )
-                return CheckOutcome.skipped(definition, rung.reason)
+                # The obligation itself went unassessed.
+                return rung.forfeit(definition)
             # Above the obligation, an unmeasurable tier drops out of
             # this run's ladder exactly as a parked one does, and the
             # rest renormalizes over what is left. So a check reaching

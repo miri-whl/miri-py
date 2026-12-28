@@ -252,6 +252,80 @@ def _unaccounted_root(context: WheelContext, root: str) -> bool:
     return not any(root in needed for needed in declared_dependencies(context).values())
 
 
+def _undeclared_problem(context: WheelContext, root: str, claim: str) -> list[str]:
+    """Why an import from outside the package is untrue, if it is.
+
+    Args:
+        context: The wheel under analysis.
+        root: The import's top-level name.
+        claim: What the line says, as the message opens.
+
+    Returns:
+        One problem when nothing accounts for the root, else none.
+    """
+    if not _unaccounted_root(context, root):
+        return []
+    return [
+        f"{claim} {root!r}, which the wheel neither ships nor declares in Requires-Dist"
+    ]
+
+
+def _from_import_problems(
+    context: WheelContext, node: ast.ImportFrom, claim: str
+) -> list[str]:
+    """Why one `from module import name` is untrue of the wheel, if it is.
+
+    Args:
+        context: The wheel under analysis.
+        node: The parsed statement.
+        claim: The document and the line, as each message opens.
+
+    Returns:
+        Problems; empty when the module and every name resolve.
+    """
+    module = node.module or ""
+    root = module.split(".")[0]
+    outside = root != context.package_import_name
+    if outside and node.level:
+        # A relative import names this package by construction, and
+        # `node.module` is None for `from .. import x`, so the root is
+        # the empty string. Reporting it said the wheel does not declare
+        # "", which an existing test caught immediately.
+        return []
+    if outside:
+        return _undeclared_problem(context, root, f"{claim} imports from")
+    member = _module_member(context, module)
+    if member is None:
+        return [f"{claim} names module {module!r} absent from the wheel"]
+    defined = _defined_names(context, member)
+    return [
+        f"{claim} imports {alias.name!r}, not defined in {module}"
+        for alias in node.names
+        if alias.name != STAR_IMPORT
+        and alias.name not in defined
+        and not _is_submodule(context, module, alias.name)
+    ]
+
+
+def _module_problems(context: WheelContext, module: str, claim: str) -> list[str]:
+    """Why one name in an `import module` is untrue of the wheel, if it is.
+
+    Args:
+        context: The wheel under analysis.
+        module: The dotted module name.
+        claim: The document and the line, as each message opens.
+
+    Returns:
+        Problems; empty when the module resolves.
+    """
+    root = module.split(".")[0]
+    if root != context.package_import_name:
+        return _undeclared_problem(context, root, f"{claim} imports")
+    if _module_member(context, module) is None:
+        return [f"{claim} names module {module!r} absent from the wheel"]
+    return []
+
+
 def _import_problems(context: WheelContext, line: str, where: str) -> list[str]:
     """Why one import line is untrue of the wheel, if it is.
 
@@ -263,59 +337,18 @@ def _import_problems(context: WheelContext, line: str, where: str) -> list[str]:
     Returns:
         Problems; empty when the line parses and resolves.
     """
+    claim = f"{where}: {line!r}"
     try:
         tree = ast.parse(line)
     except SyntaxError:
-        return [f"{where}: {line!r} does not parse as an import"]
-    package = context.package_import_name
+        return [f"{claim} does not parse as an import"]
     problems: list[str] = []
     for node in tree.body:
         if isinstance(node, ast.ImportFrom):
-            module = node.module or ""
-            root = module.split(".")[0]
-            if root != package:
-                # A relative import names this package by construction,
-                # and `node.module` is None for `from .. import x`, so
-                # the root is the empty string. Reporting it said the
-                # wheel does not declare "", which an existing test
-                # caught immediately.
-                if node.level:
-                    continue
-                if _unaccounted_root(context, root):
-                    problems.append(
-                        f"{where}: {line!r} imports from {root!r}, which the "
-                        f"wheel neither ships nor declares in Requires-Dist"
-                    )
-                continue
-            member = _module_member(context, module)
-            if member is None:
-                problems.append(
-                    f"{where}: {line!r} names module {module!r} absent from the wheel"
-                )
-                continue
-            defined = _defined_names(context, member)
-            problems.extend(
-                f"{where}: {line!r} imports {alias.name!r}, " f"not defined in {module}"
-                for alias in node.names
-                if alias.name != STAR_IMPORT
-                and alias.name not in defined
-                and not _is_submodule(context, module, alias.name)
-            )
+            problems.extend(_from_import_problems(context, node, claim))
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name.split(".")[0] != package:
-                    root = alias.name.split(".")[0]
-                    if _unaccounted_root(context, root):
-                        problems.append(
-                            f"{where}: {line!r} imports {root!r}, which the "
-                            f"wheel neither ships nor declares in Requires-Dist"
-                        )
-                    continue
-                if _module_member(context, alias.name) is None:
-                    problems.append(
-                        f"{where}: {line!r} names module "
-                        f"{alias.name!r} absent from the wheel"
-                    )
+                problems.extend(_module_problems(context, alias.name, claim))
         else:
-            problems.append(f"{where}: {line!r} is not an import statement")
+            problems.append(f"{claim} is not an import statement")
     return problems

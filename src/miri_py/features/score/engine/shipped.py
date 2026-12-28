@@ -22,8 +22,11 @@ from miri_framework.documents import (
     ShippedMigrationGuide,
     ShippedUsagePatterns,
 )
+from miri_framework.foreign import Foreign
 
 from .constants import (
+    FIELD_GENERATED_AT,
+    FIELD_SDK_VERSION,
     FILE_AGENT_EXAMPLES,
     FILE_CHANGELOG,
     FILE_LIFECYCLE,
@@ -48,6 +51,36 @@ class ShippedWheel(ArtifactContext, Protocol):
         ...
 
 
+class DocumentStamp(Foreign):
+    """What any agent-metadata document says about its own making.
+
+    Every document carries these fields, whichever one it is. They have no
+    types here: a check quotes the value as written, whatever it is.
+    """
+
+    def names_another_release(self, version: str) -> bool:
+        """Whether `sdk_version` is given and isn't this release.
+
+        Args:
+            version: The wheel's own version.
+
+        Returns:
+            True for any other value; False when it is absent or null.
+        """
+        declared = self.written(FIELD_SDK_VERSION)
+        return declared is not None and str(declared) != version
+
+    def generated_at(self) -> str | None:
+        """When the document says it was generated.
+
+        Returns:
+            The value as text, for a check to parse; None when absent.
+        """
+        if not self.gave(FIELD_GENERATED_AT):
+            return None
+        return str(self.written(FIELD_GENERATED_AT))
+
+
 class ShippedDocuments:
     """The documents under one wheel's `agent-metadata/`, as models.
 
@@ -62,6 +95,19 @@ class ShippedDocuments:
             artifact: The wheel, through the engine's artifact protocol.
         """
         self._artifact = artifact
+
+    def stamp(self, basename: str) -> DocumentStamp | None:
+        """The fields every document carries, read off one of them.
+
+        Args:
+            basename: The document's file name under agent-metadata/.
+
+        Returns:
+            Them; None when the document is absent, unreadable or not a
+            JSON object.
+        """
+        document, _error = self._artifact.document(basename)
+        return DocumentStamp.read(document)
 
     @cached_property
     def manifest(self) -> ShippedManifest | None:

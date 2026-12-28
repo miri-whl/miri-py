@@ -25,6 +25,7 @@ import pytest
 
 from miri_framework.documents import ShippedIdentity
 from miri_framework.engine.policy import get_policy
+from miri_framework.engine.runner import LinterCapabilities
 from miri_framework.http import FetchResult
 from miri_py.features.score.engine import (
     CheckRegistry,
@@ -250,3 +251,32 @@ class TestPriorReleasePrecedence:
         outcome = _absent_prior_release(context, registry.get("MIRI-PY-030"))
 
         assert outcome.skip_reason is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+
+
+class TestTheContextIsAllowedWhatTheRunIs:
+    """A check reads its permissions from the context, not from the run."""
+
+    @pytest.mark.parametrize(
+        ("network", "execution"),
+        [(True, False), (False, True), (False, False)],
+    )
+    def test_each_permission_reaches_its_own_flag(
+        self, network: bool, execution: bool
+    ) -> None:
+        """Neither permission is taken for the other.
+
+        Args:
+            network: Whether the run may use the network.
+            execution: Whether the run may execute wheel code.
+        """
+        prior = WheelContext(Path("prior.whl"))
+
+        context = WheelContext.from_capabilities(
+            Path("current.whl"),
+            LinterCapabilities(network=network, execution=execution),
+            previous_wheel=prior,
+        )
+
+        assert context.network_allowed is network
+        assert context.execution_allowed is execution
+        assert context.previous_wheel is prior

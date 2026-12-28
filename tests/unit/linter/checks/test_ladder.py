@@ -120,6 +120,36 @@ def _weight(definition: CheckDefinition, outcome: CheckOutcome) -> float:
     return definition.weight * outcome.earned_share
 
 
+class TestAGapInThisLinter:
+    """A rung this linter could not judge for want of something of its own."""
+
+    def test_the_obligation_forfeits_with_its_blocker(
+        self, definition: CheckDefinition
+    ) -> None:
+        """At the conformance tier the check withdraws, and says why.
+
+        Args:
+            definition: The worked-example check, graded at T1.
+        """
+        outcome = climb("pkg", definition, _ladder(t1=Rung.unimplemented("no probe")))
+
+        assert outcome.skip_reason is SkipReason.NOT_IMPLEMENTED
+        assert outcome.blocker == "no probe"
+
+    def test_above_the_obligation_the_tier_leaves_the_ladder(
+        self, definition: CheckDefinition
+    ) -> None:
+        """Above the conformance tier it costs the publisher nothing.
+
+        Args:
+            definition: The worked-example check, graded at T1.
+        """
+        outcome = climb("pkg", definition, _ladder(t3=Rung.unimplemented("no probe")))
+
+        assert outcome.is_passed()
+        assert _weight(definition, outcome) == pytest.approx(5.0, abs=1e-4)
+
+
 class TestTheCommitteesTable:
     """The three rows the committee published, to the digit."""
 
