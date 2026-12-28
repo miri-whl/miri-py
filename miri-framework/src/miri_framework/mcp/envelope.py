@@ -298,14 +298,6 @@ class DocumentEnvelope(ResponseEnvelope):
     document: JsonValue = Field(default=None)
     purl_mismatch: str | None = Field(default=None)
 
-    def identity_is_disputed(self) -> bool:
-        """Whether the document claims a different package than it is.
-
-        Returns:
-            True when a conflicting publisher-claimed purl was found.
-        """
-        return bool(self.purl_mismatch)
-
     def identity(self) -> str:
         """The derived purl, never the document's claim about itself.
 

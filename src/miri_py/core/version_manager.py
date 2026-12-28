@@ -7,7 +7,6 @@ all project files and components.
 from __future__ import annotations
 
 import json
-import logging
 import re
 from collections.abc import Callable
 from enum import StrEnum
@@ -18,17 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from .._version import package_version
 from ..constants.files import FILE_PYPROJECT_TOML
-from ..constants.metadata import (
-    FIELD_GENERATED_AT,
-    FIELD_MIRI_VERSION,
-    MIRI_MANIFEST_FILE,
-    MIRI_PATTERNS_FILE,
-)
-from .package_layout import find_metadata_directory
 from .pyproject import PyprojectDocument
-from .timestamps import utc_stamp
-
-logger = logging.getLogger(__name__)
 
 
 class VersionSource(StrEnum):
@@ -155,72 +144,6 @@ VERSION_LOCATIONS: Final[tuple[str, ...]] = (
     "CHANGELOG.md",
     "README.md",
 )
-
-
-class VersionStamp(BaseModel):
-    """The version and timestamp written into a generated document.
-
-    Both keys are declared and required by both metadata schemas, so
-    the stamp is the same shape for either file.
-
-    Attributes:
-        miri_version: The version of the tool that generated it.
-        generated_at: When, in ISO-8601.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    miri_version: str = Field(default="")
-    generated_at: str = Field(default="")
-
-    @classmethod
-    def now(cls, miri_version: str) -> VersionStamp:
-        """A stamp for this moment.
-
-        Args:
-            miri_version: The version to record.
-
-        Returns:
-            The stamp.
-        """
-        # Was `isoformat()` with no `timespec`, so a document re-stamped
-        # here carried microseconds where every document a builder wrote
-        # carried seconds — two `generated_at` formats inside one
-        # package's agent-metadata.
-        return cls(
-            miri_version=miri_version,
-            generated_at=utc_stamp(),
-        )
-
-    def applied_to(self, document_path: Path) -> str:
-        """Write this stamp into one generated JSON document.
-
-        The document is edited in place rather than round-tripped
-        through a model: it is a generated file with a declared key
-        order, and re-serialising it from a model would move the
-        stamped keys to the front of it.
-
-        Args:
-            document_path: The file to stamp.
-
-        Returns:
-            "" on success or when the file is absent, and a warning
-            message when it could not be read or written.
-        """
-        if not document_path.exists():
-            return ""
-        try:
-            document = json.loads(document_path.read_text(encoding="utf-8"))
-            if not isinstance(document, dict):
-                return f"Warning: {document_path} is not a JSON object"
-            document[FIELD_MIRI_VERSION] = self.miri_version
-            document[FIELD_GENERATED_AT] = self.generated_at
-            document_path.write_text(
-                json.dumps(document, indent=JSON_INDENT) + "\n", encoding="utf-8"
-            )
-        except (OSError, json.JSONDecodeError) as error:
-            return f"Warning: Could not update {document_path}: {error}"
-        return ""
 
 
 class VersionManager:
@@ -531,39 +454,3 @@ class VersionManager:
             inconsistencies=inconsistencies,
             checked_files=checked_files,
         )
-
-    @classmethod
-    def update_metadata_files(cls, package_path: Path) -> None:
-        """Re-stamp this package's generated metadata with the version.
-
-        Two near-identical blocks, differing in which file they opened
-        and which keys they wrote. The manifest half wrote `miri_version`
-        and `generated_at`, both of which that schema declares and
-        requires. The patterns half wrote `metadata.miri_version` and
-        `metadata.updated_at` into a `metadata` block that
-        `usage-patterns-v1` does not declare, nothing reads, and no
-        generated document contains — while leaving `generated_at`,
-        which that schema does require, untouched. It stamped a section
-        it invented and skipped the one that exists.
-
-        Args:
-            package_path: The package whose metadata directory holds the
-                two documents.
-        """
-        stamp = VersionStamp.now(cls.get_miri_version())
-        metadata_dir = find_metadata_directory(package_path)
-
-        for filename in (MIRI_MANIFEST_FILE, MIRI_PATTERNS_FILE):
-            failure = stamp.applied_to(metadata_dir / filename)
-            if failure:
-                logger.warning("%s", failure)
-
-
-def get_version() -> str:
-    """Convenience function to get the current MIRI version."""
-    return VersionManager.get_version()
-
-
-def validate_version_consistency() -> VersionConsistencyReport:
-    """Convenience function to validate version consistency."""
-    return VersionManager.validate_version_consistency()

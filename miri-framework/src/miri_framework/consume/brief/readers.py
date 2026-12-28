@@ -41,25 +41,6 @@ from .published import (
 )
 
 
-def _text(value: JsonValue) -> str:
-    """Coerce a publisher-supplied value to a string, treating null as absent.
-
-    JSON distinguishes an absent key from an explicit ``null``; a reader
-    that runs both through ``str()`` turns the second into the literal
-    "None" and reports it to a user as though the package had said it.
-
-    Args:
-        value: Any value from a parsed publisher document.
-
-    Returns:
-        The string, or an empty string for null, absent, or non-scalar
-        values.
-    """
-    if value is None or isinstance(value, dict | list | bool):
-        return ""
-    return str(value)
-
-
 def _coordinates(purl: str) -> str:
     """The identity half of a purl, version and qualifiers removed.
 

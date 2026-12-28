@@ -530,15 +530,6 @@ class ConsumptionBrief(BaseModel):
         """
         return tuple(self.test_doubles)
 
-    def skipped_steps(self) -> list[StepOutcome]:
-        """Read-steps that did not run.
-
-        Returns:
-            Every skipped step, each carrying its reason. Reported rather
-            than quietly filled in.
-        """
-        return [step for step in self.steps if step.is_skipped()]
-
     def absent_documents(self) -> list[DocumentState]:
         """Documents the package does not ship.
 

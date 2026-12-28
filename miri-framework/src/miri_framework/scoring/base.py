@@ -14,8 +14,6 @@ from typing import Final, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, SerializeAsAny
 
-from ..json_types import JsonObject
-
 # How often a violation recurs, which weights its risk. Declared
 # here rather than in `settings` because both the published
 # `ScoringMethodInfo` below and `FrequencyWeights` over there need
@@ -66,14 +64,6 @@ class ScoringMethodInfo(BaseModel):
     weights: dict[str, float] | None = None
     sensitivity_factor: float | None = None
     configuration: SerializeAsAny[MethodSettings] | None = None
-
-    def as_document(self) -> JsonObject:
-        """This method's information as the report publishes it.
-
-        Returns:
-            The keys this method sets, in declaration order.
-        """
-        return self.model_dump(mode="json", exclude_none=True)
 
 
 class ScoringMetadata(BaseModel):

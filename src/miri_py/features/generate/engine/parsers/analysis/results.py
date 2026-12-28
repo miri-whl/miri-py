@@ -207,19 +207,6 @@ class ImportsByCategory(BaseModel):
         """
         getattr(self, str(category)).append(entry)
 
-    def all_records(self) -> list[ImportRecord]:
-        """Every import, regardless of category.
-
-        Returns:
-            All four groups concatenated.
-        """
-        return [
-            *self.standard_library,
-            *self.third_party,
-            *self.local,
-            *self.relative,
-        ]
-
 
 class ApiSurface(BaseModel):
     """The names a module offers to callers.
@@ -328,14 +315,6 @@ class FailedAnalysis(BaseModel):
     path: str = Field(default="")
     line: int = Field(default=0, ge=0)
     column: int = Field(default=0, ge=0)
-
-    def location(self) -> str:
-        """Where the failure was, for a human-facing message.
-
-        Returns:
-            "line:column" when known, else "".
-        """
-        return f"{self.line}:{self.column}" if self.line else ""
 
 
 class DirectorySummary(BaseModel):

@@ -97,19 +97,6 @@ class EventKind(StrEnum):
         """
         return self.tasks()[0]
 
-    def is_required(self) -> bool:
-        """Whether a conforming binding must implement this kind.
-
-        Returns:
-            True for the two REQUIRED kinds. The rest are SHOULD, and
-            §6.2 is explicit that omitting one is better than firing it
-            at a materially different moment.
-        """
-        return self in (
-            EventKind.DEPENDENCY_ADD,
-            EventKind.DEPENDENCY_VERSION_CHANGE,
-        )
-
 
 # §3.2's three: the action has landed by the time the event exists.
 _NECESSARILY_AFTER: Final[frozenset[EventKind]] = frozenset(
