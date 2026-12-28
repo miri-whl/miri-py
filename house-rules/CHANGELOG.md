@@ -14,6 +14,8 @@ find refactoring work, and changes no rule that is on today.
 - New rule, `complex-function`, which is off unless a repo adds a `[complexity]` table with a `threshold` to
   `house-rules.toml`. It holds the number of functions above that complexity at a ceiling, as every other rule holds its
   count. Nothing changes for a repo without the table, and no other rule's revision moves.
+- `raw-json-dict` says what to do about an alias that is too wide: change its definition and keep its name at every use.
+  It finds the same places as before, so its revision stays at 1.
 - The skill and the guide say to run the type checker after every delete, because Serena can delete a member that a
   `Protocol` requires, and to run the formatter after Serena's edits. Run `house-rules serena init --update` to get
   the new skill.
