@@ -24,13 +24,20 @@ which is the sanctioned home the check-id audit exempts by design.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
-from typing import Final
+from typing import Final, TypeVar
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    TypeAdapter,
+    ValidationError,
+)
 
 from ..artifact import ArtifactContext
 from ..config import current
@@ -45,11 +52,11 @@ KEY_PREREQUISITES: Final[str] = "prerequisites"
 KEY_METADATA_ARTIFACT_CHECKS: Final[str] = "metadata_artifact_checks"
 KEY_VACUOUS_PASS_NOTES: Final[str] = "vacuous_pass_notes"
 KEY_CONDITIONAL_DOCUMENTS: Final[str] = "conditional_documents"
-KEY_VACUOUS_ARTIFACT: Final[str] = "artifact"
-KEY_VACUOUS_NOTE: Final[str] = "note"
 KEY_CORE_PROFILE: Final[str] = "core"
 KEY_OFFLINE_FALLBACKS: Final[str] = "offline_fallbacks"
 KEY_DECLARED_EXCLUSIONS: Final[str] = "declared_exclusions"
+
+Value = TypeVar("Value")
 
 
 class CheckPolicyError(Exception):
@@ -183,6 +190,32 @@ class CheckPolicy(BaseModel):
         return current
 
 
+class ConditionalDocument(BaseModel):
+    """The document a conditional check governs, as the file writes it.
+
+    Attributes:
+        artifact: The document's name.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    artifact: str = ""
+
+
+#: The shape each policy key has to have.
+_IDS: Final[TypeAdapter[frozenset[str]]] = TypeAdapter(frozenset[str])
+_EDGES: Final[TypeAdapter[dict[str, str]]] = TypeAdapter(dict[str, str])
+_NOTES: Final[TypeAdapter[dict[str, VacuousPassNote]]] = TypeAdapter(
+    dict[str, VacuousPassNote]
+)
+_CONDITIONS: Final[TypeAdapter[dict[str, ConditionalDocument | None]]] = TypeAdapter(
+    dict[str, ConditionalDocument | None]
+)
+_EXCLUSIONS: Final[TypeAdapter[tuple[DeclaredExclusion, ...]]] = TypeAdapter(
+    tuple[DeclaredExclusion, ...]
+)
+
+
 def _read(directory: Path, filename: str, expected_keys: frozenset[str]) -> dict:
     """One policy file's mapping, with its shape checked.
 
@@ -195,14 +228,17 @@ def _read(directory: Path, filename: str, expected_keys: frozenset[str]) -> dict
         The parsed mapping.
 
     Raises:
-        CheckPolicyError: When the file is missing, is not a mapping,
+        CheckPolicyError: When the file is missing, isn't YAML or a mapping,
             or declares a key this loader does not know — an unknown
             key is a decision nothing would ever read.
     """
     path = directory / filename
     if not path.is_file():
         raise CheckPolicyError(f"{path} is missing; policy cannot load")
-    document = yaml.safe_load(path.read_text())
+    try:
+        document = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as error:
+        raise CheckPolicyError(f"{path} is not valid YAML: {error}") from error
     if not isinstance(document, dict):
         raise CheckPolicyError(
             f"{path} must be a mapping, not {type(document).__name__}"
@@ -238,26 +274,24 @@ def _require_active(ids: frozenset[str], registry: CheckRegistry, source: str) -
         )
 
 
-def _declared_exclusions(
-    entries: Sequence[JsonValue],
-) -> tuple[DeclaredExclusion, ...]:
-    """The exclusions the capabilities file lists.
+def _valid(shape: TypeAdapter[Value], value: JsonValue, source: str) -> Value:
+    """A value from a policy file, read as the type it has to have.
 
     Args:
-        entries: The list as the file gives it.
+        shape: The type.
+        value: The value as the file gives it.
+        source: Which file and key it came from, for the error.
 
     Returns:
-        The exclusions.
+        The value as that type.
 
     Raises:
-        CheckPolicyError: When an entry doesn't read.
+        CheckPolicyError: When it has another shape.
     """
     try:
-        return tuple(DeclaredExclusion.model_validate(entry) for entry in entries)
+        return shape.validate_python(value)
     except ValidationError as error:
-        raise CheckPolicyError(
-            f"{FILE_CAPABILITIES}:{KEY_DECLARED_EXCLUSIONS}: {error}"
-        ) from error
+        raise CheckPolicyError(f"{source}: {error}") from error
 
 
 def _read_policy(directory: Path) -> CheckPolicy:
@@ -290,25 +324,46 @@ def _read_policy(directory: Path) -> CheckPolicy:
         FILE_CAPABILITIES,
         frozenset({KEY_OFFLINE_FALLBACKS, KEY_DECLARED_EXCLUSIONS}),
     )
-    exclusions = _declared_exclusions(capabilities.get(KEY_DECLARED_EXCLUSIONS) or [])
-    conditional = relations.get(KEY_CONDITIONAL_DOCUMENTS) or {}
-    notes = relations.get(KEY_VACUOUS_PASS_NOTES) or {}
+    conditional = _valid(
+        _CONDITIONS,
+        relations.get(KEY_CONDITIONAL_DOCUMENTS) or {},
+        f"{FILE_RELATIONS}:{KEY_CONDITIONAL_DOCUMENTS}",
+    )
     return CheckPolicy(
-        prerequisites=relations.get(KEY_PREREQUISITES) or {},
-        metadata_artifact_checks=frozenset(
-            relations.get(KEY_METADATA_ARTIFACT_CHECKS) or []
+        prerequisites=_valid(
+            _EDGES,
+            relations.get(KEY_PREREQUISITES) or {},
+            f"{FILE_RELATIONS}:{KEY_PREREQUISITES}",
         ),
-        core_profile=frozenset(profiles.get(KEY_CORE_PROFILE) or []),
-        offline_fallbacks=frozenset(capabilities.get(KEY_OFFLINE_FALLBACKS) or []),
-        declared_exclusions=exclusions,
+        metadata_artifact_checks=_valid(
+            _IDS,
+            relations.get(KEY_METADATA_ARTIFACT_CHECKS) or [],
+            f"{FILE_RELATIONS}:{KEY_METADATA_ARTIFACT_CHECKS}",
+        ),
+        core_profile=_valid(
+            _IDS,
+            profiles.get(KEY_CORE_PROFILE) or [],
+            f"{FILE_PROFILES}:{KEY_CORE_PROFILE}",
+        ),
+        offline_fallbacks=_valid(
+            _IDS,
+            capabilities.get(KEY_OFFLINE_FALLBACKS) or [],
+            f"{FILE_CAPABILITIES}:{KEY_OFFLINE_FALLBACKS}",
+        ),
+        declared_exclusions=_valid(
+            _EXCLUSIONS,
+            capabilities.get(KEY_DECLARED_EXCLUSIONS) or [],
+            f"{FILE_CAPABILITIES}:{KEY_DECLARED_EXCLUSIONS}",
+        ),
         conditional_documents={
-            check_id: str((entry or {}).get(KEY_VACUOUS_ARTIFACT, ""))
-            for check_id, entry in conditional.items()
+            check_id: "" if condition is None else condition.artifact
+            for check_id, condition in conditional.items()
         },
-        vacuous_pass_notes={
-            check_id: VacuousPassNote.model_validate(entry)
-            for check_id, entry in notes.items()
-        },
+        vacuous_pass_notes=_valid(
+            _NOTES,
+            relations.get(KEY_VACUOUS_PASS_NOTES) or {},
+            f"{FILE_RELATIONS}:{KEY_VACUOUS_PASS_NOTES}",
+        ),
     )
 
 
