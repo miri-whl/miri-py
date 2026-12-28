@@ -150,17 +150,3 @@ class SubstanceMetrics(ReportModel):
     layout: WheelLayout = Field(default_factory=WheelLayout)
     #: The per-artifact breakdown the substance section renders.
     documents: list[SubstanceDocument] = Field(default_factory=list)
-
-    def headline(self) -> str:
-        """The one line the header carries beside the score.
-
-        Returns:
-            The substance summary; floors deliberately absent until T2
-            calibration makes them committee numbers.
-        """
-        return (
-            f"examples {self.example_coverage:.1%} · "
-            f"docs {self.docs_coverage:.1%} · "
-            f"patterns {self.patterns_naming_real} "
-            f"[T2 pending corpus calibration]"
-        )

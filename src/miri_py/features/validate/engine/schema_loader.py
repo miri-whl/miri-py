@@ -225,21 +225,6 @@ class JsonSchemaDocument(BaseModel):
         """
         return cls.model_validate(schema)
 
-    def declared_version(self) -> str:
-        """The value of a plain `version` keyword, when one is declared.
-
-        Distinct from `version()`, which reads the trailing segment of
-        the `$id`. The rule-definition schemas carry an explicit
-        `version` instead; both spellings existed and neither module
-        knew about the other's.
-
-        Returns:
-            The declared version as text, or "" when absent.
-        """
-        if isinstance(self.version_keyword, str | int | float):
-            return str(self.version_keyword)
-        return ""
-
     def version(self) -> str:
         """The version the `$id` names.
 
@@ -271,33 +256,6 @@ class JsonSchemaDocument(BaseModel):
         if not isinstance(self.properties, dict):
             return ()
         return tuple(str(name) for name in self.properties)
-
-    def property_named(self, name: str) -> JsonObject:
-        """One declared property's own schema.
-
-        Args:
-            name: The property name, e.g. "id".
-
-        Returns:
-            Its sub-schema, empty when the document declares no such
-            property or declares one of the wrong shape.
-        """
-        if not isinstance(self.properties, dict):
-            return {}
-        declared = self.properties.get(name)
-        return declared if isinstance(declared, dict) else {}
-
-    def pattern_of(self, name: str) -> str:
-        """The regex one property constrains its values to.
-
-        Args:
-            name: The property name.
-
-        Returns:
-            The declared `pattern`, or "" when it declares none.
-        """
-        pattern = self.property_named(name).get(SCHEMA_KEY_PATTERN)
-        return pattern if isinstance(pattern, str) else ""
 
     def summary(self, filename: str = "") -> SchemaInfo:
         """What is known about this schema.

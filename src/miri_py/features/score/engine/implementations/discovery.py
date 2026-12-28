@@ -109,70 +109,42 @@ def _stub_reason(text: str) -> str:
     return ""
 
 
-def check_templates_coherent(
-    context: WheelContext, definition: CheckDefinition
-) -> CheckOutcome:
-    """MIRI-PY-038: TEMPLATES.json entries ↔ template files; placeholders documented.
+def _carried_templates(context: WheelContext) -> list[str]:
+    """Every template file the wheel carries, reachable or not.
 
     Args:
         context: The wheel under analysis.
-        definition: The standard definition of this check.
 
     Returns:
-        The check outcome (pass, fail with violations, or skip).
+        The Python files in a `templates` folder, without `__init__.py`.
     """
-    text = context.dist_info_text(FILE_TEMPLATES_INDEX)
-    carried_templates = [
+    return [
         name
         for name in context.names
         if "/templates/" in name
         and name.endswith(FILE_EXT_PY)
         and not name.endswith("__init__.py")
     ]
-    template_members = {
-        name.rsplit("/", 1)[-1]
-        for name in carried_templates
-        if context.within_import_package(name)
-    }
-    orphaned_templates = sorted(
-        name for name in carried_templates if not context.within_import_package(name)
-    )
-    # Scoping the membership set alone would make an orphaned templates
-    # tree SKIP rather than fail — quieter than before the clause, which
-    # is the opposite of what it asks for. Templates that ship out of
-    # reach are reported whether or not an index exists, because no
-    # index can rescue a file the package cannot open.
-    if orphaned_templates:
-        return _single_violation(
-            definition,
-            context,
-            [
-                f"templates ship at "
-                f"{orphaned_templates[0].rsplit('/', 1)[0]}, outside the "
-                "import package, so no consumer can load them"
-            ],
-        )
-    if text is None:
-        if template_members:
-            return _single_violation(
-                definition,
-                context,
-                [f"template files present but {FILE_TEMPLATES_INDEX} missing"],
-            )
-        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    try:
-        document = json.loads(text)
-    except ValueError as exc:
-        return _single_violation(
-            definition, context, [f"{FILE_TEMPLATES_INDEX} unparsable: {exc}"]
-        )
+
+
+def _index_violations(
+    definition: CheckDefinition, index: TemplatesIndex, members: set[str]
+) -> list[Violation]:
+    """Where the index and the shipped template files disagree.
+
+    Args:
+        definition: The standard definition of the check.
+        index: The index the wheel ships.
+        members: The names of the template files it ships.
+
+    Returns:
+        A violation per entry without a file or without placeholders,
+        then one per file the index leaves out.
+    """
     violations: list[Violation] = []
-    indexed: set[str] = set()
-    for entry in TemplatesIndex.of(document).templates:
+    for entry in index.templates:
         file_name = entry.basename()
-        if file_name:
-            indexed.add(file_name)
-        if file_name and file_name not in template_members:
+        if file_name and file_name not in members:
             violations.append(
                 Violation.for_check(
                     definition,
@@ -188,14 +160,65 @@ def check_templates_coherent(
                     location=FILE_TEMPLATES_INDEX,
                 )
             )
-    for unindexed in sorted(template_members - indexed):
-        violations.append(
-            Violation.for_check(
-                definition,
-                f"template file {unindexed!r} is not in the index",
-                location=unindexed,
-            )
+    indexed = {entry.basename() for entry in index.templates}
+    violations.extend(
+        Violation.for_check(
+            definition,
+            f"template file {unindexed!r} is not in the index",
+            location=unindexed,
         )
+        for unindexed in sorted(members - indexed)
+    )
+    return violations
+
+
+def check_templates_coherent(
+    context: WheelContext, definition: CheckDefinition
+) -> CheckOutcome:
+    """MIRI-PY-038: TEMPLATES.json entries ↔ template files; placeholders documented.
+
+    Args:
+        context: The wheel under analysis.
+        definition: The standard definition of this check.
+
+    Returns:
+        The check outcome (pass, fail with violations, or skip).
+    """
+    carried = _carried_templates(context)
+    orphaned = sorted(
+        name for name in carried if not context.within_import_package(name)
+    )
+    # Scoping the membership set alone would make an orphaned templates
+    # tree SKIP rather than fail — quieter than before the clause, which
+    # is the opposite of what it asks for. Templates that ship out of
+    # reach are reported whether or not an index exists, because no
+    # index can rescue a file the package cannot open.
+    if orphaned:
+        return _single_violation(
+            definition,
+            context,
+            [
+                f"templates ship at {orphaned[0].rsplit('/', 1)[0]}, outside the "
+                "import package, so no consumer can load them"
+            ],
+        )
+    text = context.dist_info_text(FILE_TEMPLATES_INDEX)
+    if text is None and carried:
+        return _single_violation(
+            definition,
+            context,
+            [f"template files present but {FILE_TEMPLATES_INDEX} missing"],
+        )
+    if text is None:
+        return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+    try:
+        document = json.loads(text)
+    except ValueError as exc:
+        return _single_violation(
+            definition, context, [f"{FILE_TEMPLATES_INDEX} unparsable: {exc}"]
+        )
+    members = {name.rsplit("/", 1)[-1] for name in carried}
+    violations = _index_violations(definition, TemplatesIndex.of(document), members)
     if violations:
         return CheckOutcome.failed(definition, violations)
     return CheckOutcome.passed(definition)

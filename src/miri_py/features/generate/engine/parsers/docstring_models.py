@@ -208,14 +208,6 @@ class ParsedDocstring(BaseModel):
         """
         return [*self.code_blocks, *self.doctests]
 
-    def documents_anything(self) -> bool:
-        """Whether the docstring said anything at all.
-
-        Returns:
-            True when a summary or description is present.
-        """
-        return bool(self.summary or self.description)
-
 
 class DocstringSection(StrEnum):
     """A Google-style docstring section, by its canonical name."""

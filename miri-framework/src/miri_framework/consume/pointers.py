@@ -41,15 +41,6 @@ class PointerDisposition(StrEnum):
     MALFORMED = "malformed"
     NOT_DECLARED = "not-declared"
 
-    def is_confined(self) -> bool:
-        """Whether the pointer stays inside the package root.
-
-        Returns:
-            True only for a pointer that could be dereferenced safely by
-            a consumer that held the filesystem vehicle.
-        """
-        return self is PointerDisposition.CONFINED
-
     def is_rejected(self) -> bool:
         """Whether the pointer is a finding worth reporting.
 

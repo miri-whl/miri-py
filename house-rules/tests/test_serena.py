@@ -409,7 +409,9 @@ class TestTheSharedFiles:
         _, out, _ = run(capsys, "init")
 
         assert repo.read(shared.PROJECT_FILE) == "project_name: mine\n"
-        assert repo.read(shared.IGNORE_FILE) == "/cache\n/enabled\n"
+        assert repo.read(shared.IGNORE_FILE) == (
+            "/cache\n/memories\n/project.local.yml\n/enabled\n"
+        )
         assert repo.read(shared.SKILL_FILE) == "my own\n"
         assert "--update" in out
         settings = json.loads(repo.read(shared.CLAUDE_SETTINGS))
@@ -419,6 +421,23 @@ class TestTheSharedFiles:
         run(capsys, "init", "--update")
 
         assert repo.read(shared.SKILL_FILE) == shared.shipped("SKILL.md")
+
+    def test_memories_a_repo_shares_stay_shared(
+        self, repo: FixtureRepo, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A line the repo turned around with `!` is not added again.
+
+        Args:
+            repo: The fixture repo.
+            capsys: pytest's output capture.
+        """
+        repo.write(shared.IGNORE_FILE, "/cache\n!/memories\n")
+
+        run(capsys, "init")
+
+        lines = repo.read(shared.IGNORE_FILE).splitlines()
+        assert "/memories" not in lines
+        assert "/enabled" in lines
 
     def test_settings_it_cannot_add_to_stop_it_before_it_writes(
         self, repo: FixtureRepo, capsys: pytest.CaptureFixture[str]
@@ -475,6 +494,33 @@ class TestTheCheckout:
         assert f"found the caller in {OLD}" in out
         assert str(ready.root) in person.config.read_text("utf-8")
         assert (ready.root / ENABLED_FILE).is_file()
+
+    @pytest.mark.parametrize("trusts", [True, False])
+    def test_check_says_when_the_checkout_is_not_trusted(
+        self,
+        ready: FixtureRepo,
+        person: Person,
+        capsys: pytest.CaptureFixture[str],
+        trusts: bool,
+    ) -> None:
+        """A right answer before the setup doesn't pass for a finished setup.
+
+        Args:
+            ready: The repo.
+            person: The machine.
+            capsys: pytest's output capture.
+            trusts: Whether Serena's settings trust the repo's folder.
+        """
+        person.install_serena(callers=f"['{OLD}']")
+        if trusts:
+            pattern = f'{TRUST_KEY}:\n- "{ready.root.parent}/**"\n'
+            person.config.write_text(pattern, encoding="utf-8")
+
+        code, out, _ = run(capsys, "check")
+
+        assert code == 0
+        assert f"found the caller in {OLD}" in out
+        assert ("house-rules serena setup" in out) is not trusts
 
     def test_a_missed_caller_leaves_the_hooks_off(
         self, ready: FixtureRepo, person: Person, capsys: pytest.CaptureFixture[str]
@@ -596,11 +642,24 @@ class TestTrustingTheCheckout:
         assert "# note" in changed
         assert with_trust(changed, CHECKOUT) == changed
 
-    def test_trusting_everything_is_enough(self) -> None:
-        """Settings that trust every project are left alone."""
-        config = f'{TRUST_KEY}: ["**"]\n'
+    @pytest.mark.parametrize("pattern", ["**", "/work/**"])
+    def test_a_pattern_that_covers_it_is_enough(self, pattern: str) -> None:
+        """Settings that already trust the folder are left alone.
+
+        Args:
+            pattern: A trusted pattern that matches the checkout.
+        """
+        config = f'{TRUST_KEY}: ["{pattern}"]\n'
 
         assert with_trust(config, CHECKOUT) == config
+
+    def test_a_folder_with_brackets_in_its_name_can_be_trusted(self) -> None:
+        """The entry is a glob to Serena, and the path still counts as named."""
+        folder = Path("/work/app[1]")
+
+        changed = with_trust(f"{TRUST_KEY}: []\n", folder)
+
+        assert with_trust(changed, folder) == changed
 
     def test_an_inline_list_is_left_to_the_person(self) -> None:
         """A list the text edit can't extend is refused, not damaged."""

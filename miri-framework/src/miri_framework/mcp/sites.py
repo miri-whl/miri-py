@@ -39,11 +39,3 @@ class Site(NamedTuple):
 
     name: str
     file: str
-
-    def unplaced(self) -> bool:
-        """Whether the scan failed to say which file this is in.
-
-        Returns:
-            True when the file is empty.
-        """
-        return not self.file

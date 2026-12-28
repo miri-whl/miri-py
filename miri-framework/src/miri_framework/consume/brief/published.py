@@ -14,7 +14,7 @@ and a document carrying an unknown key is not thereby invalid.
 Null is absent. JSON distinguishes a missing key from an explicit
 `null`, and a reader that runs both through `str()` turns the second
 into the literal "None" and shows it to a user as though the package had
-said it. `_text` handled that at each call; the base drops null values
+said it. The base drops null values
 before validation, so the field's own default applies instead.
 
 Nothing here raises. A publisher document that is the wrong shape yields

@@ -38,6 +38,8 @@ class Thing:
         self.unrelated = unrelated
 """,
     "inner.py": "from .alt import Base\n",
+    # Passes `Base` along by assignment, which the walk doesn't follow.
+    "assigned.py": "from . import alt\n\nBase = alt.Base\n",
     # A module that DEFINES `Base` but does not export it, so a star
     # import of it binds `Unrelated` only (AC3).
     "alt_all.py": """

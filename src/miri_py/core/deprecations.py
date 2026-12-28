@@ -137,18 +137,6 @@ RECORD: Final[DeprecationRecord] = DeprecationRecord(
 )
 
 
-def deprecation_on_flag(flag: str) -> DeprecatedSurface | None:
-    """The deprecation a flag carries, if any.
-
-    Args:
-        flag: The flag name as invoked, e.g. ``"--format"``.
-
-    Returns:
-        Its record, or None when nothing about the flag is retiring.
-    """
-    return RECORD.deprecation_on_flag(flag)
-
-
 def removal_for(surface: str) -> RemovedSurface | None:
     """The removal record for a surface an earlier release advertised.
 
@@ -184,16 +172,6 @@ def deprecations_in(release: str) -> tuple[DeprecatedSurface, ...]:
         ``changelog --since`` must report for it (MIRI-CLI-036).
     """
     return RECORD.deprecations_in(release)
-
-
-def command_deprecations() -> tuple[DeprecatedSurface, ...]:
-    """Deprecations that name a whole command.
-
-    Returns:
-        Only the command records — the ones `--describe` renders as a
-        command lifecycle block.
-    """
-    return RECORD.command_deprecations()
 
 
 def deprecation_warning(surface: str) -> str:

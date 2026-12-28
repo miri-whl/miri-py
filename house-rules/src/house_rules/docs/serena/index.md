@@ -33,7 +33,7 @@ can't resolve installed packages, and it leaves callers out of its answers with 
 | File | What it holds |
 |---|---|
 | `.serena/project.yml` | Serena's settings for the repo, with the fix that makes its analyser use `.venv` |
-| `.serena/.gitignore` | Keeps each person's own Serena files out of git |
+| `.serena/.gitignore` | Keeps each person's own Serena files out of git. To share Serena's memories, write `!/memories` in it |
 | `.claude/settings.json` | The two hooks below, added after any the repo has. The file is written back with an indent of 2 |
 | `.claude/skills/serena-refactor/SKILL.md` | The skill that tells Claude when and how to use Serena |
 
@@ -61,7 +61,12 @@ which turns the hooks on.
 Restart Serena afterwards, because one that is already running keeps its old settings and a new chat may reuse it. In
 VS Code or Cursor, run `Developer: Reload Window`. In a terminal, quit Claude Code and start it again.
 
-`house-rules serena check` asks the same question and changes nothing.
+If you resume an old chat after that, it can have the hooks on and no Serena tools, and then it can't edit Python. This
+has happened once in Cursor. A new chat may bring the tools back. If it doesn't, delete `.serena/enabled` to turn the
+hooks off until Serena is back.
+
+`house-rules serena check` asks the same question and changes nothing. It can find the caller before you run `setup`,
+and it then tells you that the checkout isn't trusted yet.
 
 ## The hooks
 

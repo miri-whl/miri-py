@@ -111,6 +111,81 @@ def _bind_target(target: ast.expr, names: set[str]) -> None:
         _bind_target(target.value, names)
 
 
+def _names_bound_by(node: ast.stmt) -> list[str]:
+    """The names a statement binds by spelling them, without a target.
+
+    `except E as name` binds `name` for the block's duration. It is
+    unbound again at the end of the handler, so a re-export has to be
+    assigned onward inside it; the walk over the handler's body catches
+    that, and this catches the handler's own name.
+
+    Args:
+        node: The statement.
+
+    Returns:
+        A definition's name, an import's names or the handlers' names.
+    """
+    match node:
+        case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
+            return [node.name]
+        case ast.Import() | ast.ImportFrom():
+            return [alias.asname or alias.name.split(".")[0] for alias in node.names]
+        case ast.Try() | ast.TryStar():
+            return [handler.name for handler in node.handlers if handler.name]
+        case _:
+            return []
+
+
+def _targets_of(node: ast.stmt) -> list[ast.expr]:
+    """The assignment targets a statement binds.
+
+    Args:
+        node: The statement.
+
+    Returns:
+        The targets of an assignment, a `for` or a `with ... as`.
+    """
+    match node:
+        case ast.Assign():
+            return node.targets
+        case ast.AnnAssign() | ast.AugAssign() | ast.For() | ast.AsyncFor():
+            return [node.target]
+        case ast.With() | ast.AsyncWith():
+            return [
+                item.optional_vars
+                for item in node.items
+                if item.optional_vars is not None
+            ]
+        case _:
+            return []
+
+
+def _import_time_blocks(node: ast.stmt) -> list[list[ast.stmt]]:
+    """The blocks inside a statement that run when the module is imported.
+
+    `try`, `if`, `with` and loop bodies run at import time and bind into
+    the module namespace. Function and class bodies are left out: those
+    names belong to their own scope, and treating them as module-level
+    would accept imports that fail at runtime.
+
+    Args:
+        node: The statement.
+
+    Returns:
+        Each block's statements.
+    """
+    match node:
+        case ast.Try() | ast.TryStar():
+            handlers = [handler.body for handler in node.handlers]
+            return [node.body, node.orelse, node.finalbody, *handlers]
+        case ast.If() | ast.For() | ast.AsyncFor() | ast.While():
+            return [node.body, node.orelse]
+        case ast.With() | ast.AsyncWith():
+            return [node.body]
+        case _:
+            return []
+
+
 def _collect_bindings(body: list[ast.stmt], names: set[str]) -> None:
     """Names a block binds at module level, recursing into blocks.
 
@@ -119,53 +194,16 @@ def _collect_bindings(body: list[ast.stmt], names: set[str]) -> None:
     dependency or a compatibility shim re-exportable, and the check
     called a working re-export a MUST violation.
 
-    `try`, `if` and `with` bodies run at import time and bind into the
-    module namespace, so they are walked. Function and class bodies are
-    not: those names belong to their own scope, and treating them as
-    module-level would accept imports that fail at runtime.
-
     Args:
         body: Statements to walk.
         names: The set to add bound names to, modified in place.
     """
     for node in body:
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            names.add(node.name)
-        elif isinstance(node, ast.Assign):
-            for target in node.targets:
-                _bind_target(target, names)
-        elif isinstance(node, ast.AnnAssign | ast.AugAssign):
-            _bind_target(node.target, names)
-        elif isinstance(node, ast.Import | ast.ImportFrom):
-            for alias in node.names:
-                names.add(alias.asname or alias.name.split(".")[0])
-        elif isinstance(node, ast.Try | ast.TryStar):
-            for block in (node.body, node.orelse, node.finalbody):
-                _collect_bindings(block, names)
-            for handler in node.handlers:
-                # `except E as name` binds `name` for the block's
-                # duration. It is unbound again at the end of the
-                # handler, so a re-export has to be assigned onward
-                # inside it; the body walk below catches that, and this
-                # catches the handler's own name.
-                if handler.name:
-                    names.add(handler.name)
-                _collect_bindings(handler.body, names)
-        elif isinstance(node, ast.If):
-            _collect_bindings(node.body, names)
-            _collect_bindings(node.orelse, names)
-        elif isinstance(node, ast.For | ast.AsyncFor):
-            _bind_target(node.target, names)
-            _collect_bindings(node.body, names)
-            _collect_bindings(node.orelse, names)
-        elif isinstance(node, ast.While):
-            _collect_bindings(node.body, names)
-            _collect_bindings(node.orelse, names)
-        elif isinstance(node, ast.With | ast.AsyncWith):
-            for item in node.items:
-                if item.optional_vars is not None:
-                    _bind_target(item.optional_vars, names)
-            _collect_bindings(node.body, names)
+        names.update(_names_bound_by(node))
+        for target in _targets_of(node):
+            _bind_target(target, names)
+        for block in _import_time_blocks(node):
+            _collect_bindings(block, names)
         for walrus in ast.walk(node):
             # `:=` binds in the ENCLOSING scope, which at module level
             # is the module. It can appear in any expression, so it is

@@ -70,7 +70,8 @@ One pattern, one commit.
    that name the code as text. Write down what must stay the same.
 3. **Record.** When the code produces output, save today's output for real inputs. Check that the runs succeeded: two
    runs that fail the same way also match.
-4. **Change** it through Serena, and add or extend a test.
+4. **Change** it through Serena, and add or extend a test. Then run the repo's formatter, because Serena's deletes can
+   leave blank lines that a format check rejects.
 5. **Prove.** Compare the new output with the recording. Read `git diff`, then run the linter, the related tests and
    the repo's full checks.
 6. **Lock.** Lower the ceiling in `house-rules.toml` when a count falls.
@@ -83,13 +84,17 @@ One pattern, one commit.
 - tests that patch by path, such as `@patch("app.report.render")`;
 - settings that name a function, such as a plugin list or an entry point;
 - validators, visitor methods and other code that a framework calls by its name;
-- methods that a mixin borrows through a protocol.
+- methods that a mixin borrows through a protocol;
+- members that a `Protocol` requires. The class may never name the protocol, so nothing in it warns you.
 
 Search for the bare name in every file type first:
 
 ```bash
 git grep -nw "<name>"
 ```
+
+Run the type checker after every delete, even when `safe_delete_symbol` says OK. It is the check that finds a member
+a `Protocol` still needs.
 
 A public name that shipped in a release also needs the owner's decision.
 

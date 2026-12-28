@@ -316,30 +316,6 @@ def _assigned_name(value: ast.expr) -> str:
     return ""
 
 
-def _local_end(name: str, assigned: dict[str, str]) -> str:
-    """The last name in an assignment chain that this file binds.
-
-    Stops BEFORE resolving through the import table, which is the
-    whole difference from `_chased` (reported as AB1).
-
-    Args:
-        name: The alias to follow.
-        assigned: Module-level name-to-name assignments.
-
-    Returns:
-        The final local name, or the last link reached when the chain
-        loops or runs too deep.
-    """
-    seen = {name}
-    current = assigned[name]
-    for _ in range(MAX_ALIAS_DEPTH):
-        if current not in assigned or current in seen:
-            break
-        seen.add(current)
-        current = assigned[current]
-    return current
-
-
 def _chased(name: str, assigned: dict[str, str], imported_as: AliasTable) -> str:
     """Follow a chain of assignments to the name at its end.
 

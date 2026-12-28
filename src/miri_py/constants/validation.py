@@ -45,24 +45,6 @@ README_EXTENSIONS: Final[tuple[str, ...]] = (".md", ".rst", ".txt", "")
 PIP_CACHE_DIR_COMMAND: Final[tuple[str, ...]] = ("pip", "cache", "dir")
 
 
-class FileRule(StrEnum):
-    """The file-existence rules, by the code they report under.
-
-    These codes were listed in three places — the extension-candidate
-    set, the standard-WHL fallback and the violation categoriser — each
-    spelling them out and each with its own idea of which belong
-    together.
-    """
-
-    README = "FILE-001"
-    LICENSE = "FILE-002"
-    CHANGELOG = "FILE-003"
-    MANIFEST = "FILE-004"
-    PYPROJECT = "FILE-005"
-    PACKAGE_INIT = "FILE-006"
-    TESTS_DIRECTORY = "FILE-008"
-
-
 # How a missing file announces itself in an error message. The same
 # three phrases named the same three absences in two modules, one
 # grading them critical and the other categorising them.

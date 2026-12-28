@@ -133,19 +133,6 @@ class WheelFilename(BaseModel):
         """
         return f"{self.distribution}-{self.version}{DATA_SUFFIX}/"
 
-    def rendered(self) -> str:
-        """This filename, written back out.
-
-        Returns:
-            The `.whl` filename, build tag included only when there is
-            one.
-        """
-        components = [self.distribution, self.version]
-        if self.build:
-            components.append(self.build)
-        components += [self.python_tag, self.abi_tag, self.platform_tag]
-        return SEPARATOR.join(components) + ".whl"
-
     def with_build_tag(self, tag: str) -> WheelFilename:
         """This wheel renamed to carry a build tag.
 

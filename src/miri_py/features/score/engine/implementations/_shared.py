@@ -6,10 +6,8 @@ only pass/fail/skip and count violations in the definition's violation_unit.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from enum import StrEnum
-from importlib import resources
 from typing import Final
 from urllib.parse import urlparse
 
@@ -24,7 +22,6 @@ from pydantic import (
 
 from miri_framework.documents import ShippedIdentity
 
-from .....core.json_types import JsonObject
 from ..context import METADATA_SCHEMAS, WheelContext
 from ..findings import CheckOutcome, Violation
 from ..models import CheckDefinition
@@ -46,24 +43,6 @@ from ._index_documents import SimpleIndexResponse as SimpleIndexResponse
 from ._index_documents import VexDocument as VexDocument
 
 CheckImpl = Callable[[WheelContext, CheckDefinition], CheckOutcome]
-
-_SCHEMAS_PACKAGE: Final[str] = "miri_py.schemas"
-
-
-def _load_metadata_schema(schema_filename: str) -> JsonObject:
-    """Load one vendored agent-metadata JSON Schema.
-
-    Args:
-        schema_filename: Schema file name in the miri_py.schemas package.
-
-    Returns:
-        The parsed schema document.
-    """
-    schema_text = (resources.files(_SCHEMAS_PACKAGE) / schema_filename).read_text()
-    document: JsonValue = json.loads(schema_text)
-    if not isinstance(document, dict):
-        raise ValueError(f"{schema_filename} does not contain a JSON object")
-    return document
 
 
 def _unprovisioned(

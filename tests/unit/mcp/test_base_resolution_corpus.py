@@ -283,6 +283,38 @@ CASES: Final[tuple[Case, ...]] = (
         "        self.local_only = local_only\n\n\n"
         "class Other(fx.base.Outer.Inner):\n    pass\n",
     ),
+    # --- Found by splitting `_place`: readings no case had reached --
+    Case(
+        "dotted_base_through_a_reexport",
+        "from . import inner\n\n\nclass Other(inner.Base):\n    pass\n",
+    ),
+    Case(
+        "dotted_base_on_a_local_object",
+        "import types\n\n\n"
+        "class Base:\n    def __init__(self, local_only):\n"
+        "        self.local_only = local_only\n\n\n"
+        "space = types.SimpleNamespace(Base=Base)\n\n\n"
+        "class Other(space.Base):\n    pass\n",
+    ),
+    Case(
+        "import_that_never_ran_after_a_local_class",
+        "import contextlib\n\n\n"
+        "class Base:\n    def __init__(self, local_only):\n"
+        "        self.local_only = local_only\n\n\n"
+        "with contextlib.suppress(ImportError):\n    from .nope import Base\n\n\n"
+        "class Other(Base):\n    pass\n",
+    ),
+    Case(
+        "reexport_by_assignment",
+        "from .assigned import Base\n\n\nclass Other(Base):\n    pass\n",
+        refuses=True,
+    ),
+    Case(
+        "late_star_after_explicit",
+        "from .thing import *\nfrom .base import Base\nfrom .alt import *\n\n\n"
+        "class Other(Base):\n    pass\n",
+        issue="a star import is dated by the file's first star, not its last",
+    ),
 )
 
 

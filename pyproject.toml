@@ -66,7 +66,7 @@ Homepage = "https://miri-whl.github.io"
 Repository = "https://github.com/miri-whl/miri-py"
 Documentation = "https://miri-whl.github.io/miri-py/"
 "Bug Tracker" = "https://github.com/miri-whl/miri-py/issues"
-Changelog = "https://github.com/miri-whl/miri-py/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/miri-whl/miri-py/releases"
 "MIRI Standard" = "https://github.com/miri-whl/miri-standard"
 
 [tool.poetry]
@@ -366,10 +366,10 @@ exclude = [
 ]
 
 [tool.ruff.lint.mccabe]
-# A ceiling, held at the most complex function in the repo today: `_place`
-# in miri_framework/mcp/inheritance.py. Lower it when that one is split, and
-# never raise it. Ruff's own default is 10.
-max-complexity = 23
+# A ceiling, held at the most complex function in the repo today:
+# `_scan` in scripts/fragile_references.py. Lower it when that one is split,
+# and never raise it. Ruff's own default is 10.
+max-complexity = 18
 
 [tool.ruff.lint.per-file-ignores]
 # Package __init__ files re-export their public API.

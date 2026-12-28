@@ -79,25 +79,6 @@ class CheckTarget(StrEnum):
         return "" if self is CheckTarget.PYTHON_WHEEL else self.value
 
     @property
-    def package_dir(self) -> str:
-        """The directory holding this family in the standard's package.
-
-        The standard ships `checks/python`, `checks/cli` and
-        `checks/consumption`; surface and consumer share the last and
-        are told apart by id prefix, not by directory. A vendored mirror
-        could give each family a directory of its own because the mirror
-        was ours to arrange; the installed package is not.
-
-        Returns:
-            The directory name under ``checks/``.
-        """
-        if self is CheckTarget.PYTHON_WHEEL:
-            return "python"
-        if self is CheckTarget.CLI:
-            return "cli"
-        return "consumption"
-
-    @property
     def id_prefix(self) -> str:
         """What every check id in this family starts with.
 

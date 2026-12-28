@@ -23,7 +23,6 @@ from collections.abc import Callable
 
 from pydantic import JsonValue
 
-from ...json_types import JsonObject
 from ...mcp.envelope import (
     AbsentEnvelope,
     ApiIndexEnvelope,
@@ -280,21 +279,6 @@ class BriefBuilder(LifecycleSteps):
         )
         assert isinstance(envelope, DocumentEnvelope)
         return envelope
-
-    @staticmethod
-    def _payload(envelope: DocumentEnvelope) -> JsonObject:
-        """The publisher's JSON body, at the one place it stays a dict.
-
-        Args:
-            envelope: A served document.
-
-        Returns:
-            The parsed body, or an empty mapping when the document is
-            markdown or otherwise not an object. This is the untrusted
-            boundary: everything downstream is a typed model.
-        """
-        document = envelope.document
-        return document if isinstance(document, dict) else {}
 
     def _step_list(self, spec: StepSpec, draft: _Draft, query: str) -> StepOutcome:
         """§3.x `list`: identify the package and what it ships.

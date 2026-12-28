@@ -50,7 +50,7 @@ class PackageVersion(BaseModel):
     one function — once to order releases and once to compare a guide's
     `to_version` against the wheel's. Parsing is the same question every
     time; what differs is what an unparsable version means, and that is
-    the caller's to decide from `is_parsable`.
+    the caller's to decide from `parsed`.
 
     Attributes:
         raw: The version exactly as it was declared.
@@ -71,15 +71,6 @@ class PackageVersion(BaseModel):
             return Version(self.raw)
         except InvalidVersion:
             return None
-
-    @property
-    def is_parsable(self) -> bool:
-        """Whether PEP 440 can read this version.
-
-        Returns:
-            True when it parses.
-        """
-        return self.parsed is not None
 
     def same_release_as(self, other: PackageVersion) -> bool:
         """Whether two declared versions name the same release.

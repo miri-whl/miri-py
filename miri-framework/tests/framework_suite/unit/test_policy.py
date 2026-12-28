@@ -19,14 +19,20 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import JsonValue
 
 from miri_framework.engine import CheckRegistry, get_registry
 from miri_framework.engine.policy import (
     FILE_CAPABILITIES,
     FILE_PROFILES,
     FILE_RELATIONS,
+    KEY_CONDITIONAL_DOCUMENTS,
     KEY_CORE_PROFILE,
+    KEY_DECLARED_EXCLUSIONS,
+    KEY_METADATA_ARTIFACT_CHECKS,
+    KEY_OFFLINE_FALLBACKS,
     KEY_PREREQUISITES,
+    KEY_VACUOUS_PASS_NOTES,
     CheckPolicyError,
     get_policy,
     load_policy,
@@ -158,4 +164,41 @@ class TestRefusals:
         """Absent policy is not empty policy."""
         (policy_copy / FILE_CAPABILITIES).unlink()
         with pytest.raises(CheckPolicyError, match=FILE_CAPABILITIES):
+            load_policy(registry, policy_copy)
+
+    @pytest.mark.parametrize(
+        ("filename", "key", "value"),
+        [
+            (FILE_RELATIONS, KEY_PREREQUISITES, {"a": None}),
+            (FILE_RELATIONS, KEY_METADATA_ARTIFACT_CHECKS, [{"document": "x"}]),
+            (FILE_RELATIONS, KEY_CONDITIONAL_DOCUMENTS, {"a": "x"}),
+            (FILE_RELATIONS, KEY_VACUOUS_PASS_NOTES, {"a": None}),
+            (FILE_PROFILES, KEY_CORE_PROFILE, 3),
+            (FILE_CAPABILITIES, KEY_OFFLINE_FALLBACKS, "x"),
+            (FILE_CAPABILITIES, KEY_DECLARED_EXCLUSIONS, [{"document": "x"}]),
+        ],
+    )
+    def test_a_value_of_the_wrong_shape_is_refused(
+        self,
+        registry: CheckRegistry,
+        policy_copy: Path,
+        filename: str,
+        key: str,
+        value: JsonValue,
+    ) -> None:
+        """The error names the file and the key, whichever key it is."""
+        path = policy_copy / filename
+        document = yaml.safe_load(path.read_text())
+        path.write_text(yaml.safe_dump({**document, key: value}))
+
+        with pytest.raises(CheckPolicyError, match=f"{filename}:{key}"):
+            load_policy(registry, policy_copy)
+
+    def test_a_file_that_is_not_yaml_is_refused(
+        self, registry: CheckRegistry, policy_copy: Path
+    ) -> None:
+        """A typo in the YAML is reported like any other defect."""
+        (policy_copy / FILE_PROFILES).write_text("core: [")
+
+        with pytest.raises(CheckPolicyError, match=FILE_PROFILES):
             load_policy(registry, policy_copy)

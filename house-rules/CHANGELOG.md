@@ -3,6 +3,17 @@
 What each release of house-rules changed, newest first. [Upgrading](src/house_rules/docs/upgrading.md) says how a
 release can change what `check` counts.
 
+**Next release**, not tagged yet. It fixes what the first refactor in another repo found, and changes no rule.
+
+- The skill and the guide say to run the type checker after every delete, because Serena can delete a member that a
+  `Protocol` requires, and to run the formatter after Serena's edits. Run `house-rules serena init --update` to get
+  the new skill.
+- `serena init` adds every missing line to a `.serena/.gitignore` that Serena wrote first. It used to add only
+  `/enabled`, which left `/memories` out.
+- `serena check` says when Serena's settings don't trust the checkout. It used to pass before `setup` without a word.
+- `serena setup` accepts a trusted pattern such as `/work/**`, where it used to add the checkout a second time.
+- The guide and `setup` say what to try when a resumed chat has no Serena tools.
+
 **0.3.0**, prepared on December 27, 2026. It adds commands and changes no rule, so every revision stays the same and no
 ceiling goes stale. A plain install is as small as before, because the new commands sit behind extras.
 

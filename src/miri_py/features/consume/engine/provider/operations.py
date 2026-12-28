@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-from importlib import metadata as importlib_metadata
 from pathlib import Path
 
 from pydantic import JsonValue, ValidationError
@@ -126,25 +125,6 @@ class LocalMetadataProvider(DerivedViews):
                 if entry.name in SERVABLE_DOCUMENTS:
                     documents.add(entry.name)
         return sorted(documents)
-
-    def _dist_info_text(self, resolved: ResolvedPackage, filename: str) -> str | None:
-        """Read a dist-info file of the resolved distribution.
-
-        Args:
-            resolved: The resolved package identity.
-            filename: The dist-info member name.
-
-        Returns:
-            The text, or None when the distribution does not ship it.
-        """
-        try:
-            distribution = importlib_metadata.distribution(resolved.distribution_name)
-        except importlib_metadata.PackageNotFoundError:
-            return None
-        try:
-            return distribution.read_text(filename)
-        except OSError:
-            return None
 
     # ------------------------------------------------------------------
     # §3 operations — every return value is a typed §4 envelope.

@@ -101,8 +101,6 @@ class MetadataDocument(Enum):
 # Common Field Names
 FIELD_NAME: Final[str] = "name"
 FIELD_DESCRIPTION: Final[str] = "description"
-FIELD_GENERATED_AT: Final[str] = "generated_at"
-FIELD_MIRI_VERSION: Final[str] = "miri_version"
 
 FIELD_API_SURFACE: Final[str] = "api_surface"
 

@@ -184,20 +184,6 @@ class ProjectDirectory(StrEnum):
         """
         return self in _NEVER_A_PACKAGE
 
-    @property
-    def holds_no_source(self) -> bool:
-        """Whether this directory is worth skipping when scanning source.
-
-        Broader than `is_never_a_package`: a tool cache holds no source
-        AND is not a package, while `docs/` is not a package but is not
-        skipped by every scanner. Two groupings, stated once each, rather
-        than a set literal per scanner.
-
-        Returns:
-            True for build output, VCS and tool caches.
-        """
-        return self in _NO_SOURCE
-
     @classmethod
     def names_holding_no_source(cls) -> frozenset[str]:
         """The names a source scan should skip.

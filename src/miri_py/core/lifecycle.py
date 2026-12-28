@@ -155,14 +155,6 @@ class AdvisorySource(BaseModel):
     url: str = Field(default="")
     authoritative: bool | None = Field(default=None)
 
-    def location(self) -> str:
-        """Where this source is.
-
-        Returns:
-            The `url`, which for `osv-local` carries a path.
-        """
-        return self.url
-
     def kind(self) -> AdvisorySourceKind | None:
         """The declared kind, when this entry names one.
 
@@ -217,9 +209,8 @@ class SupportBlock(BaseModel):
     def _an_empty_policy_is_no_policy(cls, value: JsonValue) -> JsonValue:
         """A project that names nowhere declares nothing.
 
-        `declares_security_policy()` tests truthiness, so `""` has
-        always counted as undeclared — and the generator passes exactly
-        that for a project with no policy URL. `exclude_none` alone
+        `""` has always counted as undeclared, and the generator passes
+        exactly that for a project with no policy URL. `exclude_none` alone
         would publish `"security_policy": ""`, which points an agent at
         an empty string instead of omitting the key, and MIRI-PY-027 is
         specifically about not doing that.
@@ -231,14 +222,6 @@ class SupportBlock(BaseModel):
             The value, with an empty string read as absent.
         """
         return None if value == SECURITY_POLICY_UNDECLARED else value
-
-    def declares_security_policy(self) -> bool:
-        """Whether the project names somewhere to report a vulnerability.
-
-        Returns:
-            True when a usable policy URL is present.
-        """
-        return bool(self.security_policy)
 
     def to_wire(self) -> dict[str, str]:
         """This block as the lifecycle document carries it.

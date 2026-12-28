@@ -56,6 +56,9 @@ LAYOUT_MISPLACED: Final[str] = "misplaced"
 #: The special package subdirectories the canonical layout names.
 _CANONICAL_DIRS: Final[tuple[str, ...]] = ("agent-metadata", "examples", "docs")
 
+#: What marks a path as inside the wheel's data scheme folder.
+_DATA_MARKER: Final[str] = ".data/"
+
 #: What a teaching document is, for the slot that counts them.
 MARKDOWN_SUFFIX: Final[str] = ".md"
 
@@ -72,6 +75,202 @@ _COUNTED_NOUNS: Final[Mapping[str, str]] = {
 _COUNTED_EXTRAS: Final[Mapping[str, str]] = {
     "agent-metadata": "api-graph, README",
 }
+
+
+def _canonical_doc_count(context: WheelContext, package: str) -> int:
+    """How many teaching documents lie in the package's `docs/`.
+
+    Only what the slot's own label claims. This counted every `.md`
+    under the package plus anything in an `agent-metadata/` directory,
+    so a wheel carrying `agent-metadata/README.md` beside three teaching
+    docs drew "docs/*.md  4 file(s)" while the substance row said "3 .md
+    in the wheel" — both true of different sets, and irreconcilable to a
+    reader given only the labels. The broader count is still the right
+    one for the layout SCORE, where a canonically placed agent README is
+    canonical content; it is the wrong one for a slot that says where
+    teaching documents go.
+
+    Args:
+        context: The open wheel.
+        package: The main import package name.
+
+    Returns:
+        The number of `.md` files there.
+    """
+    docs_root = f"{package}/{DIR_DOCS}/"
+    return sum(
+        name.endswith(MARKDOWN_SUFFIX) and name.startswith(docs_root)
+        for name in context.names
+    )
+
+
+def _package_nodes(
+    context: WheelContext, root: str, counted: Mapping[str, int]
+) -> list[LayoutNode]:
+    """One shipped import package: its code, then its special folders.
+
+    Args:
+        context: The open wheel.
+        root: The import package's name.
+        counted: What the TARGET side counts in each special folder.
+
+    Returns:
+        The package's node, and one per special folder that holds files.
+    """
+    files = [name for name in context.names if name.startswith(f"{root}/")]
+    special = {
+        directory: sum(name.startswith(f"{root}/{directory}/") for name in files)
+        for directory in _CANONICAL_DIRS
+    }
+    package_node = LayoutNode(
+        label=f"{root}/",
+        count=len(files) - sum(special.values()),
+        status=LAYOUT_ATTACHED,
+        note="importable code — installs attached",
+    )
+    folders = [
+        LayoutNode(
+            label=f"  {directory}/",
+            count=count,
+            status=LAYOUT_ATTACHED,
+            note=_have_note(directory, count, counted[directory]),
+        )
+        for directory, count in special.items()
+        if count
+    ]
+    return [package_node, *folders]
+
+
+def _dist_info_node(context: WheelContext, dist_info: str) -> LayoutNode:
+    """The dist-info folder, judged by whether it holds the examples index.
+
+    Args:
+        context: The open wheel.
+        dist_info: The folder's name.
+
+    Returns:
+        The node: attached, or partial without the index.
+    """
+    if context.dist_info_text(FILE_AGENT_EXAMPLES) is None:
+        return LayoutNode(
+            label=f"{dist_info}/",
+            status=LAYOUT_PARTIAL,
+            note=f"no {FILE_AGENT_EXAMPLES}",
+        )
+    return LayoutNode(
+        label=f"{dist_info}/", status=LAYOUT_ATTACHED, note=f"{FILE_AGENT_EXAMPLES} ✓"
+    )
+
+
+def _data_tail(root: str) -> str:
+    """A root's path inside the wheel's `.data` folder.
+
+    Args:
+        root: The root as the scan bucketed it.
+
+    Returns:
+        What follows `.data/`, or the root itself when it isn't in one.
+    """
+    if _DATA_MARKER not in root:
+        return root
+    return root.split(_DATA_MARKER, 1)[-1].rstrip("/")
+
+
+def _payload_node(root: str, count: int) -> LayoutNode:
+    """Package data the data scheme detached.
+
+    Args:
+        root: The payload's root.
+        count: Files under it.
+
+    Returns:
+        The orphaned node, with what it costs a user.
+    """
+    tail = _data_tail(root)
+    return LayoutNode(
+        label=f".data/{tail}/",
+        count=count,
+        status=LAYOUT_ORPHANED,
+        note=(
+            f"→ <venv>/{posixpath.basename(tail)}/ — ORPHANED: package data, not "
+            "teaching content. Code that opens it raises FileNotFoundError "
+            "after a clean install"
+        ),
+    )
+
+
+def _misplaced_node(root: str, count: int) -> LayoutNode:
+    """Teaching content that installs where nothing reads it.
+
+    Args:
+        root: The misplaced root.
+        count: Files under it.
+
+    Returns:
+        The node: orphaned from a `.data` folder, detached otherwise.
+    """
+    if _DATA_MARKER in root:
+        tail = _data_tail(root)
+        return LayoutNode(
+            label=f".data/{tail}/",
+            count=count,
+            status=LAYOUT_ORPHANED,
+            note=f"→ installs to <venv>/{posixpath.basename(tail)}/ — ORPHANED",
+        )
+    tail = root.rstrip("/")
+    return LayoutNode(
+        label=f"{tail}/",
+        count=count,
+        status=LAYOUT_DETACHED,
+        note=f"→ site-packages/{tail}/ — importable by nothing",
+    )
+
+
+def _largest_first(counts: Mapping[str, int]) -> list[tuple[str, int]]:
+    """Roots with their file counts, the largest first.
+
+    Args:
+        counts: Root to file count.
+
+    Returns:
+        The pairs; roots of one size keep their order.
+    """
+    return sorted(counts.items(), key=lambda item: -item[1])
+
+
+def _have_nodes(
+    context: WheelContext, lens: LayoutLens, counted: Mapping[str, int]
+) -> list[LayoutNode]:
+    """The HAVE side: the wheel as shipped.
+
+    Args:
+        context: The open wheel.
+        lens: The layout scan.
+        counted: What the TARGET side counts in each special folder.
+
+    Returns:
+        The packages, dist-info, detached package data, then misplaced
+        teaching content.
+    """
+    have = [
+        node
+        for root in context.import_name_candidates
+        for node in _package_nodes(context, root, counted)
+    ]
+    if context.dist_info is not None:
+        have.append(_dist_info_node(context, context.dist_info))
+    # Package data comes before the teaching content deliberately: a
+    # misplaced doc is unread, and a misplaced data file is a
+    # FileNotFoundError the first time a user calls the function that
+    # opens it.
+    have.extend(
+        _payload_node(root, count)
+        for root, count in _largest_first(lens.orphaned_payload)
+    )
+    have.extend(
+        _misplaced_node(root, count) for root, count in _largest_first(lens.misplaced)
+    )
+    return have
 
 
 def wheel_layout(
@@ -107,22 +306,7 @@ def wheel_layout(
     Returns:
         The HAVE and TARGET trees with per-node status.
     """
-    # Only what the slot's own label claims: `.md` inside the package's
-    # `docs/`. This counted every `.md` under the package plus anything
-    # in an `agent-metadata/` directory, so a wheel carrying
-    # `agent-metadata/README.md` beside three teaching docs drew
-    # "docs/*.md  4 file(s)" while the substance row said "3 .md in the
-    # wheel" — both true of different sets, and irreconcilable to a
-    # reader given only the labels. The broader count is still the right
-    # one for the layout SCORE, where a canonically placed agent README
-    # is canonical content; it is the wrong one for a slot that says
-    # where teaching documents go.
-    docs_root = f"{package}/{DIR_DOCS}/"
-    canonical_docs = sum(
-        1
-        for name in context.names
-        if name.endswith(MARKDOWN_SUFFIX) and name.startswith(docs_root)
-    )
+    canonical_docs = _canonical_doc_count(context, package)
     #: What the TARGET side asks for in each canonical directory. The
     #: HAVE side counts files, so it needs these to say what the
     #: difference is instead of leaving two numbers side by side.
@@ -131,91 +315,6 @@ def wheel_layout(
         "examples": discoverable_example_count,
         "docs": canonical_docs,
     }
-
-    have: list[LayoutNode] = []
-    for root in context.import_name_candidates:
-        files = [name for name in context.names if name.startswith(f"{root}/")]
-        special = {
-            directory: sum(
-                1 for name in files if name.startswith(f"{root}/{directory}/")
-            )
-            for directory in _CANONICAL_DIRS
-        }
-        code = len(files) - sum(special.values())
-        have.append(
-            LayoutNode(
-                label=f"{root}/",
-                count=code,
-                status=LAYOUT_ATTACHED,
-                note="importable code — installs attached",
-            )
-        )
-        have.extend(
-            LayoutNode(
-                label=f"  {directory}/",
-                count=count,
-                status=LAYOUT_ATTACHED,
-                note=_have_note(directory, count, counted[directory]),
-            )
-            for directory, count in special.items()
-            if count
-        )
-    dist_info = context.dist_info
-    if dist_info is not None:
-        indexed = context.dist_info_text(FILE_AGENT_EXAMPLES) is not None
-        have.append(
-            LayoutNode(
-                label=f"{dist_info}/",
-                status=LAYOUT_ATTACHED if indexed else LAYOUT_PARTIAL,
-                note=(
-                    f"{FILE_AGENT_EXAMPLES} ✓"
-                    if indexed
-                    else f"no {FILE_AGENT_EXAMPLES}"
-                ),
-            )
-        )
-    # Package data the scheme detached, drawn before the teaching
-    # content. It is listed first deliberately: a misplaced doc is
-    # unread, and a misplaced data file is a FileNotFoundError the first
-    # time a user calls the function that opens it.
-    for root, count in sorted(lens.orphaned_payload.items(), key=lambda item: -item[1]):
-        tail = root.split(".data/", 1)[-1].rstrip("/") if ".data/" in root else root
-        leaf = tail.rsplit("/", 1)[-1]
-        have.append(
-            LayoutNode(
-                label=f".data/{tail}/",
-                count=count,
-                status=LAYOUT_ORPHANED,
-                note=(
-                    f"→ <venv>/{leaf}/ — ORPHANED: package data, not teaching "
-                    "content. Code that opens it raises FileNotFoundError "
-                    "after a clean install"
-                ),
-            )
-        )
-    for root, count in sorted(lens.misplaced.items(), key=lambda item: -item[1]):
-        if ".data/" in root:
-            tail = root.split(".data/", 1)[-1].rstrip("/")
-            leaf = tail.rsplit("/", 1)[-1]
-            have.append(
-                LayoutNode(
-                    label=f".data/{tail}/",
-                    count=count,
-                    status=LAYOUT_ORPHANED,
-                    note=f"→ installs to <venv>/{leaf}/ — ORPHANED",
-                )
-            )
-            continue
-        tail = root.rstrip("/")
-        have.append(
-            LayoutNode(
-                label=f"{tail}/",
-                count=count,
-                status=LAYOUT_DETACHED,
-                note=f"→ site-packages/{tail}/ — importable by nothing",
-            )
-        )
-
     target = [
         LayoutNode(
             label=f"{package}/",
@@ -246,7 +345,7 @@ def wheel_layout(
     sboms = _sbom_slot(context)
     if sboms is not None:
         target.append(sboms)
-    return WheelLayout(have=have, target=target)
+    return WheelLayout(have=_have_nodes(context, lens, counted), target=target)
 
 
 def _sbom_slot(context: WheelContext) -> LayoutNode | None:

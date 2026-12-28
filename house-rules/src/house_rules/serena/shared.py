@@ -145,7 +145,9 @@ def with_hooks(settings: str) -> str:
 def _write_ignore(root: Path) -> Written:
     """Keep each person's own Serena files out of git.
 
-    Serena writes a `.gitignore` of its own that doesn't know `enabled`.
+    Serena writes a `.gitignore` of its own that lists fewer files, so a file that
+    exists gains the lines it lacks. A repo shares one of them with `!`, such as
+    `!/memories`.
 
     Args:
         root: The repo's root.
@@ -154,10 +156,18 @@ def _write_ignore(root: Path) -> Written:
         What happened.
     """
     text = _text(root / IGNORE_FILE)
-    line = f"/{Path(ENABLED_FILE).name}"
-    if text and line not in text.splitlines():
-        return _write(root, IGNORE_FILE, f"{text.rstrip()}\n{line}\n")
-    return _write_missing(root, IGNORE_FILE, shipped("gitignore"))
+    template = shipped("gitignore")
+    if not text:
+        return _write(root, IGNORE_FILE, template)
+    present = {line.removeprefix("!") for line in text.splitlines()}
+    missing = [
+        line
+        for line in template.splitlines()
+        if line.startswith("/") and line not in present
+    ]
+    if not missing:
+        return Written(IGNORE_FILE, "kept as it is")
+    return _write(root, IGNORE_FILE, "\n".join([text.rstrip(), *missing]) + "\n")
 
 
 def _write_skill(root: Path, *, update: bool) -> Written:

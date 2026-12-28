@@ -301,26 +301,6 @@ class ValidationResult(BaseModel):
         default="", description="The file this result is about, when it is about one"
     )
 
-    # @validator("compliance_level")
-    def validate_compliance_level(cls, v: str) -> str:
-        """Validate compliance level is a known value."""
-        valid_levels = {
-            "none",
-            "minimal",
-            "basic",
-            "partial",
-            "full",
-            "enhanced",
-            "metadata-only",
-            "schema-only",
-            "examples-only",
-        }
-        if v not in valid_levels:
-            raise ValueError(
-                f"Invalid compliance level: {v}. Must be one of: {valid_levels}"
-            )
-        return v
-
     @model_validator(mode="after")
     def validate_compliance_consistency(self) -> ValidationResult:
         """A result cannot claim compliance while listing errors.
@@ -376,24 +356,6 @@ class ValidationResult(BaseModel):
         The bag is a typed field now, and this is the one answer.
         """
         return len(self.errors) + len(self.warnings)
-
-    @property
-    def is_perfect(self) -> bool:
-        """Check if validation passed with no issues at all."""
-        return self.is_compliant and not self.has_issues
-
-    def add_error(self, message: str) -> None:
-        """Add an error message and mark as non-compliant."""
-        self.errors.append(message)
-        self.is_compliant = False
-
-    def add_warning(self, message: str) -> None:
-        """Add a warning message."""
-        self.warnings.append(message)
-
-    def add_suggestion(self, message: str) -> None:
-        """Add a suggestion message."""
-        self.suggestions.append(message)
 
     model_config = ConfigDict(
         validate_assignment=True,

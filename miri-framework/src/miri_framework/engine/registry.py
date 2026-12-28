@@ -8,45 +8,16 @@ invariants at load time so a corrupted or hand-edited mirror fails loudly.
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Iterator
-from importlib.resources.abc import Traversable
 
 import yaml
 
 from ..config import current
-from ..constants import (
-    SCHEMA_FILENAME,
-)
 from .models import CheckDefinition, CheckProvenance
 
 
 class CheckRegistryError(Exception):
     """The vendored check mirror is missing, invalid, or violates invariants."""
-
-
-def _mirror_content_hash(data_dir: Traversable) -> str:
-    """Recompute the provenance content hash over the vendored mirror.
-
-    Mirrors scripts/sync_checks.py exactly: sha256 over the check schema
-    text, then each definition's filename and content in sorted order.
-
-    Args:
-        data_dir: The vendored data directory (importlib resources traversable).
-
-    Returns:
-        The hex digest of the mirror content.
-    """
-    digest = hashlib.sha256()
-    digest.update((data_dir / SCHEMA_FILENAME).read_text().encode("utf-8"))
-    entries = sorted(
-        (entry for entry in data_dir.iterdir() if entry.name.endswith(".yaml")),
-        key=lambda item: item.name,
-    )
-    for entry in entries:
-        digest.update(entry.name.encode("utf-8"))
-        digest.update(entry.read_text().encode("utf-8"))
-    return digest.hexdigest()
 
 
 class CheckRegistry:

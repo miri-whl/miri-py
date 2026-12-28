@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import fnmatch
 import os
 import re
 import shutil
@@ -19,7 +20,6 @@ from house_rules.serena.client import SERVER_ARGS, running
 from house_rules.serena.guard import ENABLED_FILE
 
 TRUST_KEY: Final[str] = "trusted_project_path_patterns"
-TRUST_ALL: Final[str] = "**"
 _TRUST_LINE: Final[re.Pattern[str]] = re.compile(
     rf"^{TRUST_KEY}:[ \t]*(\[\])?[ \t]*$", flags=re.MULTILINE
 )
@@ -74,16 +74,31 @@ def with_trust(config: str, root: Path) -> str:
     Raises:
         ToolError: The setting isn't written as a block list.
     """
-    trusted = _trusted(config)
-    if str(root) in trusted or TRUST_ALL in trusted:
+    if is_trusted(config, root):
         return config
     entry = f'{TRUST_KEY}:\n- "{root}"'
     if TRUST_KEY not in config:
         return f"{config.rstrip()}\n\n{entry}\n"
     changed, count = _TRUST_LINE.subn(lambda _: entry, config)
-    if count != 1 or str(root) not in _trusted(changed):
+    if count != 1 or not is_trusted(changed, root):
         raise ToolError(f'Add "{root}" to {TRUST_KEY} in {serena_config()} yourself.')
     return changed
+
+
+def is_trusted(config: str, root: Path) -> bool:
+    """Whether Serena's settings trust a checkout.
+
+    Args:
+        config: The text of `serena_config.yml`.
+        root: The checkout.
+
+    Returns:
+        True when a pattern, such as `/work/**`, matches its path or names it.
+    """
+    path = str(root)
+    return any(
+        path == one or fnmatch.fnmatchcase(path, one) for one in _trusted(config)
+    )
 
 
 def _trusted(config: str) -> tuple[str, ...]:
@@ -131,6 +146,13 @@ def check(settings: Settings, say: Say) -> None:
             "Is this checkout trusted? Run: house-rules serena setup"
         )
     say(f"Serena found the caller in {known.caller}.")
+    config = serena_config()
+    text = config.read_text(encoding=TEXT_ENCODING) if config.is_file() else ""
+    if not is_trusted(text, settings.root):
+        say(
+            f"But {config} doesn't list this checkout as trusted, so Serena may ignore "
+            "the settings in .serena/project.yml. Run: house-rules serena setup"
+        )
 
 
 async def _callers(serena: str, root: Path, known: KnownCall) -> str:
@@ -187,5 +209,6 @@ def setup(settings: Settings, say: Say) -> None:
     say(
         "A Serena that is already running keeps its old settings, and a new chat may "
         "reuse it. In VS Code or Cursor, run `Developer: Reload Window`; in a "
-        "terminal, quit Claude Code and start it again."
+        "terminal, quit Claude Code and start it again. If a resumed chat then has no "
+        "Serena tools, try a new chat."
     )

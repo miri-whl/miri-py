@@ -25,14 +25,6 @@ class Vehicle(StrEnum):
     EXTERNAL = "external"
     CONSUMER_WORKSPACE = "consumer-workspace"
 
-    def is_served(self) -> bool:
-        """Whether the step arrives over a Discovery Contract connection.
-
-        Returns:
-            True for the two served kinds.
-        """
-        return self in (Vehicle.SERVED, Vehicle.SERVED_DECLINABLE)
-
 
 class SkipReason(StrEnum):
     """Why a read-step was not performed (Consumption Map §1.1).
@@ -106,14 +98,6 @@ class RetrievalMode(StrEnum):
     DERIVED_VIEW = "derived-view"
     WHOLE_DOCUMENT = "whole-document"
     NOT_RETRIEVED = "not-retrieved"
-
-    def is_scoped(self) -> bool:
-        """Whether the surface narrowed the response for us.
-
-        Returns:
-            True only when a filter or projection was applied.
-        """
-        return self is RetrievalMode.DERIVED_VIEW
 
 
 class Attribution(StrEnum):

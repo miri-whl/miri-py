@@ -23,8 +23,9 @@ from __future__ import annotations
 
 import json
 import types
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from typing import Final, Literal, Self, TypeVar, Union, get_args, get_origin
 
 from pydantic import (
@@ -257,6 +258,100 @@ class Foreign(BaseModel):
         return self._written
 
 
+@dataclass(frozen=True)
+class _Failures:
+    """Why values didn't read, by how much of the field each one is.
+
+    Attributes:
+        whole: Field to the reason its whole value failed.
+        items: List field to each failing item's index and reason.
+        entries: Map field to each failing entry's key and reason.
+    """
+
+    whole: dict[str, str] = dataclass_field(default_factory=dict)
+    items: dict[str, dict[int, str]] = dataclass_field(default_factory=dict)
+    entries: dict[str, dict[str, str]] = dataclass_field(default_factory=dict)
+
+
+def _failures(
+    errors: list[ErrorDetails],
+    keys: Mapping[str, str],
+    *,
+    lists: Collection[str],
+    maps: Collection[str],
+) -> _Failures:
+    """Pydantic's errors, sorted by the value each one is about.
+
+    The first reason for a value stands. Once a field's whole value has
+    failed, its items and entries no longer count.
+
+    Args:
+        errors: The errors for one object.
+        keys: Each field's name in the document, by its name in the model.
+        lists: The fields the document gives as a list.
+        maps: The map fields the document gives as an object.
+
+    Returns:
+        The failures.
+    """
+    found = _Failures()
+    for error in errors:
+        location = error[ERROR_LOCATION]
+        reason = error[ERROR_MESSAGE]
+        key = keys.get(str(location[FIELD_AT]), str(location[FIELD_AT]))
+        place = location[INDEX_AT] if len(location) > INDEX_AT else None
+        if key in found.whole:
+            continue
+        if key in lists and type(place) is int:
+            found.items.setdefault(key, {}).setdefault(place, reason)
+        elif key in maps and type(place) is str:
+            found.entries.setdefault(key, {}).setdefault(place, reason)
+        else:
+            found.whole[key] = reason
+            found.items.pop(key, None)
+            found.entries.pop(key, None)
+    return found
+
+
+def _without_items(
+    field: str, items: list[JsonValue], failed: Mapping[int, str]
+) -> tuple[list[JsonValue], list[Unread]]:
+    """A list without the items that failed, and those items.
+
+    Args:
+        field: The field, by its name in the document.
+        items: The list as written.
+        failed: Each failing item's index and reason.
+
+    Returns:
+        The items to keep, and the ones taken out in the list's order.
+    """
+    kept = [item for at, item in enumerate(items) if at not in failed]
+    return kept, [
+        Unread(field, items[at], failed[at], index=at) for at in sorted(failed)
+    ]
+
+
+def _without_entries(
+    field: str, entries: JsonObject, failed: Mapping[str, str]
+) -> tuple[JsonObject, list[Unread]]:
+    """A map without the entries that failed, and those entries.
+
+    Args:
+        field: The field, by its name in the document.
+        entries: The map as written.
+        failed: Each failing entry's key and reason.
+
+    Returns:
+        The entries to keep, and the ones taken out.
+    """
+    kept = {name: entry for name, entry in entries.items() if name not in failed}
+    return kept, [
+        Unread(field, entries[name], reason, key=name)
+        for name, reason in failed.items()
+    ]
+
+
 def _without_unread(
     model: type[Foreign], written: JsonObject, errors: list[ErrorDetails]
 ) -> tuple[JsonObject, list[Unread]]:
@@ -275,7 +370,6 @@ def _without_unread(
     Returns:
         The object to validate again, and what was taken out.
     """
-    keys = _document_keys(model)
     maps = _map_fields(model)
     lists = {key: value for key, value in written.items() if isinstance(value, list)}
     objects = {
@@ -283,40 +377,19 @@ def _without_unread(
         for key, value in written.items()
         if key in maps and isinstance(value, dict)
     }
-    whole: dict[str, str] = {}
-    items: dict[str, dict[int, str]] = {}
-    entries: dict[str, dict[str, str]] = {}
-    for error in errors:
-        location = error[ERROR_LOCATION]
-        key = keys.get(str(location[FIELD_AT]), str(location[FIELD_AT]))
-        place = location[INDEX_AT] if len(location) > INDEX_AT else None
-        if key in whole:
-            continue
-        if key in lists and type(place) is int:
-            items.setdefault(key, {}).setdefault(place, error[ERROR_MESSAGE])
-        elif key in objects and type(place) is str:
-            entries.setdefault(key, {}).setdefault(place, error[ERROR_MESSAGE])
-        else:
-            whole[key] = error[ERROR_MESSAGE]
-            items.pop(key, None)
-            entries.pop(key, None)
-    kept = {key: value for key, value in written.items() if key not in whole}
-    unread = [Unread(key, written.get(key), reason) for key, reason in whole.items()]
-    for key, failed in items.items():
-        kept[key] = [item for at, item in enumerate(lists[key]) if at not in failed]
-        unread.extend(
-            Unread(key, lists[key][at], failed[at], index=at) for at in sorted(failed)
-        )
-    for key, failed_entries in entries.items():
-        kept[key] = {
-            name: entry
-            for name, entry in objects[key].items()
-            if name not in failed_entries
-        }
-        unread.extend(
-            Unread(key, objects[key][name], reason, key=name)
-            for name, reason in failed_entries.items()
-        )
+    failures = _failures(
+        errors, _document_keys(model), lists=lists.keys(), maps=objects.keys()
+    )
+    kept = {key: value for key, value in written.items() if key not in failures.whole}
+    unread = [
+        Unread(key, written.get(key), reason) for key, reason in failures.whole.items()
+    ]
+    for key, failed_items in failures.items.items():
+        kept[key], left_out = _without_items(key, lists[key], failed_items)
+        unread.extend(left_out)
+    for key, failed_entries in failures.entries.items():
+        kept[key], left_out = _without_entries(key, objects[key], failed_entries)
+        unread.extend(left_out)
     return kept, unread
 
 
