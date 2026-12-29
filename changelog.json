@@ -54,7 +54,7 @@
           "summary": "conformance judges the four lifecycle checks, which had no rule. Each surface changelog --json deprecates, and --describe still declares, must carry a lifecycle block saying deprecated. Each such block needs deprecated_since, and removed_in or a replacement. Each replacement, and each command a removal error suggests in backticks, must name a live surface in --describe. Each deprecated surface, run with --json bare or with its --dry-run, must warn on stderr and keep stdout to one JSON document; a run that exits non-zero without a warning is not judged, since it may not have reached the surface"
         },
         {
-          "summary": "serve --print-config --sandbox srt|docker prints the sandbox profile the producer server runs under (read the project and miri's install, write only the project and the temporary folder, the judge and the install read-only, and the network by command) in that runtime's form, with the client config that starts the server inside it"
+          "summary": "serve --sandbox srt|docker, given with --print-config, prints the profile the producer server runs under (read the project and miri's install, write only the project and the temporary folder, the judge and the install read-only, and the network by command) in that runtime's form, with the client config that starts the server inside it"
         },
         {
           "summary": "conformance --profile core runs and counts only the cli checks the standard names Miri Core (001 to 024 and 039 to 043), and grades conforming, non-conforming or undetermined, with no band. The report states its profile"
@@ -281,6 +281,15 @@
           "summary": "a flag an earlier release had fails with FLAG_REMOVED, naming the release and what replaced it, as a removed command does. An argument with the name of a removed command no longer does: validate lint, for a folder that isn't there, said the lint command was removed"
         },
         {
+          "summary": "removed: miri_py.linter, the old layered linter, with MIRILinter (deprecated in 0.12.0) and everything else in the package. Use score_wheel, or miri score, which runs the standard's checks"
+        },
+        {
+          "summary": "removed: the import paths 0.12.0 kept for modules that had moved: miri_py.cli, miri_py.service, miri_py.mcp, miri_py.parsers, miri_py.builders, miri_py.linter.checks, miri_py.linter.integrations and the moved modules of miri_py.core. Each feature is now in miri_py.features, and what they share is in miri_py.core and miri_py.app. Run the CLI with miri or python -m miri_py; python -m miri_py.cli.main no longer works"
+        },
+        {
+          "summary": "removed: the constants only the old linter used: INFO_SUFFIXES, VERSION_SEPARATOR, MIN_DISTRIBUTION_PARTS, FIELD_API_SURFACE, FIELD_CLASSES, FIELD_FUNCTIONS and FIELD_CODE in constants.metadata, MISSING_README, MISSING_LICENSE, MISSING_PACKAGE_INIT and CRITICAL_ERROR_PHRASES in constants.validation, EGG_INFO_SUFFIX in constants.files, and ToolPresence in constants.mappings"
+        },
+        {
           "summary": "public names whose signature or members changed since 0.12.0",
           "symbols": [
             "AdvisorySource",
@@ -367,15 +376,6 @@
         },
         {
           "summary": "analyze-code --include-miri (deprecated in 0.12.0), and --no-include-miri with it: the old linter's row is gone. Use score, which runs the standard's checks"
-        },
-        {
-          "summary": "miri_py.linter, the old layered linter (deprecated in 0.12.0), with MIRILinter and everything else in the package. Use score_wheel, or miri score, which runs the standard's checks"
-        },
-        {
-          "summary": "the import paths 0.12.0 kept for modules that had moved: miri_py.cli, miri_py.service, miri_py.mcp, miri_py.parsers, miri_py.builders, miri_py.linter.checks, miri_py.linter.integrations and the moved modules of miri_py.core. Each feature is now in miri_py.features, and what they share is in miri_py.core and miri_py.app. Run the CLI with miri or python -m miri_py; python -m miri_py.cli.main no longer works"
-        },
-        {
-          "summary": "the constants only that linter used: INFO_SUFFIXES, VERSION_SEPARATOR, MIN_DISTRIBUTION_PARTS, FIELD_API_SURFACE, FIELD_CLASSES, FIELD_FUNCTIONS and FIELD_CODE in constants.metadata, MISSING_README, MISSING_LICENSE, MISSING_PACKAGE_INIT and CRITICAL_ERROR_PHRASES in constants.validation, EGG_INFO_SUFFIX in constants.files, and ToolPresence in constants.mappings"
         },
         {
           "summary": "public names removed since 0.12.0",
