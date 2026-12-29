@@ -98,6 +98,40 @@ class Answer:
     text: str | None
 
 
+class Weight(StrEnum):
+    LIGHT = "light"
+    HEAVY = "heavy"
+
+
+@dataclass
+class Row:
+    row_id: str
+
+
+@dataclass
+class Point:
+    x: int
+    y: int
+
+
+@dataclass
+class Box:
+    left: int
+    top: int
+    width: int
+
+    @classmethod
+    def from_sizes(cls, sizes: "Sizes") -> "Box":
+        return cls(sizes.left - 1, sizes.top - 1, sizes.width - 1)
+
+
+@dataclass
+class Sizes:
+    left: int
+    top: int
+    width: int
+
+
 class Parent(Once):
     extra: int = 0
 
@@ -111,7 +145,7 @@ from pathlib import Path
 
 from models import (
     Answer, Entry, Event, Flags, Folder, Job, Limits, Listing, Named, Once,
-    Parent, Plain, Run, Shape, Source, Status,
+    Parent, Plain, Point, Row, Run, Shape, Source, Status, Weight,
 )
 
 
@@ -218,6 +252,33 @@ def answer_1(answer: Answer) -> str:
 
 def answer_2(answer: Answer) -> str:
     return "" if answer.text is None else answer.text
+
+
+def price(weight: Weight) -> int:
+    if weight is Weight.LIGHT:
+        return 1
+    return 2 if weight is Weight.HEAVY else 0
+
+
+def days(weight: Weight) -> int:
+    if weight is Weight.HEAVY:
+        return 9
+    return 3 if weight is Weight.LIGHT else 0
+
+
+WANTED = "a"
+
+
+def row_1(row: Row) -> bool:
+    return row.row_id == WANTED
+
+
+def row_2(row: Row) -> bool:
+    return row.row_id == WANTED
+
+
+def near(point: Point, a: int, b: int, c: int) -> bool:
+    return point.x - a < c and point.y - b < c
 """
 
 
@@ -287,18 +348,26 @@ def test_what_is_repeated_combined_or_absorbed_is_graded_a(scan: Node) -> None:
         "Job",  # asked as `is` and as `is not`
         "Named",  # the same text test in two functions
         "Listing",  # three functions look something up, whatever they call it
+        "Weight",  # two functions tell the same members apart
     }
 
 
 def test_a_single_calculation_is_graded_b(scan: Node) -> None:
-    """So is a lookup written twice, and an enum one function tells apart.
-
-    `Parent` is built on a data class, and counts as one too.
+    """So is what belongs to the caller, or to another class.
 
     Args:
         scan: The command's JSON.
     """
-    assert _graded(scan, "B") == {"Once", "Parent", "Status", "Shape", "Entry"}
+    assert _graded(scan, "B") == {
+        "Once",
+        "Parent",  # built on a data class, so it counts as one
+        "Status",  # the job that holds it should answer
+        "Shape",  # one function tells its members apart
+        "Entry",  # a lookup written twice
+        "Row",  # picked by its id
+        "Point",  # needs three of the caller's own values
+        "Sizes",  # another class builds itself from it
+    }
 
 
 def test_what_works_nothing_out_is_not_listed(scan: Node) -> None:
@@ -336,5 +405,5 @@ def test_the_text_counts_each_grade(
     """
     assert main(["refactor", "outside", "--top", "1"]) == 0
     text = capsys.readouterr().out
-    assert "(6, 6 without a method)" in text
-    assert "and 5 more; --top shows them" in text
+    assert "(7, 7 without a method)" in text
+    assert "and 6 more; --top shows them" in text

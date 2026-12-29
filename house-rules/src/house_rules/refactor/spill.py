@@ -25,6 +25,10 @@ _MEASURE: Final[re.Pattern[str]] = re.compile(
 _LOOKUP: Final[re.Pattern[str]] = re.compile(
     rf"{ANY_OWNER}\.\w+ (is|==|in) [a-z][\w.]*|[a-z][\w.]* (is|==|in) {ANY_OWNER}\.\w+"
 )
+#: `_.rule_id == COMPLEX`: a row picked by what identifies it.
+_IDENTITY: Final[re.Pattern[str]] = re.compile(
+    rf"{ANY_OWNER}\.(\w+_)?(id|name|key|path) == [\w.]+"
+)
 #: What is looked for in a field: `row.id` in `row.id in _.ids`.
 _LOOKED_FOR: Final[re.Pattern[str]] = re.compile(rf"^[\w.]+(?= in {ANY_OWNER}\.\w+$)")
 #: How it reads once its name no longer matters.
@@ -44,6 +48,10 @@ _LANGUAGE: Final[frozenset[str]] = frozenset(
         "round set sorted str sum"
     ).split()
 )
+#: `row.kind is _.CLASS`: a member some other object holds.
+_HELD: Final[re.Pattern[str]] = re.compile(rf"\.\w+(\(\))? (is|==|in) \(?{ANY_OWNER}\.")
+#: `Region/from_finding`: a class builds itself from this one, which is its own work.
+_CONVERSION: Final[str] = "/from_"
 #: From here on, a calculation written again is more than a coincidence.
 _SEVERAL: Final[int] = 2
 #: A lookup, and an enum member callers branch on, are written twice all the time.
@@ -52,6 +60,8 @@ _OFTEN: Final[int] = 3
 _EVERYWHERE: Final[int] = 6
 #: A function that works with this many fields of one class does the class's work.
 _MOST_OF_IT: Final[int] = 3
+#: A method that needs more than this from its caller does the caller's work.
+_ARGUMENTS: Final[int] = 2
 
 
 class Holder(StrEnum):
@@ -123,6 +133,18 @@ class DataClass:
         return self.region.named(CLASS_NAME)
 
 
+def _borrowed(code: str) -> frozenset[str]:
+    """The caller's own names in an expression.
+
+    Args:
+        code: The expression, with the field's holder left blank.
+
+    Returns:
+        What a method would have to be given to work it out.
+    """
+    return frozenset(_NAME.findall(_STRING.sub("", code))) - _LANGUAGE
+
+
 @dataclass(frozen=True)
 class Use:
     """One place outside a class that works something out from its field.
@@ -132,6 +154,7 @@ class Use:
         calculation: The expression, with `_` for whatever holds the field.
         together: Everything read off the same object in the largest expression
             around it, the field included.
+        whole: That largest expression, written like `calculation`.
         function: The function it is in, as `Class/method` for a method.
         path: The file.
         line: The line, from 1.
@@ -143,6 +166,7 @@ class Use:
     field: str
     calculation: str
     together: frozenset[str]
+    whole: str
     function: str
     path: Path
     line: int
@@ -175,7 +199,8 @@ class Use:
         Returns:
             True for `_.width * _.height`; False when it only guards a value.
         """
-        return len(self.together) >= _SEVERAL and not self.guards
+        several = len(self.together) >= _SEVERAL and not self.guards
+        return several and len(_borrowed(self.whole)) <= _ARGUMENTS
 
     def is_in_place(self) -> bool:
         """Whether it is fine where it is.
@@ -184,6 +209,22 @@ class Use:
             True when it guards the next line, or an object asks it of itself.
         """
         return self.guards or self.asked_of_self
+
+    def asks_a_holder(self) -> bool:
+        """Whether an enum's member is tested through the object that holds it.
+
+        Returns:
+            True for `row.kind is _.CLASS`, which `row` could answer itself.
+        """
+        return _HELD.search(self.question) is not None
+
+    def converts(self) -> bool:
+        """Whether another class builds itself from the field.
+
+        Returns:
+            True inside a `from_` method, which does that class's own work.
+        """
+        return _CONVERSION in self.function
 
     def is_measure(self) -> bool:
         """Whether it only takes a field's size or tidies its text.
@@ -200,8 +241,7 @@ class Use:
             True when it holds only the class's fields, constants and the
             language's own words.
         """
-        bare = _STRING.sub("", self.calculation)
-        return set(_NAME.findall(bare)) <= _LANGUAGE
+        return not _borrowed(self.calculation)
 
     def times_needed(self) -> int:
         """How many functions must write it before it counts as repeated.
@@ -211,8 +251,9 @@ class Use:
         """
         if self.guards:
             return _EVERYWHERE
-        looks_up = _LOOKUP.fullmatch(self.question) or _ANYTHING in self.question
-        return _OFTEN if looks_up else _SEVERAL
+        asked = self.question
+        looks_up = _LOOKUP.fullmatch(asked) or _IDENTITY.fullmatch(asked)
+        return _OFTEN if looks_up or _ANYTHING in asked else _SEVERAL
 
 
 @dataclass(frozen=True)
@@ -246,11 +287,12 @@ class Spill:
         homes: dict[str, set[tuple[Path, str]]] = defaultdict(set)
         needed: dict[str, int] = {}
         for use in self.uses:
-            if use.asked_of_self:
+            if self._is_enum and use.asks_a_holder():
                 continue
             question = f"{ANY_OWNER}.{use.field}" if self._is_enum else use.question
             homes[question].add(use.home)
-            needed[question] = max(needed.get(question, 0), use.times_needed())
+            times = _SEVERAL if self._is_enum else use.times_needed()
+            needed[question] = max(needed.get(question, 0), times)
         found = Counter({one: len(held) for one, held in homes.items()})
         several = {one: n for one, n in found.most_common() if n >= needed[one]}
         if self._is_enum and len(several) < _SEVERAL:
@@ -286,7 +328,7 @@ class Spill:
             return {}
         fields: dict[tuple[Path, str], set[str]] = defaultdict(set)
         for use in self.uses:
-            if use.could_move() and not use.is_measure():
+            if use.could_move() and not (use.is_measure() or use.converts()):
                 fields[use.home].add(use.field)
         return {
             home: frozenset(found)

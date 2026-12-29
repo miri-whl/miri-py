@@ -110,8 +110,13 @@ Some uses don't count: asking a yes/no field, looping over one, giving one a def
 more places before they earn an A. Three functions have to write the same lookup, such as `row.name == name`. A test for
 `None` that only guards the next line has to be in six.
 
-Read the code before you move it, because some A grades are false alarms. Two callers can test the same field for reasons
-of their own. The command changes nothing and exits with 0 whatever it finds.
+An enum earns an A when two functions tell the same members apart, or when three test the same one. A test through the
+object that holds the member, such as `row.kind is Kind.CLASS`, counts for the class of `row`, which could have an
+`is_class` method.
+
+Read the code before you move it. On code the command had not been tuned on, about half of the A grades were false alarms,
+because two callers can test the same field for reasons of their own. The command changes nothing and exits with 0
+whatever it finds.
 
 Complexity is the number of paths through a function, counted as Ruff counts it for its rule C901. A function starts at
 1, and each `if`, `elif`, loop, `except` and `case` adds 1. To keep the number of complex functions from growing, turn

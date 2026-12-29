@@ -248,6 +248,7 @@ class _Read:
             field=self.field.word,
             calculation=calculation,
             together=self._together(regions, widest),
+            whole=self._blanked(widest),
             function=name,
             path=self.used.path,
             line=self.used.end.line_number,
