@@ -97,6 +97,7 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.core.json_types": Feature.CORE,
     f"{PACKAGE}.core.timestamps": Feature.CORE,
     f"{PACKAGE}.core.pyproject": Feature.CORE,
+    f"{PACKAGE}.core.miri_table": Feature.CORE,
     f"{PACKAGE}.core.package_layout": Feature.CORE,
     f"{PACKAGE}.core.naming": Feature.CORE,
     f"{PACKAGE}.docs": Feature.CORE,

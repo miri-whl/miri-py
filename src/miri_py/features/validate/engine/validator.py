@@ -633,14 +633,7 @@ def _lifecycle_warnings(document: PyprojectDocument) -> list[str]:
     Returns:
         The warnings, empty when every declared key is recognised.
     """
-    if document.miri is None:
-        return []
-    lifecycle = document.miri.lifecycle
-    return [
-        key.message()
-        for key in document.miri.unknown_keys()
-        + (lifecycle.unknown_keys() if lifecycle is not None else ())
-    ]
+    return list(document.miri_settings().misspellings())
 
 
 def _one_finding(message: str, *, as_warning: bool) -> LabelledMessages:

@@ -31,7 +31,7 @@ from ..artifact import NoArtifact
 from ..config import current
 from .cli_declarations import Declarations, load_declarations
 from .cli_trap import NetworkTrap
-from .described import Described, DescribedCommand, Surface
+from .described import Described, DescribedCommand, DescribedUpdateCheck, Surface
 
 #: One CLI invocation must finish well inside this.
 INVOKE_TIMEOUT_SECONDS: Final[float] = 60.0
@@ -210,6 +210,16 @@ class DescribeReading:
             The commands; empty when there is no document.
         """
         return self.document.commands if self.document is not None else ()
+
+    @property
+    def update_check(self) -> DescribedUpdateCheck | None:
+        """Where the document says the subject looks for updates.
+
+        Returns:
+            The pointer; None when the document has none, or there is no
+            document.
+        """
+        return self.document.update_check if self.document is not None else None
 
     def blocks(self) -> Described | None:
         """The document, when its identity and support blocks can be read.

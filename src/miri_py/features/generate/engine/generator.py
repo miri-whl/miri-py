@@ -512,9 +512,7 @@ class MetadataGenerator(DocumentGeneration):
             The declared patterns, empty when the project declares none.
         """
         document = PyprojectDocument.read(self.project_path)
-        if document is None or document.miri is None:
-            return ()
-        return document.miri.exclude
+        return document.miri_settings().exclude if document is not None else ()
 
     def _cli_module_prefixes(self) -> frozenset[str]:
         """First-level package subtrees hosting the CLI surface (§5.4).

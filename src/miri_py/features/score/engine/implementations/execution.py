@@ -101,9 +101,7 @@ def check_examples_runnable(
         The check outcome (pass, fail with violations, or skip).
     """
     examples = context.discoverable_example_files
-    population = (
-        len(examples) if definition.severity.population_unit is not None else None
-    )
+    population = definition.severity.population(len(examples))
     if not examples:
         return _single_violation(definition, context, ["no examples to execute"])
     violations: list[Violation] = []
@@ -207,9 +205,7 @@ def check_runtime_warnings(
         # Conditional: nothing is marked deprecated, so no runtime
         # warning is expected to fire.
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
-    population = (
-        len(markers) if definition.severity.population_unit is not None else None
-    )
+    population = definition.severity.population(len(markers))
     targets: list[JsonValue] = [marker.qualified_name for marker in markers]
     with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
         wheel_root = extract_wheel(context.wheel_path, Path(staging))

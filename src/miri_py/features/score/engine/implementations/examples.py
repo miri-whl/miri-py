@@ -272,9 +272,5 @@ def check_error_handling_shown(
         )
         for member in lacking
     ]
-    population = (
-        len(context.discoverable_example_files)
-        if definition.severity.population_unit is not None
-        else None
-    )
+    population = definition.severity.population(len(context.discoverable_example_files))
     return CheckOutcome.failed(definition, violations, population=population)

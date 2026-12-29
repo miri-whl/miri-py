@@ -92,11 +92,11 @@ class ChangelogSource(BaseModel):
                 entries that are left out of the wheel.
         """
         document = PyprojectDocument.read(project_path)
-        if document is None or document.miri is None:
+        if document is None:
             return None
-        if document.miri.changelog is None:
+        name = document.miri_settings().changelog_source()
+        if name is None:
             return None
-        name = document.miri.changelog.source
         path = (project_path / name).resolve()
         if not path.is_relative_to(project_path.resolve()):
             raise ChangelogSourceError(

@@ -361,9 +361,7 @@ def _declared_project_version(pyproject_path: Path) -> str:
         declares none.
     """
     document = PyprojectDocument.read(pyproject_path.parent)
-    if document is None or document.project is None:
-        return ""
-    return document.project.version
+    return document.project_version() if document is not None else ""
 
 
 def check_file_system(result: DiagnosticResult) -> None:

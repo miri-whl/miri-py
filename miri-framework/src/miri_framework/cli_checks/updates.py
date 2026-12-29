@@ -298,8 +298,7 @@ def update_hosts(subject: CliSubject) -> frozenset[str]:
     Returns:
         The hosts the subject names; empty when it names none.
     """
-    document = subject.describe().document
-    pointer = document.update_check if document is not None else None
+    pointer = subject.describe().update_check
     declared = _host(pointer.url) if pointer is not None else None
     observed = subject.observe(CHECK_UPDATE_ARGV)
     answer = read_answer(observed.ran) if observed.ran is not None else None

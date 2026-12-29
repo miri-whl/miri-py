@@ -40,6 +40,75 @@ class TestReading:
         assert document.declared_versions() == ()
         assert not document.declares_miri()
 
+    def test_an_absent_miri_table_answers_as_an_empty_one(self, tmp_path: Path) -> None:
+        """A reader asks its question without checking for the table first.
+
+        Args:
+            tmp_path: The project directory.
+        """
+        document = PyprojectDocument.read(write(tmp_path, ""))
+
+        assert document is not None
+        settings = document.miri_settings()
+        assert settings.exclude == ()
+        assert settings.misspellings() == ()
+        assert settings.changelog_source() is None
+        assert not settings.lifecycle_settings().is_private()
+
+
+@pytest.mark.unit
+class TestWhatTheMiriTableSays:
+    """The questions the table answers for its readers."""
+
+    def test_misspellings_covers_both_tables(self, tmp_path: Path) -> None:
+        """A misspelled key is named, whichever of the two tables holds it.
+
+        Args:
+            tmp_path: The project directory.
+        """
+        text = '[tool.miri]\nexclud = []\n[tool.miri.lifecycle]\nPurl = "x"\n'
+        document = PyprojectDocument.read(write(tmp_path, text))
+
+        assert document is not None
+        first, second = document.miri_settings().misspellings()
+        assert "[tool.miri] exclud" in first
+        assert "[tool.miri.lifecycle] Purl" in second
+
+    def test_changelog_source(self, tmp_path: Path) -> None:
+        """The path is the one the file wrote.
+
+        Args:
+            tmp_path: The project directory.
+        """
+        text = '[tool.miri.changelog]\nsource = "docs/changelog.json"\n'
+        document = PyprojectDocument.read(write(tmp_path, text))
+
+        assert document is not None
+        assert document.miri_settings().changelog_source() == "docs/changelog.json"
+
+    @pytest.mark.parametrize(
+        ("text", "forbidden"),
+        [
+            ("", False),
+            ('[tool.miri.lifecycle]\ndistribution = "private"\n', True),
+            ('[tool.miri.lifecycle]\ndistribution = "open-source"\n', False),
+            ('[project]\nclassifiers = ["Private :: Do Not Upload"]\n', True),
+            ('[tool.poetry]\nclassifiers = ["Private :: Do Not Upload"]\n', True),
+        ],
+    )
+    def test_forbids_upload(self, tmp_path: Path, text: str, forbidden: bool) -> None:
+        """Either statement keeps the project off a public index.
+
+        Args:
+            tmp_path: The project directory.
+            text: The file.
+            forbidden: Whether it says the distribution is private.
+        """
+        document = PyprojectDocument.read(write(tmp_path, text))
+
+        assert document is not None
+        assert document.forbids_upload() is forbidden
+
 
 @pytest.mark.unit
 class TestIdentity:
@@ -52,6 +121,7 @@ class TestIdentity:
         )
         assert document is not None
         assert document.declared_name() == "pkg"
+        assert document.project_version() == "1.2.3"
         assert [v.location for v in document.declared_versions()] == ["project.version"]
 
     def test_poetry_table_is_read_too(self, tmp_path: Path):

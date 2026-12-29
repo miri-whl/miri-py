@@ -26,7 +26,7 @@ real miri-framework/src/miri_framework/engine/findings.py:CheckOutcome the point
 real miri-framework/src/miri_framework/engine/findings.py:ScoreDisposition two tallies branch on it the same way
 real miri-framework/src/miri_framework/engine/findings.py:SkipReason is it out of scope, asked in three places
 real miri-framework/src/miri_framework/engine/models.py:Requirement the skip reason for each member is a table in the runner
-real miri-framework/src/miri_framework/engine/models.py:SeveritySpec does it count a population, in six functions
+fine miri-framework/src/miri_framework/engine/models.py:SeveritySpec its question moved onto it on 2026-12-29
 real miri-framework/src/miri_framework/engine/policy.py:CheckPolicy is a check in the core profile, in several functions
 real miri-framework/src/miri_framework/engine/policy.py:DeclaredExclusion does it cover this check here, from a field and a method
 real miri-framework/src/miri_framework/engine/rules.py:Rule the name of a native binding, from two fields
@@ -35,7 +35,7 @@ real miri-framework/src/miri_framework/mcp/documents.py:_GraphEdge is it complet
 real miri-framework/src/miri_framework/mcp/imports.py:Binding is it bound before a line, in two functions
 real miri-framework/src/miri_framework/mcp/resolution.py:Resolution does it hold a signature, from two fields, twice
 real miri-framework/src/miri_framework/operators/cli_subject.py:CliSubject previous.document with its None check, in two functions
-real miri-framework/src/miri_framework/operators/cli_subject.py:DescribeReading the same guard on the document, in eleven functions
+fine miri-framework/src/miri_framework/operators/cli_subject.py:DescribeReading a None check before the value is used; the answer is shared
 real miri-framework/src/miri_framework/operators/cli_subject.py:Ran did it succeed, in several functions
 real miri-framework/src/miri_framework/operators/described.py:AdvisorySource which entries cover the tool, from several fields
 real miri-framework/src/miri_framework/operators/described.py:Described the support block or an empty one, twice
@@ -49,7 +49,7 @@ real miri-framework/src/miri_framework/scoring/base.py:ScoreExplanation the reco
 real miri-framework/src/miri_framework/scoring/base.py:ScoringConfig the clamp to its range, in four methods
 real miri-framework/src/miri_framework/scoring/conformance.py:_ConformanceTally a function works its score out
 real src/miri_py/app/mcp/tools.py:ToolEffects read-only, in two places
-real src/miri_py/core/pyproject.py:PyprojectDocument the miri table with its None check, in six functions
+fine src/miri_py/core/pyproject.py:PyprojectDocument its questions moved onto it on 2026-12-29
 real src/miri_py/features/analyze/engine/integrations/protocol.py:ExternalToolResult its message, from two fields
 real src/miri_py/features/analyze/service/report.py:AnalysisSummary the grade or its stand-in, in two functions
 real src/miri_py/features/generate/engine/generation/entries.py:AnalyzedDefinition the return type or its stand-in, in two functions
@@ -168,8 +168,8 @@ fine src/miri_py/core/deprecation_scanner.py:DeprecationMarker each field checke
 fine src/miri_py/core/lifecycle.py:AdvisorySourceKind one function picks its path
 fine src/miri_py/core/mcp/confirm.py:Claims each field checked against the caller's data
 fine src/miri_py/core/mcp/origin.py:Author asked by the record that holds it
-fine src/miri_py/core/pyproject.py:LifecycleTable one comparison, once
-fine src/miri_py/core/pyproject.py:MiriTable a None check before the value is used
+fine src/miri_py/core/miri_table.py:LifecycleTable one comparison, once
+fine src/miri_py/core/miri_table.py:MiriTable a None check before the value is used
 fine src/miri_py/core/pyproject.py:ProjectTable a None check before the value is used
 fine src/miri_py/core/validation_models.py:ValidationResult printing
 fine src/miri_py/core/version_manager.py:VersionInfo compared with the caller's own data

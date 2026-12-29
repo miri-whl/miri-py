@@ -372,9 +372,7 @@ def check_json_hygiene(
         _document, error = context.agent_metadata_json(basename)
         if error is not None:
             violations.append(Violation.for_check(definition, error, location=basename))
-    population = (
-        len(json_files) if definition.severity.population_unit is not None else None
-    )
+    population = definition.severity.population(len(json_files))
     if violations:
         return CheckOutcome.failed(definition, violations, population=population)
     return CheckOutcome(
