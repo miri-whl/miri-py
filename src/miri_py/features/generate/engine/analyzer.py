@@ -17,9 +17,10 @@ from .parsers.analysis import FileAnalysis
 # not tell it from a project that genuinely has no classes.
 #
 # They raise now. A caller that wants this analysis has `MiriASTParser`
-# (`miri_py.parsers`), which is what the generator itself uses.
+# (`features.generate.engine.parsers`), which is what the generator itself uses.
 NOT_IMPLEMENTED: str = (
-    "CodeAnalyzer is not implemented. Use miri_py.parsers.MiriASTParser, "
+    "CodeAnalyzer is not implemented. Use "
+    "miri_py.features.generate.engine.parsers.MiriASTParser, "
     "which is what the generator uses to analyze source."
 )
 

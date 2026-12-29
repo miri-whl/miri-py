@@ -10,9 +10,8 @@ capabilities through structured metadata, examples, and documentation.
 This package ships agent metadata: run `miri consume miri_py`.
 """
 
-# First, before any submodule runs: it wires the framework (see _framework)
-# and answers for the module paths the layout move retired (see _aliases).
-from . import _aliases, _framework  # noqa: F401
+# First, before any submodule runs: it wires the framework (see _framework).
+from . import _framework  # noqa: F401
 from ._version import package_version
 
 # The version is declared once, in `pyproject.toml`. See `_version`.

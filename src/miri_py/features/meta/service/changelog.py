@@ -581,11 +581,15 @@ RELEASES: Final[tuple[Release, ...]] = (
             "score, which runs the standard's checks",
             "miri_py.linter, the old layered linter (deprecated in 0.12.0), "
             "with MIRILinter and everything else in the package. Use "
-            "score_wheel, or miri score, which runs the standard's checks. "
-            "The old import paths under it, such as miri_py.linter.checks "
-            "and miri_py.linter.integrations, go too; those modules are in "
-            "miri_py.features.score.engine and "
-            "miri_py.features.analyze.engine",
+            "score_wheel, or miri score, which runs the standard's checks",
+            "the import paths 0.12.0 kept for modules that had moved: "
+            "miri_py.cli, miri_py.service, miri_py.mcp, miri_py.parsers, "
+            "miri_py.builders, miri_py.linter.checks, "
+            "miri_py.linter.integrations and the moved modules of "
+            "miri_py.core. Each feature is now in miri_py.features, and what "
+            "they share is in miri_py.core and miri_py.app. Run the CLI with "
+            "miri or python -m miri_py; python -m miri_py.cli.main no longer "
+            "works",
             "the constants only that linter used: INFO_SUFFIXES, "
             "VERSION_SEPARATOR, MIN_DISTRIBUTION_PARTS, FIELD_API_SURFACE, "
             "FIELD_CLASSES, FIELD_FUNCTIONS and FIELD_CODE in "

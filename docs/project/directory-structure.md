@@ -72,7 +72,6 @@ src/miri_py/
 │   ├── init/                  # __init__ (public API), service.py, engine.py (the project templates), cli.py
 │   ├── validate/              # validate and check: engine/ (validator, schema loader, report), service/, cli/
 │   └── meta/                  # version, changelog, check-update, conformance, --describe: service/, cli/
-├── _aliases.py                # retired module paths, aliased to where they moved (until 0.14.0)
 ├── core/
 │   │                          # shared by every feature (tests/unit/test_layout.py holds it):
 │   ├── deprecations.py        # the record of retiring surfaces, read by every command

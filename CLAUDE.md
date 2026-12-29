@@ -34,9 +34,8 @@ Build artifacts and coverage go to `.tmp/`, not the repo root. Commits use conve
 ## Architecture
 
 Each command lives in its feature package, `src/miri_py/features/<name>/` (`__init__.py` is its public API,
-then `service`, `cli` and `engine`), and `core/` holds what every feature shares. Every feature has moved
-(`docs/project/layout-audit.md`, step L7), and the old module paths stay aliased in `_aliases.py` until
-0.14.0. Two pipelines share the package:
+then `service`, `cli` and `engine`), and `core/` holds what every feature shares. The module paths from before
+that layout are gone since 0.14.0 (`docs/project/layout-audit.md`, step L9). Two pipelines share the package:
 
 **Generator side** (`miri init/generate/build`): in `features/generate/engine/`, `parsers/` AST-analyze
 source → `builders/` (manifest/patterns/migration) produce the agent-metadata JSON → `generator.py`

@@ -15,9 +15,8 @@ each module's imports with `ast`:
    server (`test_layers.py` names it).
 
 Every feature has moved to `features/<name>/` (audit steps L1 to L8).
-The old module paths, which `_aliases.py` keeps until 0.14.0, are what
-is left of the old layout. Each module is tagged with the feature it serves in `FEATURE_OF`, and
-every import that breaks a rule today is listed by name in `PENDING` or
+Each module is tagged with the feature it serves in `FEATURE_OF`, and every
+import that breaks a rule today is listed by name in `PENDING` or
 `CLI_REACHES_ENGINE`, with the step or release that removes it. A listed
 exception that no longer happens fails the test, so each step deletes its
 own entries. A new module must be given a feature, and a new crossing
@@ -89,7 +88,6 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     # Shared by every feature: core/, which holds the service contract
     # (`core.service`) and the CLI's half of it (`core.service_bridge`);
     # the envelope kit is the framework's.
-    f"{PACKAGE}._aliases": Feature.CORE,
     f"{PACKAGE}._framework": Feature.CORE,
     f"{PACKAGE}._miri": Feature.CORE,
     f"{PACKAGE}._version": Feature.CORE,

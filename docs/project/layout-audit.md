@@ -1,6 +1,6 @@
 # Package layout: what miri-py is, and what it should be
 
-**Status: steps L1 to L8 are done; L9 has started.** Every feature has moved to `features/`, and the
+**Status: steps L1 to L9 are done.** Every feature has moved to `features/`, and the
 step notes below record each move. The audit was measured on `phase-0.12.0-mcp-tools` at `5f1b228` on
 December 16, 2026, against the shared standard in arghos (`arghos/docs/design/layout-standard.md`): one folder per feature,
 shared code in `core/`, the CLI and the MCP server assembled in `app/`, import rules held by one test.
@@ -288,7 +288,8 @@ L9 started on December 28, 2026. The commands and flags are removed: `upgrade-me
 `validate --fix-auto` and `analyze-code --include-miri`. Two edges went with them, `validate` to `init` and `meta`
 to `score`. The old linter went next: `linter/`, 47 modules and 10,869 lines, with the 51 aliases for
 paths under it, which can't be imported without their parent package. The last two `PENDING` crossings were its
-own, so that table is empty. The remaining module aliases come next.
+own, so that table is empty. The other 101 aliases went last, with `_aliases.py`, its import hook and its test. The
+layout before this audit now has no trace in the package, and L9 is done.
 
 ## What the standard does not settle here
 
