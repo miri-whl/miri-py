@@ -192,9 +192,6 @@ CASES: Final[tuple[Case, ...]] = (
         name="analyze-code--dry-run",
         argv=("analyze-code", PROJECT_TOKEN, "--dry-run"),
     ),
-    # Deprecated in 0.12.0; its NOT_IMPLEMENTED answer is the contract
-    # until 0.14.0 removes it.
-    Case(name="upgrade-metadata", argv=("upgrade-metadata", PROJECT_TOKEN)),
     # Serving takes stdout for the protocol; `--json` describes the server
     # and exits, which is the one-shot answer it has.
     Case(name="serve", argv=("serve",)),

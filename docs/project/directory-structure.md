@@ -92,7 +92,7 @@ src/miri_py/
 │   ├── linting/               # package detection for MIRILinter
 │   ├── constants/
 │   ├── scoring/               # re-export of miri_framework.scoring
-│   └── main.py                # MIRILinter, used by `analyze-code --include-miri` (deprecated, gone in 0.14.0)
+│   └── main.py                # MIRILinter, which no command runs (deprecated, gone in 0.14.0)
 ├── constants/                 # typed constants (no magic values)
 ├── schemas/                   # vendored JSON Schemas from the standard
 ├── templates/                 # file templates used by `miri init` and `miri generate`

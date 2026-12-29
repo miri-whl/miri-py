@@ -11,7 +11,7 @@ A tool's read-only and destructive hints are not declared here: they come
 from `constants.effects`, the sets `miri --describe` publishes, so a tool
 that writes can never be advertised as a read. A tool that serves only a
 command's reading form (`score` without `--execute`, `--output` or a
-report file, `validate` without `--fix-auto` or `--output`) says so with
+report file, `validate` without `--output`) says so with
 `Access.READS`; a test holds every other row to the command's own
 `--describe` annotations. A tool is idempotent when it changes nothing,
 or only stops a run: one that writes or runs code promises nothing about

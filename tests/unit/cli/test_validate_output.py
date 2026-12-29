@@ -150,17 +150,10 @@ class TestOverallStatus:
         assert "broken" in failing
 
     @pytest.mark.unit
-    def test_the_hint_names_init_not_the_deprecated_flag(self) -> None:
-        """`--fix-auto` fixed nothing; the hint points at what does.
-
-        Withheld when the caller passed `--fix-auto`, which already warned
-        them towards `init` on stderr.
-        """
+    def test_a_failing_run_points_at_init(self) -> None:
+        """`init` creates the missing scaffold files, so the hint names it."""
         result = ValidationResult(
             is_compliant=False, compliance_level="none", errors=["broken"]
         )
 
-        hinted = _render(result, fix_auto=False)
-        assert "miri init --dry-run" in hinted
-        assert "--fix-auto" not in hinted
-        assert "miri init" not in _render(result, fix_auto=True)
+        assert "miri init --dry-run" in _render(result)

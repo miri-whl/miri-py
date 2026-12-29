@@ -6,7 +6,6 @@ an edge `tests/unit/test_layout.py` lists.
 The public API: what the front ends and other features may import.
 """
 
-from .engine import ProjectTemplates
 from .service import InitJob, InitPayload
 
-__all__ = ["InitJob", "InitPayload", "ProjectTemplates"]
+__all__ = ["InitJob", "InitPayload"]

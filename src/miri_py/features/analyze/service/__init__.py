@@ -1,9 +1,9 @@
 """Code-quality analysis behind `miri analyze-code`.
 
 Runs the external quality tools (pylint, mypy, ruff, bandit, radon and
-the packaging checkers) over a package, plus miri's own analysis, and
-returns one report. A tool that is missing or fails is recorded in the
-report; only an analysis that could not run at all is an error.
+the packaging checkers) over a package and returns one report. A tool
+that is missing or fails is recorded in the report; only an analysis that
+could not run at all is an error.
 """
 
 from __future__ import annotations
@@ -78,7 +78,6 @@ def analyze_code(
     package_path: Path,
     tools: Sequence[QualityTool] = (),
     *,
-    include_miri: bool = True,
     timeout: int = DEFAULT_TOOL_TIMEOUT_SECONDS,
     progress: ProgressSink | None = None,
 ) -> AnalyzePayload:
@@ -87,7 +86,6 @@ def analyze_code(
     Args:
         package_path: The package to analyse.
         tools: Which tools to run; every tool when empty.
-        include_miri: Whether to add miri's own analysis.
         timeout: Seconds each tool is given.
         progress: Where to report each tool as it starts.
 
@@ -103,7 +101,6 @@ def analyze_code(
         report = CodeQualityAnalyzer().analyze_package(
             package_path=package_path,
             tools=tools,
-            include_miri=include_miri,
             timeout=timeout,
             progress=progress,
         )

@@ -1,6 +1,6 @@
 # Package layout: what miri-py is, and what it should be
 
-**Status: steps L1 to L8 are done; L9 waits for 0.14.0.** Every feature has moved to `features/`, and the
+**Status: steps L1 to L8 are done; L9 has started.** Every feature has moved to `features/`, and the
 step notes below record each move. The audit was measured on `phase-0.12.0-mcp-tools` at `5f1b228` on
 December 16, 2026, against the shared standard in arghos (`arghos/docs/design/layout-standard.md`): one folder per feature,
 shared code in `core/`, the CLI and the MCP server assembled in `app/`, import rules held by one test.
@@ -80,11 +80,10 @@ all.
 |---|---|---|
 | `score`, `check`, `analyze-code`, `generate`, `init`, `doctor`, `version`, `check-update`, `changelog`, `conformance` | wholly | nothing; it imports records and constants to render |
 | `build` | mostly | `build_reporting` reads `pyproject.toml` to tell a private project from a public one |
-| `validate` | mostly | the deprecated `--fix-auto` fixers still live in `cli/validate.py` until 0.14.0 |
+| `validate` | yes | the `--fix-auto` fixers went with the flag in 0.14.0 |
 | `consume` | no | builds the brief with the framework's `BriefBuilder` and renders it; four CLI modules, 1,900 lines |
 | `trigger` | no | drives `TriggerEngine` and `BriefBuilder` directly |
 | `mcp`, `serve` | by design | start a server |
-| `upgrade-metadata` | no | a deprecated stub that answers `NOT_IMPLEMENTED` |
 
 The producer MCP server imports only the service, records and constants. The consumer server
 (`miri mcp`) is the framework's, so the `consume` feature has an MCP front end and no service between
@@ -98,7 +97,7 @@ it and the CLI.
 | | `core/protocols.py` | 169 |
 | | `linter/constants/metrics.py` | 83 |
 | Re-export shims nothing imports | `linter/checks/chrome_pdf.py`, `policy.py`, `rules.py`, `families.py` (a script uses this one), `mcp/handshake.py` | 81 |
-| Deprecated, removed in 0.14.0 | `upgrade-metadata`, `doctor --fix`, `validate --fix-auto` and its fixers | |
+| Removed in 0.14.0 | `upgrade-metadata`, `doctor --fix`, `validate --fix-auto` and its fixers | |
 | Accepted and ignored | `validate --output` (marked mutating in `--describe`), `generate --template` | |
 | Compiled files with no source | 13 of 366 `.pyc` files | |
 
@@ -284,6 +283,10 @@ score_wheel` reads a name off the feature's public API, and it had been taken fo
 tools' names now point into the features. The bare `analyze_code` key now gives the tool, since the first
 definition in file order keeps a colliding name; the library function stays under its module's entry. With
 that, L8 is done; L9 waits for 0.14.0.
+
+L9 started on December 28, 2026. The commands and flags are removed: `upgrade-metadata`, `doctor --fix`,
+`validate --fix-auto` and `analyze-code --include-miri`. Two edges went with them, `validate` to `init` and `meta`
+to `score`. The old linter and the module aliases come next.
 
 ## What the standard does not settle here
 

@@ -52,7 +52,6 @@ COMMAND_ERROR_CODES: Final[dict[str, frozenset[str]]] = {
     "init": frozenset({"CONFLICT", "INIT_FAILED"}),
     "score": frozenset({"CONFIRMATION_REQUIRED", "RENDER_FAILED"}),
     "trigger": frozenset({"VALIDATION_ERROR"}),
-    "upgrade-metadata": frozenset({"NOT_IMPLEMENTED"}),
     "validate": frozenset({"VALIDATION_ERROR"}),
 }
 #: What a gated MCP tool adds to its command's codes: the gate's refusal,

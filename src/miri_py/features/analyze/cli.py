@@ -15,14 +15,9 @@ from rich.table import Table
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.output import emit_success, json_output_option
 
-from ...core.deprecations import deprecation_warning
 from ...core.json_types import JsonObject
 from ...core.service import ServiceError
 from ...core.service_bridge import progress_sink, report_service_error
-from ...linter.constants.measurement import (
-    UNMEASURED_NOTE,
-    UNMEASURED_QUALITY_NOTE,
-)
 from .service import (
     AnalysisReport,
     AnalyzePayload,
@@ -41,11 +36,6 @@ ERROR_OUTPUT_NEEDS_FILE_FORMAT: Final[str] = (
     "--output writes a file, and --format {format} prints to the terminal; "
     "use --format json or --format csv with --output"
 )
-#: The deprecation record's name for the old linter's row.
-INCLUDE_MIRI_SURFACE: Final[str] = "analyze-code --include-miri"
-#: Said after the warning: the row is on by default, so a reader needs the
-#: switch that leaves it out before 0.14.0 does.
-HINT_SKIP_MIRI_ROW: Final[str] = "pass --no-include-miri to leave the row out now."
 
 
 class AnalysisFormat(StrEnum):
@@ -141,12 +131,6 @@ STATUS_DISPLAYS: Final[dict[ToolStatus, str]] = {
     help="Output format",
 )
 @click.option(
-    "--include-miri/--no-include-miri",
-    default=True,
-    help="Add the old layered linter's row, a vendor metric (deprecated in "
-    "0.12.0, removed in 0.14.0; `miri score` runs the standard's checks)",
-)
-@click.option(
     "--parallel",
     is_flag=True,
     default=True,
@@ -171,7 +155,6 @@ def analyze_code(
     tools: list[str],
     output: Path | None,
     format: str,
-    include_miri: bool,
     parallel: bool,
     timeout: int,
     dry_run: bool,
@@ -194,9 +177,8 @@ def analyze_code(
         • pydistcheck     - Distribution validation
 
     \b
-    The old linter's row (--include-miri) builds the project, and pyroma
-    reads a source folder by building it: both run the project's own
-    setup.py or build backend.
+    pyroma reads a source folder by building it, which runs the project's
+    own setup.py or build backend.
 
     \b
     Examples:
@@ -204,7 +186,6 @@ def analyze_code(
         miri analyze-code ./pkg --tools pylint --tools mypy  # Specific tools
         miri analyze-code ./pkg --dry-run                # What would run
         miri analyze-code ./pkg --format json -o results.json
-        miri analyze-code ./pkg --no-include-miri        # Leave out the deprecated row
 
     \b
     Output Formats:
@@ -222,9 +203,7 @@ def analyze_code(
         )
     requested = [QualityTool(tool) for tool in tools]
     if dry_run:
-        plan = plan_analysis(
-            package_path, requested, include_miri=include_miri, timeout=timeout
-        )
+        plan = plan_analysis(package_path, requested, timeout=timeout)
         _show_plan(miri_ctx, console, plan)
         return plan.model_dump(mode="json")
 
@@ -241,15 +220,11 @@ def analyze_code(
 
     # `--parallel` is accepted and unused: the tools run in sequence.
     del parallel
-    if include_miri:
-        click.echo(deprecation_warning(INCLUDE_MIRI_SURFACE), err=True)
-        click.echo(HINT_SKIP_MIRI_ROW, err=True)
     try:
         with progress_sink(miri_ctx, transient=False) as progress:
             payload = run_analysis(
                 package_path,
                 requested,
-                include_miri=include_miri,
                 timeout=timeout,
                 progress=progress,
             )
@@ -279,8 +254,6 @@ def _show_plan(miri_ctx: MIRIContext, console: Console, plan: AnalyzePlan) -> No
     console.print(f"\n[bold]analyze-code would run on[/bold] {plan.package}:")
     for tool in plan.tools:
         console.print(f"  {tool}")
-    if plan.include_miri:
-        console.print("  miri (deprecated)")
     console.print(f"\n[yellow]{plan.warning}[/yellow]")
     console.print("[dim]Nothing was run: re-run without --dry-run to analyse.[/dim]")
 
@@ -367,8 +340,7 @@ def display_rich_analysis(
                 "[dim]A vendor metric, not a MIRI Standard score: it "
                 "averages external tool verdicts and can hide a "
                 "conformance failure. Run `miri score` for the "
-                f"standard's two numbers.\nIts miri entry is "
-                f"{UNMEASURED_NOTE}, and {UNMEASURED_QUALITY_NOTE}.[/dim]"
+                "standard's two numbers.[/dim]"
             ),
             title="📊 Analysis Summary (vendor metric)",
             border_style=(
@@ -500,8 +472,6 @@ def display_table_analysis(console: Console, report: AnalysisReport) -> None:
     console.print(f"Average Score: {average}/100")
     console.print(f"Overall Grade: {report.summary.overall_grade or SCORE_NOT_RUN}")
     console.print("(vendor metric, not a MIRI Standard score; see `miri score`)")
-    console.print(f"(miri entry: {UNMEASURED_NOTE})")
-    console.print(f"(miri entry: {UNMEASURED_QUALITY_NOTE})")
 
 
 # Which writer each file format uses. Defined after the writers it names;

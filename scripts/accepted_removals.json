@@ -18,6 +18,7 @@
     "JsonSchemaDocument.property_named",
     "LifecycleDocument",
     "LifecycleIdentity",
+    "MiriReport",
     "PackageVersion.is_parsable",
     "ParsedDocstring.documents_anything",
     "ProjectDirectory.holds_no_source",

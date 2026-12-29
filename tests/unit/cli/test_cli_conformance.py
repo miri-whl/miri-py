@@ -175,73 +175,49 @@ class TestMachineOutputDiscipline:
 class TestDeprecationChannel:
     """MIRI-CLI-034: a grace-period warning is never stdout's business."""
 
-    # Each deprecated surface, invoked the way a caller would, with the
-    # replacement its warning must name. `lint` was the subject until
-    # 0.7.0 removed it; 0.12.0 deprecated these four.
-    INVOCATIONS = (
-        pytest.param(("upgrade-metadata", "{tmp}"), "generate", id="upgrade-metadata"),
-        pytest.param(("doctor", "--fix"), "doctor", id="doctor --fix"),
-        pytest.param(
-            ("validate", "{tmp}", "--fix-auto"), "init", id="validate --fix-auto"
-        ),
-        pytest.param(
-            ("analyze-code", "{tmp}", "--include-miri"),
-            "score",
-            id="analyze-code --include-miri",
-        ),
-    )
+    @pytest.mark.conformance("MIRI-CLI-034")
+    def test_no_command_warns_while_nothing_is_deprecated(self) -> None:
+        """0.14.0 removed every surface 0.12.0 deprecated, so none warns.
 
-    def test_every_deprecation_is_exercised_here(self) -> None:
-        """A new deprecation must join the invocations below.
-
-        Quantifying over DEPRECATIONS alone would pass vacuously the day
-        the list empties, and silently skip a surface added without an
-        invocation. Naming them keeps both visible.
+        The day a surface is deprecated again, the first assertion fails.
+        Replace this test then with one that runs each deprecated surface
+        under ``--json`` and reads its warning on stderr and never on
+        stdout, where it would break a machine reader's parse.
         """
         from miri_py.core.deprecations import DEPRECATIONS
 
-        exercised = {
-            " ".join(param.values[0]).replace(" {tmp}", "")
-            for param in self.INVOCATIONS
-        }
-        assert {entry.surface for entry in DEPRECATIONS} == exercised
+        assert DEPRECATIONS == ()
 
-    @pytest.mark.conformance("MIRI-CLI-034")
-    @pytest.mark.parametrize(("argv", "replacement"), INVOCATIONS)
-    def test_deprecation_warning_stays_off_stdout(
-        self, tmp_path: Path, argv: tuple[str, ...], replacement: str
+        completed = _run("--json", "version")
+        assert "is deprecated since" not in completed.stdout + completed.stderr
+        json.loads(completed.stdout)
+
+    def test_the_warning_is_built_from_the_record(
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Invoking a deprecated surface warns on stderr only.
-
-        On stdout the warning would corrupt a machine consumer's parse of
-        the very output it came to read. Help TEXT may describe a surface
-        as deprecated (031/038 want it discoverable); it is the runtime
-        WARNING that must not touch stdout.
+        """The next deprecation states its dates and replacement once.
 
         Args:
-            tmp_path: pytest's per-test temporary directory.
-            argv: The invocation, with ``{tmp}`` standing for a folder.
-            replacement: The surface the warning must point to.
+            monkeypatch: Puts a made-up surface on the record.
         """
-        args = [part.replace("{tmp}", str(tmp_path)) for part in argv]
-        completed = _run("--json", *args)
+        from miri_py.core import deprecations
 
-        hint = f"use `miri {replacement}`"
-        assert hint not in completed.stdout
-        assert hint in completed.stderr
-        json.loads(completed.stdout)  # the warning left stdout parseable
+        entry = deprecations.DeprecatedSurface(
+            surface="score --old",
+            deprecated_since="1.0.0",
+            removed_in="1.1.0",
+            replacement="score",
+        )
+        monkeypatch.setattr(
+            deprecations,
+            "RECORD",
+            deprecations.DeprecationRecord(deprecations=(entry,)),
+        )
 
-    def test_help_text_may_still_describe_the_deprecation(self, runner) -> None:
-        """Documentation is not a warning; the surface stays discoverable.
-
-        Unmarked on purpose: MIRI-CLI-034 only permits help text to say
-        so, and the test above already pins the clause it requires.
-        """
-        command = runner.invoke(miri, ["upgrade-metadata", "--help"])
-        flag = runner.invoke(miri, ["doctor", "--help"])
-
-        assert "DEPRECATED" in command.stdout
-        assert "Deprecated" in flag.stdout
+        assert deprecations.deprecation_warning("score --old") == (
+            "warning: `miri score --old` is deprecated since 1.0.0 and is "
+            "removed in 1.1.0; use `miri score` instead."
+        )
 
 
 class TestIdentityAndIntrospection:
@@ -419,7 +395,7 @@ class TestRemovedSurfaces:
         from miri_py.core.deprecations import REMOVALS
 
         for record in [entry for entry in REMOVALS if entry.is_retired()]:
-            completed = _run("--json", record.surface)
+            completed = _run("--json", *record.surface.split())
             payload = json.loads(completed.stdout)
             assert payload["ok"] is False
             error = payload["error"]
@@ -428,6 +404,47 @@ class TestRemovedSurfaces:
             assert error["retryable"] is False
             assert error["suggestions"]
             assert error["details"]["removed_in"] == record.removed_in
+
+    @pytest.mark.parametrize(
+        ("argv", "surface"),
+        [
+            (("upgrade-metadata", "."), "upgrade-metadata"),
+            (("doctor", "--fix"), "doctor --fix"),
+            (("validate", ".", "--fix-auto"), "validate --fix-auto"),
+            (("analyze-code", ".", "--include-miri"), "analyze-code --include-miri"),
+            (
+                ("analyze-code", ".", "--no-include-miri"),
+                "analyze-code --include-miri",
+            ),
+        ],
+    )
+    def test_what_0_12_0_deprecated_is_gone_and_says_so(
+        self, argv: tuple[str, ...], surface: str
+    ) -> None:
+        """A removed flag is no typo either, in both of its spellings.
+
+        0.12.0's warning told people to pass `--no-include-miri`, so
+        scripts hold that one too.
+
+        Args:
+            argv: The invocation as 0.12.0 took it.
+            surface: The name the record gives it.
+        """
+        error = json.loads(_run("--json", *argv).stdout)["error"]
+
+        assert error["code"] == "FLAG_REMOVED"
+        assert error["details"] == {"surface": surface, "removed_in": "0.14.0"}
+
+    def test_an_argument_named_like_a_removed_command_is_not_one(self) -> None:
+        """Only the command's own place names a command.
+
+        `miri validate lint`, for a folder that isn't there, answered that
+        the lint command was removed.
+        """
+        error = json.loads(_run("--json", "validate", "lint").stdout)["error"]
+
+        assert error["legacy_code"] == "USAGE_ERROR"
+        assert "does not exist" in error["message"]
 
     def test_a_reintroduced_name_answers_as_its_command(self):
         """A name a later release brought back is live, not removed."""
@@ -624,7 +641,7 @@ class TestNoSilentRemovals:
         was advertised in a published release and is gone now must have
         been deprecated first.
         """
-        from miri_py.core.deprecations import DEPRECATIONS
+        from miri_py.core.deprecations import DEPRECATIONS, REMOVALS
 
         baseline = json.loads(
             (
@@ -639,7 +656,9 @@ class TestNoSilentRemovals:
             command["name"]
             for command in json.loads(_run("--describe").stdout)["commands"]
         }
-        deprecated = {entry.surface for entry in DEPRECATIONS}
+        deprecated = {entry.surface for entry in DEPRECATIONS} | {
+            entry.surface for entry in REMOVALS if entry.deprecated_since
+        }
 
         gone = [name for name in baseline["commands"] if name not in advertised]
         undeclared = [name for name in gone if name not in deprecated]
@@ -701,16 +720,15 @@ class TestNoSilentRemovals:
         coherent if it predates the first published release, or if the
         surface was deprecated before it went.
         """
-        from miri_py.core.deprecations import DEPRECATIONS, REMOVALS
+        from miri_py.core.deprecations import REMOVALS
 
-        deprecated_surfaces = {entry.surface for entry in DEPRECATIONS}
         first_published = _first_published_release()
 
         for removal in REMOVALS:
             predates_publication = first_published is None or Version(
                 removal.removed_in
             ) <= Version(first_published)
-            assert predates_publication or removal.surface in deprecated_surfaces, (
+            assert predates_publication or removal.deprecated_since, (
                 f"{removal.surface} was removed in {removal.removed_in} without "
                 "ever being published as deprecated — a silent removal"
             )

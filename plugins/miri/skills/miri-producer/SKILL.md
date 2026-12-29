@@ -60,7 +60,7 @@ loop for the person. Each takes an optional `wheel`.
 | `init`, `generate` | Write into the project, with a token. |
 | `build` | Runs the project's build backend and writes the wheel, with a token, in the background. |
 | `score_execute` | Scores the wheel by running its examples, with a token, in the background. |
-| `analyze_code` | Runs the code-quality tools on the project, with a token. Its miri row and pyroma build the project, which runs its code. |
+| `analyze_code` | Runs the code-quality tools on the project, with a token. One of them, pyroma, builds the project, which runs its code. |
 | `run_status`, `cancel_run` | Follow a background run, or stop it at its next step. |
 
 ## Asking before acting

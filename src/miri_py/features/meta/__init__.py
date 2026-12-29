@@ -1,8 +1,7 @@
 """Meta: what miri says about itself.
 
-`version`, `changelog`, `check-update`, `conformance`, `--describe`, and
-the deprecated `upgrade-metadata`. The conformance service runs the score
-feature's check families, an edge `tests/unit/test_layout.py` lists.
+`version`, `changelog`, `check-update`, `conformance` and `--describe`.
+The conformance service runs the check families through `miri_framework`.
 
 The public API: what the front ends and other features may import.
 """

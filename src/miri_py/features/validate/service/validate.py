@@ -4,9 +4,6 @@ Checks that a project is laid out as the standard expects and that every
 agent-metadata document on disk is schema-valid. Source-level and fast,
 which is what makes it suitable for a pre-commit hook. It does not assess
 checklist conformance: that needs a built wheel and `miri score`.
-
-`--fix-auto` writes files, so it stays with the CLI until the gated
-writes land behind this layer.
 """
 
 from __future__ import annotations

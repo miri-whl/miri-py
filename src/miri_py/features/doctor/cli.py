@@ -17,7 +17,6 @@ from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.doctor import DoctorPayload, display_results
 from miri_framework.cli.output import emit_success, json_output_option
 
-from ...core.deprecations import deprecation_warning
 from ...core.service import ServiceError
 from ...core.service_bridge import progress_sink, report_service_error
 from .service import run_diagnostics
@@ -27,17 +26,11 @@ COMMAND_NAME: Final[str] = "doctor"
 
 @click.command(COMMAND_NAME)
 @click.option(
-    "--fix",
-    is_flag=True,
-    help="Deprecated: it never repaired anything. The report lists each "
-    "problem with what to do about it.",
-)
-@click.option(
     "--verbose", "-v", is_flag=True, help="Show detailed diagnostic information"
 )
 @json_output_option
 @click.pass_context
-def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
+def doctor(ctx: click.Context, verbose: bool) -> bool:
     """🏥 Check MIRI system health and configuration.
 
     Performs comprehensive system diagnostics including:
@@ -83,8 +76,6 @@ def doctor(ctx: click.Context, fix: bool, verbose: bool) -> bool:
             )
         )
 
-    if fix:
-        click.echo(deprecation_warning("doctor --fix"), err=True)
     show_traceback = verbose or miri_ctx.verbose
 
     try:

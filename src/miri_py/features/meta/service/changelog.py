@@ -254,9 +254,8 @@ RELEASES: Final[tuple[Release, ...]] = (
             "which of them run the project's own build code, and runs "
             "nothing",
             "serve's plan_analyze_code tool: analyze_code runs project code "
-            "(its miri row builds a wheel, and pyroma builds the source "
-            "folder), so it now needs that plan tool's confirm token like "
-            "the other gated tools",
+            "(pyroma builds the source folder), so it now needs that plan "
+            "tool's confirm token like the other gated tools",
             "each release attaches a CycloneDX SBOM of what the wheel "
             "installs (miri_py-<version>.cdx.json) and osv-advisories.zip, "
             "an OSV archive of miri's own advisories; SHA256SUMS covers both",
@@ -559,6 +558,27 @@ RELEASES: Final[tuple[Release, ...]] = (
             "(use PublishedTestDocument.doubles). In consume.brief, "
             "PATTERN_LEVELS and WARNING_MARKERS move from readers to "
             "published, and CHANGE_SECTIONS and BREAKING_SECTIONS to upgrades",
+            "analyze-code reports only the external tools. The row named "
+            "miri, from the old linter, is gone from its table, its JSON "
+            "and its average, so the average can differ from 0.12.0's for "
+            "the same project. The plan --dry-run prints and serve's "
+            "plan_analyze_code and analyze_code tools lose include_miri",
+            "a flag an earlier release had fails with FLAG_REMOVED, naming "
+            "the release and what replaced it, as a removed command does. "
+            "An argument with the name of a removed command no longer does: "
+            "validate lint, for a folder that isn't there, said the lint "
+            "command was removed",
+        ],
+        removed=[
+            "upgrade-metadata (deprecated in 0.12.0) was never implemented; "
+            "use generate, which rewrites every metadata document",
+            "doctor --fix (deprecated in 0.12.0) never repaired anything; "
+            "the doctor report lists each problem with what to do about it",
+            "validate --fix-auto (deprecated in 0.12.0) fixed nothing; use "
+            "init, which creates the missing scaffold files",
+            "analyze-code --include-miri (deprecated in 0.12.0), and "
+            "--no-include-miri with it: the old linter's row is gone. Use "
+            "score, which runs the standard's checks",
         ],
     ),
 )

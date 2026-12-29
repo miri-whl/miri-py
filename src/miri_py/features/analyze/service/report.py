@@ -17,16 +17,12 @@ Modelled here, so the report has a type and the runners have a contract.
 from __future__ import annotations
 
 import subprocess
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
 
 from ....core.json_types import JsonObject
 from ..engine.integrations import ToolOutcome, ToolStatus
-
-if TYPE_CHECKING:
-    # The old linter is imported only when the MIRI row is asked for.
-    from ....linter.models.report import LinterReport
 
 # What a failed tool reports when it gave no reason.
 UNKNOWN_ERROR: Final[str] = "Unknown error"
@@ -297,41 +293,6 @@ class RadonReport(SubprocessToolReport):
         return super().detail() or f"{self.average_complexity:.1f} avg complexity"
 
 
-class MiriReport(ToolReport):
-    """What this package's own linter found.
-
-    Attributes:
-        is_valid: Whether the package passed.
-        errors: Blocking problems.
-        warnings: Non-blocking problems.
-        suggestions: Advice.
-    """
-
-    is_valid: bool = Field(default=False)
-    errors: list[str] = Field(default_factory=list)
-    warnings: list[str] = Field(default_factory=list)
-    suggestions: list[str] = Field(default_factory=list)
-
-    @classmethod
-    def from_lint(cls, result: LinterReport) -> MiriReport:
-        """The old layered linter's result as a report entry.
-
-        Args:
-            result: What `MIRILinter.lint_package` returned.
-
-        Returns:
-            The entry.
-        """
-        return cls(
-            status=ToolStatus.COMPLETED,
-            score=result.overall_score,
-            is_valid=result.is_valid,
-            errors=result.errors,
-            warnings=result.warnings,
-            suggestions=result.suggestions,
-        )
-
-
 class AnalysisSummary(BaseModel):
     """What the tools said, taken together.
 
@@ -340,11 +301,10 @@ class AnalysisSummary(BaseModel):
         tools_completed: How many produced a verdict.
         tools_failed: How many did not.
         average_score: Mean of the scores that count. A VENDOR
-            metric, not a MIRI Standard score. It blends external tool
-            verdicts with miri's own six-layer blend, and a MUST-level
-            conformance failure can disappear into it, which is the
-            whole reason the standard defines two scores with stated
-            meanings instead of one.
+            metric, not a MIRI Standard score. It averages external
+            tools' verdicts, and none of them judges a wheel against the
+            standard, so a MUST-level conformance failure doesn't show
+            in it.
 
             `miri score` is where the standard's numbers live. Nothing
             here reaches `lint-report-v1`, and nothing should gate on

@@ -107,9 +107,8 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     # score
     f"{PACKAGE}.features.score": Feature.SCORE,
     # analyze: the command, its service and the tool integrations, and
-    # the old layered linter its deprecated "miri" row runs, wheel
-    # discovery included (only the old linter reads it). The old linter
-    # stays in linter/ until 0.14.0 deletes it.
+    # the old layered linter, which no command runs now. It stays in
+    # linter/ until 0.14.0 deletes it.
     f"{PACKAGE}.features.analyze": Feature.ANALYZE,
     f"{PACKAGE}.linter": Feature.ANALYZE,
     # generate
@@ -124,8 +123,7 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.features.consume": Feature.CONSUME,
     # doctor
     f"{PACKAGE}.features.doctor": Feature.DOCTOR,
-    # meta: version, changelog, check-update, describe, conformance,
-    # and the deprecated upgrade-metadata
+    # meta: version, changelog, check-update, describe and conformance
     f"{PACKAGE}.features.meta": Feature.META,
 }
 
@@ -137,7 +135,6 @@ EDGES: Final[dict[tuple[Feature, Feature], str]] = {
     (Feature.BUILD, Feature.GENERATE): "a build regenerates the metadata first",
     (Feature.BUILD, Feature.VALIDATE): "--validate-first",
     (Feature.INIT, Feature.GENERATE): "init writes the discovery block generate reads",
-    (Feature.META, Feature.SCORE): "conformance runs the check families",
 }
 
 #: Imports that break rule 1 or 2 today, by importer and target, with the
@@ -153,19 +150,11 @@ PENDING: Final[dict[tuple[str, str], str]] = {
         f"{PACKAGE}.linter.validators.miri_compliance",
         f"{PACKAGE}.features.validate",
     ): "L1: goes with the old linter, or moves with analyze",
-    # Rule 2: removed with a deprecated surface.
-    (
-        f"{PACKAGE}.features.validate.cli.run",
-        f"{PACKAGE}.features.init",
-    ): "0.14.0: the --fix-auto fixers are removed",
 }
 
 #: Rule 3 today: CLI modules that import their own feature's engine,
 #: nearly all for records that become the feature's models.py in L7.
 CLI_REACHES_ENGINE: Final[dict[str, str]] = {
-    f"{PACKAGE}.features.analyze.cli": (
-        "0.14.0: the notes under the deprecated miri row go with the old linter"
-    ),
     f"{PACKAGE}.features.score.cli.score": "L7: the report record and the PDF writer",
     f"{PACKAGE}.features.score.cli.render": "L7: the report record and its presentation",
     f"{PACKAGE}.features.consume.cli.mcp": "by design: it starts the consumer server",

@@ -108,9 +108,8 @@ score to a wheel that passes. The second prompt, `fix_first_must_failure`, fixes
 
 `init`, `generate`, `build`, `score_execute` and `analyze_code` each need a `confirm` token. Their plan tools hand
 the tokens out, one with each plan. A plan is the command's dry run. It lists every file the run would write, every
-example it would execute, or every quality tool it would run. `analyze_code` is in this group because two of its
-parts build the project: the deprecated miri row, and pyroma. Building runs the project's `setup.py` or build
-backend. Here is `plan_build` on a small project called greet, trimmed to its first document:
+example it would execute, or every quality tool it would run. `analyze_code` is in this group because one of its
+tools, pyroma, builds the project. Building runs the project's `setup.py` or build backend. Here is `plan_build` on a small project called greet, trimmed to its first document:
 
 ```json
 {

@@ -234,8 +234,7 @@ class TestDescribeV2:
         """A writing flag carries the mark; its command does not (owner, C4).
 
         None of these writes on a bare run, and each writes a file through
-        a flag: `--output` and score's `--format pdf|html`, validate's
-        `--fix-auto`, mcp's `--log`. A command's `mutating` says its
+        a flag: `--output`, score's `--format pdf|html`, mcp's `--log`. A command's `mutating` says its
         primary action writes, and MIRI-CLI-039 asks every such command
         for `--dry-run`, so a flag's write stays on the flag.
 

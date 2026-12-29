@@ -49,7 +49,7 @@ declarative operator or `native` with a dotted path to an implementation in `imp
 `context.py` is the single reader of the wheel — add a property there rather than walking the archive in a check, because a check that re-derives
 "is this inside the import package?" is how the same reachability bug shipped four times.
 
-**`linter/validators/`** is the older layered pipeline, behind `analyze-code --include-miri`, deprecated in 0.12.0 and deleted in 0.14.0 — StandardWHL → ExternalTools → MIRICompliance →
+**`linter/validators/`** is the older layered pipeline. No command runs it any more, and 0.14.0 deletes it — StandardWHL → ExternalTools → MIRICompliance →
 QualityAssessment → BestPractices → Changelog — blended by layer weights in `models/results.py`. Layers 3–5
 delegate to `linter/analyzers/` and to analyze's `features/analyze/engine/integrations/`, which wrap external
 tools (flake8, mypy, coverage.py, radon, bandit, pip-audit, twine, pyroma, …) and degrade gracefully when one

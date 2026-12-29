@@ -22,15 +22,14 @@
         "VERIFICATION_FAILED",
         "DIAGNOSTICS_FAILED",
         "INIT_FAILED",
-        "RENDER_FAILED",
-        "NOT_IMPLEMENTED"
+        "RENDER_FAILED"
       ],
       "source": "describe",
       "path": null
     },
     "checks": 44,
     "covered": 33,
-    "passed": 32,
+    "passed": 29,
     "failed": 1,
     "must_forfeited": 7,
     "grade": "undetermined",
@@ -250,16 +249,16 @@
       {
         "check_id": "MIRI-CLI-031",
         "level": "MUST",
-        "status": "passed",
+        "status": "skipped",
         "violations": [],
-        "skip_reason": null
+        "skip_reason": "condition_not_applicable"
       },
       {
         "check_id": "MIRI-CLI-032",
         "level": "MUST",
-        "status": "passed",
+        "status": "skipped",
         "violations": [],
-        "skip_reason": null
+        "skip_reason": "condition_not_applicable"
       },
       {
         "check_id": "MIRI-CLI-033",
@@ -271,9 +270,9 @@
       {
         "check_id": "MIRI-CLI-034",
         "level": "MUST",
-        "status": "passed",
+        "status": "skipped",
         "violations": [],
-        "skip_reason": null
+        "skip_reason": "condition_not_applicable"
       },
       {
         "check_id": "MIRI-CLI-035",

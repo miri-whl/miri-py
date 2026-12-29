@@ -47,7 +47,6 @@ ALIASES: Final[dict[str, str]] = {
     "miri_py.cli.commands.changelog_cmd": "miri_py.features.meta.cli.changelog",
     "miri_py.cli.commands.update_cmd": "miri_py.features.meta.cli.update",
     "miri_py.cli.commands.conformance_cmd": "miri_py.features.meta.cli.conformance",
-    "miri_py.cli.commands.upgrade_cmd": "miri_py.features.meta.cli.upgrade",
     "miri_py.service.init": "miri_py.features.init.service",
     "miri_py.cli.commands.init_cmd": "miri_py.features.init.cli",
     "miri_py.core.templates": "miri_py.features.init.engine",

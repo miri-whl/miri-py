@@ -23,12 +23,10 @@
       "pyroma",
       "pydistcheck"
     ],
-    "include_miri": true,
     "timeout": 300,
     "runs_project_code": [
-      "pyroma",
-      "miri"
+      "pyroma"
     ],
-    "warning": "these rows run the project's own build code (its setup.py or build backend) with your privileges: pyroma, miri. Analyse only a project you trust"
+    "warning": "pyroma runs the project's own build code (its setup.py or build backend) with your privileges. Analyse only a project you trust"
   }
 }
