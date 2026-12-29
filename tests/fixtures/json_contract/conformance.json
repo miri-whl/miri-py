@@ -3,7 +3,7 @@
     "conformance"
   ],
   "mode": "exact",
-  "exit_code": 1,
+  "exit_code": 0,
   "output": {
     "schema_version": "1",
     "ok": true,
@@ -29,8 +29,8 @@
     },
     "checks": 44,
     "covered": 33,
-    "passed": 29,
-    "failed": 1,
+    "passed": 30,
+    "failed": 0,
     "must_forfeited": 7,
     "grade": "undetermined",
     "outcomes": [
@@ -233,10 +233,8 @@
       {
         "check_id": "MIRI-CLI-029",
         "level": "MUST",
-        "status": "failed",
-        "violations": [
-          "lists 0.14.0, newer than the current version 0.12.0"
-        ],
+        "status": "passed",
+        "violations": [],
         "skip_reason": null
       },
       {

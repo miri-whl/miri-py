@@ -4,12 +4,13 @@
 The standard's checks also want every public name a release added, changed
 or removed since the one before, and 0.14.0 moved 225 of them. This script
 puts the two together: the words come from `RELEASES`, and the newest
-release's names from the score report that compared its wheel with the last
-release. The names an older release lists stay as they are in the file,
-because that comparison can't be made again.
+release's names from comparing its wheel with the last release's. The names
+an older release lists stay as they are in the file, because that
+comparison can't be made again.
 
-Run through `make changelog`, after `make compare-release` has written the
-report. Run both again when the public API changes before the release.
+Run through `make changelog`, after `make compare-release` has fetched one
+wheel and built the other. Run both again when the public API changes
+before the release.
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import tempfile
+import zipfile
 from collections.abc import Iterable, Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
@@ -27,8 +30,13 @@ from packaging.version import Version
 from pydantic import BaseModel, ConfigDict, Field
 
 from miri_framework.cli.distribution import Release
+from miri_framework.engine.findings import CheckOutcome, OutcomeStatus, SkipReason
+from miri_py.constants.metadata import MIRI_CHANGELOG_FILE
 from miri_py.features.meta.service.changelog import RELEASES
-from scripts.removed_names_audit import ASSESSED, ComparisonError, ScoreReport
+from miri_py.features.score import get_registry
+from miri_py.features.score.engine.context import WheelContext
+from miri_py.features.score.engine.implementations import check_uncovered_delta
+from scripts.removed_names_audit import ComparisonError
 
 CHANGELOG_FILE: Final[Path] = Path(__file__).parents[1] / "changelog.json"
 SCHEMA_URL: Final[str] = "https://miri-whl.github.io/schemas/changelog-v1.json"
@@ -181,14 +189,36 @@ def in_words(release: Release) -> ReleaseEntry:
     )
 
 
-def names_moved(
-    report: ScoreReport, check_id: str, version: str, previous: str
-) -> ReleaseEntry:
+def compare(new: Path, previous: Path, check_id: str) -> CheckOutcome:
+    """Compare two releases' public names, whatever the changelog says.
+
+    The check reports the names the wheel's changelog leaves out. Once the
+    changelog is complete it reports none, so it reads a copy of the wheel
+    that ships no changelog.
+
+    Args:
+        new: The new release's wheel.
+        previous: The last release's wheel.
+        check_id: The check's id.
+
+    Returns:
+        The check's outcome, with a violation for every name that moved.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        bare = Path(folder) / new.name
+        with zipfile.ZipFile(new) as wheel, zipfile.ZipFile(bare, "w") as copy:
+            for member in wheel.infolist():
+                if Path(member.filename).name != MIRI_CHANGELOG_FILE:
+                    copy.writestr(member, wheel.read(member))
+        context = WheelContext(bare, previous_wheel=WheelContext(previous))
+        return check_uncovered_delta(context, get_registry().get(check_id))
+
+
+def names_moved(outcome: CheckOutcome, version: str, previous: str) -> ReleaseEntry:
     """The public names the comparison says a release moved.
 
     Args:
-        report: The score report of the new wheel.
-        check_id: The check that compares the changelog with the API.
+        outcome: What the comparison found.
         version: The release.
         previous: The release it was compared with.
 
@@ -199,13 +229,14 @@ def names_moved(
         ComparisonError: When the check didn't run, or a finding names
             nothing this script knows how to read.
     """
-    outcome = report.outcome_of(check_id)
-    if outcome.status not in ASSESSED:
+    if outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE:
+        return ReleaseEntry(version=version)
+    if outcome.status is OutcomeStatus.SKIPPED:
         raise ComparisonError(
-            f"{outcome.id} did not compare the releases: {outcome.skip_reason}"
+            f"{outcome.check_id} did not compare the releases: {outcome.skip_reason}"
         )
     names: dict[Change, list[str]] = {change: [] for change in Change}
-    for violation in outcome.violation_detail:
+    for violation in outcome.violations:
         match = CHANGED_NAME.search(violation.message)
         if match is None:
             raise ComparisonError(f"no name in this finding: {violation.message}")
@@ -260,16 +291,16 @@ def compose(
 
 
 def main() -> int:
-    """Write changelog.json from the release record and a score report.
+    """Write changelog.json from the release record and two wheels.
 
     Returns:
-        1 when the report holds no comparison, or the record has no
+        1 when the wheels can't be compared, or the record has no
         release after the one compared with; 0 otherwise.
     """
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("report", type=Path, help="the new wheel's score report")
+    parser.add_argument("new", type=Path, help="the new wheel")
     parser.add_argument("--previous", type=Path, required=True, help="the old wheel")
     parser.add_argument("--check", required=True, help="the check that finds changes")
     parser.add_argument("--changelog", type=Path, default=CHANGELOG_FILE)
@@ -283,14 +314,14 @@ def main() -> int:
                 f"the newest entry in RELEASES is {version}, and {previous} is out; "
                 "add the next release there first"
             )
-        report = ScoreReport.model_validate_json(args.report.read_bytes())
-        newest = names_moved(report, args.check, version, str(previous))
+        outcome = compare(args.new, args.previous, args.check)
+        newest = names_moved(outcome, version, str(previous))
         written = (
             Changelog.model_validate_json(args.changelog.read_bytes())
             if args.changelog.exists()
             else EMPTY
         )
-    except (ComparisonError, OSError, ValueError) as error:
+    except (ComparisonError, OSError, ValueError, zipfile.BadZipFile) as error:
         print(f"  The changelog was not written: {error}", file=sys.stderr)
         return 1
 

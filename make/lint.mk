@@ -100,12 +100,12 @@ compare-release: ## 🧪 Fail if a public name went since the last release and n
 		--previous $(COMPARE_DIR)/previous/*.whl --check $(COMPARE_CHECK) $(if $(ACCEPT),--accept)
 
 # changelog.json is the source of the changelog the wheel ships: RELEASES in
-# words, and the names compare-release found. Run compare-release first.
+# words, and the names that differ between the wheels compare-release leaves.
 CHANGELOG_CHECK = MIRI-PY-043
 
 .PHONY: changelog
-changelog: ## 📝 Write changelog.json from RELEASES and the last compare-release
-	poetry run python -m scripts.write_changelog $(COMPARE_DIR)/report.json \
+changelog: ## 📝 Write changelog.json from RELEASES and compare-release's two wheels
+	poetry run python -m scripts.write_changelog $(COMPARE_DIR)/new/*.whl \
 		--previous $(COMPARE_DIR)/previous/*.whl --check $(CHANGELOG_CHECK)
 
 .PHONY: ruff-check

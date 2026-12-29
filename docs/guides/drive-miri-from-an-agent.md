@@ -10,7 +10,7 @@ Both servers need the `mcp` extra. In a clone of miri-py, `make install-server` 
 name the extra when you install it:
 
 ```bash
-pip install 'miri_py-0.12.0-py3-none-any.whl[mcp]'
+pip install 'miri_py-0.14.0-py3-none-any.whl[mcp]'
 ```
 
 ## Which server to use
@@ -324,12 +324,12 @@ rest of the container, and the project is the one folder it mounts. Build the im
 
 ```dockerfile
 FROM python:3.11-slim
-COPY miri_py-0.12.0-py3-none-any.whl /tmp/
-RUN pip install --no-cache-dir "/tmp/miri_py-0.12.0-py3-none-any.whl[mcp]" && rm /tmp/*.whl
+COPY miri_py-0.14.0-py3-none-any.whl /tmp/
+RUN pip install --no-cache-dir "/tmp/miri_py-0.14.0-py3-none-any.whl[mcp]" && rm /tmp/*.whl
 ```
 
 ```bash
-docker build -t miri-py:0.12.0 .
+docker build -t miri-py:0.14.0 .
 ```
 
 Each runtime falls short of the profile somewhere, and miri prints where under the configuration:
