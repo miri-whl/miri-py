@@ -60,8 +60,8 @@ threshold = 10
 raw-json-dict = { count = 0, revision = 1 }
 any-in-annotation = { count = 6, revision = 1 }
 bare-container-annotation = { count = 0, revision = 1 }
-isinstance-shape-test = { count = 27, revision = 1 }
-enum-no-str-alias = { count = 1, revision = 1 }
+isinstance-shape-test = { count = 10, revision = 1 }
+enum-no-str-alias = { count = 0, revision = 1 }
 nested-if-in-loop = { count = 0, revision = 1 }
 outcome-status-compare = { count = 0, revision = 1 }
 record-spill = { count = 0, revision = 1 }
@@ -83,5 +83,5 @@ caller = "src/miri_py/features/score/service/score.py"
 # when the two differ.
 stop-also = [
   "poetry run basedpyright",
-  "poetry run python scripts/isinstance_audit.py --ceiling 117",
+  "poetry run python scripts/isinstance_audit.py --ceiling 104",
 ]

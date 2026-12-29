@@ -64,8 +64,9 @@ def package_version() -> str:
     except (OSError, tomllib.TOMLDecodeError):
         return VERSION_UNKNOWN
 
-    project = document.get(PROJECT_TABLE)
-    if not isinstance(project, dict):
+    try:
+        declared = document[PROJECT_TABLE][VERSION_KEY]
+    except (KeyError, TypeError):
+        # No version, no project table, or something there that isn't a table.
         return VERSION_UNKNOWN
-    declared = project.get(VERSION_KEY)
     return declared if isinstance(declared, str) else VERSION_UNKNOWN

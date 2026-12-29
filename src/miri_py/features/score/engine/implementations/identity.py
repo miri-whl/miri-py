@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 from pydantic import JsonValue, StrictStr
 
-from miri_framework.foreign import Foreign
+from miri_framework.foreign import Foreign, children
 from miri_framework.purl import Purl
 
 from .....core.naming import normalize_name
@@ -478,16 +478,14 @@ def _collect_component_names(node: JsonValue) -> list[str]:
         The declared component names, in document order.
     """
     found: list[str] = []
-    if isinstance(node, dict):
-        for key, value in node.items():
-            if key == FIELD_COMPONENTS and isinstance(value, list):
-                listed = SbomComponent.read({FIELD_COMPONENTS: value})
-                found.extend(listed.names() if listed else ())
-            else:
-                found.extend(_collect_component_names(value))
-    elif isinstance(node, list):
-        for item in node:
-            found.extend(_collect_component_names(item))
+    for at, value in children(node):
+        listed = None
+        if at == FIELD_COMPONENTS:
+            listed = SbomComponent.read({FIELD_COMPONENTS: value})
+        if listed is None or listed.misread(FIELD_COMPONENTS):
+            found.extend(_collect_component_names(value))
+        else:
+            found.extend(listed.names())
     return found
 
 

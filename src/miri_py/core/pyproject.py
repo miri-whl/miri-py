@@ -46,6 +46,8 @@ from miri_framework.foreign import (
     ERROR_LOCATION,
     ERROR_MESSAGE,
     ERROR_TYPE,
+    Foreign,
+    as_object,
 )
 
 from ..constants.files import FILE_PYPROJECT_TOML
@@ -515,7 +517,7 @@ class PyprojectDocument(BaseModel):
         Raises:
             MiriTableError: When a `[tool.miri]` value has the wrong type.
         """
-        tool = _table(data.get(_TOOL)) or {}
+        tool = as_object(data.get(_TOOL)) or {}
 
         project, project_error = _validated(data.get(_PROJECT), PROJECT_TABLE_PATH)
         poetry, poetry_error = _validated(tool.get(_POETRY), POETRY_TABLE_PATH)
@@ -601,17 +603,17 @@ class PyprojectDocument(BaseModel):
         return [field for field in required if not declared.declares(field)]
 
 
-def _table(value: JsonValue) -> JsonObject | None:
-    """The table at one key, for every key a file may put anything under.
+class _SetuptoolsTable(Foreign):
+    """The slice of `[tool.setuptools]` read here.
 
-    Args:
-        value: Whatever the file put there.
-
-    Returns:
-        The table, or None when the key is absent or holds something else.
-        An empty table is a table.
+    Attributes:
+        package_data: Package name to what it lists; an entry that is not
+            a list is left out.
     """
-    return value if isinstance(value, dict) else None
+
+    package_data: dict[str, tuple[JsonValue, ...]] = Field(
+        default_factory=dict, alias=_PACKAGE_DATA
+    )
 
 
 def _package_data(setuptools: JsonValue) -> dict[str, tuple[str, ...]]:
@@ -624,11 +626,12 @@ def _package_data(setuptools: JsonValue) -> dict[str, tuple[str, ...]]:
         Package name to its glob patterns, dropping any entry that is
         not a list of strings.
     """
-    declared = _table((_table(setuptools) or {}).get(_PACKAGE_DATA)) or {}
+    table = _SetuptoolsTable.read(setuptools)
+    if table is None:
+        return {}
     return {
         package: tuple(item for item in patterns if isinstance(item, str))
-        for package, patterns in declared.items()
-        if isinstance(patterns, list)
+        for package, patterns in table.package_data.items()
     }
 
 
@@ -643,7 +646,7 @@ def _validated(value: JsonValue, path: str) -> tuple[ProjectTable | None, str]:
         (table, "") when it validates, (None, message) when it is
         present but malformed, and (None, "") when it is simply absent.
     """
-    table = _table(value)
+    table = as_object(value)
     if table is None:
         return None, ""
     try:
@@ -664,7 +667,7 @@ def _miri_table(value: JsonValue) -> MiriTable | None:
     Raises:
         MiriTableError: When a value in it has the wrong type.
     """
-    table = _table(value)
+    table = as_object(value)
     if table is None:
         return None
     try:

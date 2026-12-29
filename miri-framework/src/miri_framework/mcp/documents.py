@@ -28,6 +28,7 @@ from pydantic import (
 )
 
 from ..documents.manifest import ShippedQuickReference
+from ..foreign import as_object
 from ..json_types import JsonObject
 from .envelope import MAX_GRAPH_NODES, ApiIndexEntry
 from .lookup import answers
@@ -72,7 +73,7 @@ class _RawIndexEntry(BaseModel):
         Returns:
             The keys of `key_methods`, or empty when it isn't a map.
         """
-        return tuple(self.key_methods) if isinstance(self.key_methods, dict) else ()
+        return tuple(as_object(self.key_methods) or ())
 
     def matches(self, needle: str, symbol: str) -> bool:
         """Whether a search term finds this entry.

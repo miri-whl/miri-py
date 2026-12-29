@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from pydantic import Field, JsonValue, StrictStr
 
 from miri_framework.documents import ShippedIdentity
-from miri_framework.foreign import Foreign
+from miri_framework.foreign import Foreign, children
 
 from ..context import METADATA_SCHEMAS, WheelContext
 from ..findings import CheckOutcome, Violation
@@ -51,13 +51,10 @@ def fields_at_any_depth(node: JsonValue) -> Iterator[tuple[str, JsonValue]]:
         Each field's name and value in the document's order, a field
         before the fields inside it.
     """
-    if isinstance(node, dict):
-        for name, value in node.items():
-            yield name, value
-            yield from fields_at_any_depth(value)
-    elif isinstance(node, list):
-        for item in node:
-            yield from fields_at_any_depth(item)
+    for at, value in children(node):
+        if isinstance(at, str):
+            yield at, value
+        yield from fields_at_any_depth(value)
 
 
 def _unprovisioned(
