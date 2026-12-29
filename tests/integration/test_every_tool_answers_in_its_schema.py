@@ -231,7 +231,7 @@ async def _walk(client: Client, wheel: str) -> Walk:
     answers["run_status"] = await _answer(
         client, "run_status", {"run": score_run, "wait_seconds": RUN_SECONDS}
     )
-    ruff_only: JsonObject = {"path": PROJECT, "tools": ["ruff"], "include_miri": False}
+    ruff_only: JsonObject = {"path": PROJECT, "tools": ["ruff"]}
     _, answers["analyze_code"] = await _gated(
         client, "plan_analyze_code", "analyze_code", ruff_only
     )

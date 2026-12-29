@@ -36,10 +36,10 @@ under `features/` and uses `click`, and a shared context object carries the Rich
 | Generation | `init`, `generate`, `build` | `features/init/`, `features/generate/`, `features/build/` |
 | Scoring | `score` | `features/score/` (`engine/` holds the checks) |
 | Project checks | `validate`, `check` | `features/validate/` (`engine/validator.py`) |
-| Code quality | `analyze-code` | `features/analyze/`; its deprecated miri row runs `linter/main.py` |
+| Code quality | `analyze-code` | `features/analyze/` |
 | Agent surfaces | `serve`, `mcp`, `consume`, `trigger` | `app/serve.py`, `app/mcp/` and each feature's `mcp.py` (serve), `features/consume/`, `miri_framework.mcp`, `miri_framework.consume`, `miri_framework.integration` |
 | Self-test | `conformance` | `features/meta/cli/conformance.py`, `miri_framework.cli.conformance` |
-| Maintenance | `upgrade-metadata`, `doctor`, `version`, `check-update`, `changelog` | `features/meta/`, `features/doctor/` |
+| Maintenance | `doctor`, `version`, `check-update`, `changelog` | `features/meta/`, `features/doctor/` |
 
 ## The generator
 
@@ -175,18 +175,14 @@ miri score dist/greet_arch-0.1.0-py3-none-any.whl
 miri score dist/greet_arch-0.1.0-py3-none-any.whl --format json -o report.json
 ```
 
-### The older layered pipeline
+### External tools
 
-`linter/validators/` holds the pipeline the checklist replaced. Its six layers (StandardWHL, ExternalTools,
-MIRICompliance, QualityAssessment, BestPractices and Changelog) are named in `linter/layers.py` and blended by layer
-weights in `linter/models/results.py`. `MIRILinter` in `linter/main.py` runs it, and `miri analyze-code --include-miri` is its user. The class and the
-flag are deprecated in 0.12.0 and removed in 0.14.0, and the pipeline goes with them.
-The layers call `linter/analyzers/`, which wrap flake8, mypy, coverage.py, radon and bandit, and the packaging
-tools' wrappers (twine, pyroma, pydistcheck, check-wheel-contents) in `features/analyze/engine/integrations/`, which
-`analyze-code` runs itself. Each carries on when its tool is missing. This pipeline does not decide conformance.
+`miri analyze-code` wraps the packaging tools twine, pyroma, pydistcheck and check-wheel-contents in
+`features/analyze/engine/integrations/`, and its service runs pylint, mypy, ruff, bandit and radon. Each carries on
+when its tool is missing. These tools do not decide conformance.
 
-The `rules/` engine that came before the checklist has been removed, together with the command it backed. Any
-reference to either is stale.
+The two engines that came before the checklist are gone: the `rules/` engine, and the layered linter in `linter/`
+that `MIRILinter` ran, which 0.14.0 removed. Any reference to either is stale.
 
 ## miri_framework
 
@@ -207,8 +203,8 @@ total weight (100), and the command that runs miri-py itself for the behavioural
 `miri_py` loads it (`_framework.py`).
 
 The framework never imports miri-py, and `scripts/import_direction_audit.py` enforces that in CI. Several modules in
-`src/miri_py/` are now re-export shims that keep older import paths working, among them `linter/scoring/`,
-`mcp/server.py` and most of `features/score/engine/`. New code imports from `miri_framework`.
+`src/miri_py/` are now re-export shims that keep older import paths working,
+among them most of `features/score/engine/`. New code imports from `miri_framework`.
 
 ## Agent surfaces
 

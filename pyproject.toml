@@ -4,7 +4,7 @@
 
 [project]
 name = "miri-py"
-version = "0.12.0"
+version = "0.14.0"
 description = "Python implementation tools for the MIRI Standard - CLI tools and libraries for creating agent-friendly packages"
 authors = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]
 maintainers = [{ name = "MIRI Standard Team", email = "miri@patitur.com" }]
@@ -456,6 +456,11 @@ advisory_sources = [
     { type = "osv-local", url = "https://github.com/miri-whl/miri-py/releases/latest/download/osv-advisories.zip" },
     { type = "osv", ecosystem = "PyPI", url = "https://api.osv.dev/v1/query", authoritative = false },
 ]
+
+# The changelog the wheel ships. `make changelog` writes it; the build adds
+# the stamp and leaves out any release newer than the version it builds.
+[tool.miri.changelog]
+source = "changelog.json"
 
 [tool.miri.agent-metadata]
 generate = true

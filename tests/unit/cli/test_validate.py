@@ -1,8 +1,8 @@
 """
 Tests for the CLI validate command.
 
-Tests validation command functionality, output formatting, auto-fixing,
-and various validation scopes.
+Tests validation command functionality, output formatting and the
+validation scopes.
 """
 
 import warnings
@@ -15,10 +15,6 @@ import pytest
 warnings.filterwarnings("ignore", message='install "ipywidgets" for Jupyter support')
 
 from miri_py.features.validate.cli.run import (
-    _apply_auto_fixes,
-    _apply_fix,
-    _can_auto_fix,
-    _detect_package_name,
     _output_json,
     _output_text,
     validate_command,
@@ -162,28 +158,6 @@ class TestValidateCommand:
         # Should have minimal console output in quiet mode
         assert mock_console.print.call_count <= 2
 
-    def test_validate_command_with_auto_fix(
-        self, mock_validator, mock_console, failing_validation_result
-    ):
-        """Test validation with auto-fix enabled."""
-        mock_validator.validate_project.return_value = failing_validation_result
-
-        with patch(
-            "miri_py.features.validate.cli.run._apply_auto_fixes"
-        ) as mock_apply_fixes:
-            mock_apply_fixes.return_value = True
-
-            result = validate_command(
-                fix_auto=True, project_path=Path("/test/project"), quiet=False
-            )
-
-            # Auto-fix should be attempted
-            mock_apply_fixes.assert_called_once()
-            # And attempting it must not turn a failing project into a
-            # passing exit code — the sibling quiet-mode test pins 0 for
-            # a compliant result, so this pins the other side.
-            assert result == 1
-
     def test_validate_command_json_output(
         self, mock_validator, mock_console, sample_validation_result
     ):
@@ -294,112 +268,3 @@ class TestOutputFormatting:
 
         assert payload["scope"] == "examples"
         assert payload["is_compliant"] == sample_result.is_compliant
-
-
-class TestAutoFixing:
-    """Test suite for auto-fixing functionality."""
-
-    def test_apply_auto_fixes_success(self):
-        """Test successful auto-fix application."""
-        failing_result = ValidationResult(
-            is_compliant=False,
-            compliance_level="partial",
-            errors=[
-                "Missing required field: description",
-                "Invalid format in setup.py",
-            ],
-            warnings=[],
-            suggestions=[],
-        )
-
-        with (
-            patch("miri_py.features.validate.cli.run._can_auto_fix", return_value=True),
-            patch("miri_py.features.validate.cli.run._apply_fix", return_value=True),
-            patch("miri_py.features.validate.cli.run.console") as mock_console,
-        ):
-            result = _apply_auto_fixes(Path("/test/project"), failing_result)
-
-            assert result >= 0  # Function returns number of fixes applied
-            assert mock_console.print.call_count >= 1
-
-    def test_apply_auto_fixes_no_fixable_errors(self):
-        """Test auto-fix when no errors are fixable."""
-        failing_result = ValidationResult(
-            is_compliant=False,
-            compliance_level="partial",
-            errors=["Complex structural error"],
-            warnings=[],
-            suggestions=[],
-        )
-
-        with (
-            patch(
-                "miri_py.features.validate.cli.run._can_auto_fix", return_value=False
-            ),
-            patch("miri_py.features.validate.cli.run.console"),
-        ):
-            result = _apply_auto_fixes(Path("/test/project"), failing_result)
-
-            assert result == 0  # Function returns 0 when no fixes applied
-
-    def test_can_auto_fix_detection(self):
-        """Test auto-fix capability detection."""
-        # Test fixable patterns based on actual code
-        assert _can_auto_fix("Missing examples/__init__.py")
-        assert _can_auto_fix("Missing docs/__init__.py")
-        assert _can_auto_fix("Invalid JSON in manifest.json")
-
-        # Test non-fixable errors
-        assert not _can_auto_fix("Complex dependency conflict")
-        assert not _can_auto_fix("Syntax error in source code")
-
-    def test_apply_fix_missing_field(self):
-        """Test fixing missing required fields."""
-
-        # Test that the function returns a boolean for any error
-        result = _apply_fix(Path("/tmp/test"), "Missing field: name")
-        assert isinstance(result, bool)
-
-    def test_apply_fix_missing_init_file(self):
-        """Test fixing missing __init__.py files."""
-
-        # Test that the function returns a boolean for __init__.py fixes
-        result = _apply_fix(Path("/tmp/test"), "Missing examples/__init__.py")
-        assert isinstance(result, bool)
-
-
-class TestUtilityFunctions:
-    """Test suite for utility functions."""
-
-    def test_detect_package_name_from_pyproject(self):
-        """Test package name detection from pyproject.toml."""
-        from miri_py.features.validate.cli.run import _detect_package_name
-
-        # Test that the function returns a string for any Path input
-        result = _detect_package_name(Path("/tmp/test-project"))
-        assert isinstance(result, str)
-        assert len(result) > 0
-
-    def test_detect_package_name_from_setup_py(self):
-        """Test package name detection from setup.py."""
-        from miri_py.features.validate.cli.run import _detect_package_name
-
-        # Test fallback behavior when files don't exist
-        result = _detect_package_name(Path("/nonexistent/path"))
-        assert result == "unknown_package"
-
-    def test_detect_package_name_logic(self):
-        """Test package name detection fallback logic."""
-        # Test the fallback to directory name when files don't exist
-        name = _detect_package_name(Path("/test/unknown-project"))
-        assert (
-            name == "unknown_package"
-        )  # This is what the actual function returns as fallback
-
-    # The three package-directory tests that sat here moved with their
-    # subject to tests/unit/core/test_package_layout.py. They asserted
-    # `result is None or isinstance(result, Path)` — true of any return
-    # value the signature permits — against a copy of a search that
-    # existed in four places and had already diverged. The new tests
-    # pin the policy instead, including the egg-info case that made one
-    # copy answer with `src` itself.

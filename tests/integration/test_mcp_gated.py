@@ -680,7 +680,7 @@ class TestAnalyzeCodeIsGated:
     """analyze_code runs the project's build, so it waits for a token (J1)."""
 
     def test_no_token_runs_no_project_code(self, marked: Path) -> None:
-        """The miri row would build the project; without a token nothing runs."""
+        """pyroma would build the project; without a token nothing runs."""
         before = _snapshot(marked)
 
         body = document(marked, "analyze_code", {"path": PROJECT})
@@ -691,18 +691,18 @@ class TestAnalyzeCodeIsGated:
         assert not (marked / PROJECT / "MARKER").exists()
 
     def test_the_plan_names_what_runs_project_code(self, marked: Path) -> None:
-        """The person sees which rows build the project before saying yes."""
+        """The person sees which tools build the project before saying yes."""
         before = _snapshot(marked)
 
         planned = _plan(marked, "plan_analyze_code", {"path": PROJECT})
 
         assert planned["dry_run"] is True
-        assert planned["runs_project_code"] == ["pyroma", "miri"]
+        assert planned["runs_project_code"] == ["pyroma"]
         assert _snapshot(marked) == before
 
     def test_the_token_runs_what_was_planned(self, marked: Path) -> None:
         """ruff alone reads the source; its run builds nothing."""
-        arguments = {"path": PROJECT, "tools": ["ruff"], "include_miri": False}
+        arguments = {"path": PROJECT, "tools": ["ruff"]}
         planned = _plan(marked, "plan_analyze_code", arguments)
         assert planned["runs_project_code"] == []
 
@@ -714,15 +714,15 @@ class TestAnalyzeCodeIsGated:
         assert ran["results"]["tools_run"] == ["ruff"]
         assert not (marked / PROJECT / "MARKER").exists()
 
-    def test_a_token_for_ruff_does_not_run_the_miri_row(self, marked: Path) -> None:
-        """The token binds include_miri, so it cannot be widened to the build."""
-        arguments = {"path": PROJECT, "tools": ["ruff"], "include_miri": False}
+    def test_a_token_for_ruff_does_not_run_pyroma(self, marked: Path) -> None:
+        """The token binds the tools, so it cannot be widened to the build."""
+        arguments = {"path": PROJECT, "tools": ["ruff"]}
         planned = _plan(marked, "plan_analyze_code", arguments)
 
         body = document(
             marked,
             "analyze_code",
-            {**arguments, "include_miri": True, "confirm": planned["confirm"]},
+            {**arguments, "tools": ["ruff", "pyroma"], "confirm": planned["confirm"]},
         )
 
         assert "other arguments" in body["error"]["message"]

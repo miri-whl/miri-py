@@ -20,72 +20,60 @@ from miri_framework.cli.deprecations import (  # noqa: F401
 )
 
 # A surface belongs here only while it is still advertised and its
-# removal is still ahead. The first three are advertised surfaces that do
-# nothing, found by the MCP readiness audit (F4); the fourth runs the old
-# layered linter (layout audit L1). Each shipped in a published release,
-# so MIRI-CLI-037 forbids dropping it outright: it is deprecated in 0.12.0
-# and goes in 0.14.0, the next minor release, since no 0.13.0 is planned
-# (MIRI-CLI-035).
-DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = (
-    # A stub since 0.2.0: it answers NOT_IMPLEMENTED whatever it is given.
-    # `generate` already rewrites every metadata document from source.
-    DeprecatedSurface(
+# removal is still ahead. MIRI-CLI-037 forbids dropping a published one
+# outright, so it waits here for at least one minor release
+# (MIRI-CLI-035) and moves to REMOVALS when it goes.
+DEPRECATIONS: Final[tuple[DeprecatedSurface, ...]] = ()
+
+# What earlier releases advertised and this one does not. The surfaces
+# 0.2.0 removed went without a deprecation cycle because they were stubs
+# that never did the thing they named; the grace period applies to every
+# surface since (see DEPRECATIONS).
+REMOVALS: Final[tuple[RemovedSurface, ...]] = (
+    # The four that 0.12.0 deprecated. Three did nothing, found by the MCP
+    # readiness audit (F4); the fourth ran the old layered linter (layout
+    # audit L1). There was no 0.13.0, so 0.14.0 is the next minor release.
+    RemovedSurface(
         surface="upgrade-metadata",
-        deprecated_since="0.12.0",
         removed_in="0.14.0",
         replacement="generate",
-    ),
-    # `doctor --fix` was stored and never read: it repaired nothing. The
-    # report already lists each problem with what to do about it.
-    DeprecatedSurface(
-        surface="doctor --fix",
         deprecated_since="0.12.0",
+        note="it was never implemented; `generate` rewrites every metadata "
+        "document from source",
+    ),
+    RemovedSurface(
+        surface="doctor --fix",
         removed_in="0.14.0",
         replacement="doctor",
-        kind=SurfaceKind.FLAG,
-        carrier="--fix",
-    ),
-    # `validate --fix-auto` matched error messages by their wording, and
-    # since #52 reworded them and made the `__init__.py` ones warnings,
-    # it has matched none: it printed "Applying automatic fixes" and wrote
-    # nothing. Every file it knew how to create, `init` already plans and
-    # creates, with --dry-run.
-    DeprecatedSurface(
-        surface="validate --fix-auto",
         deprecated_since="0.12.0",
+        note="it never repaired anything; the report lists each problem "
+        "with what to do about it",
+    ),
+    RemovedSurface(
+        surface="validate --fix-auto",
         removed_in="0.14.0",
         replacement="init",
-        kind=SurfaceKind.FLAG,
-        carrier="--fix-auto",
-    ),
-    # `analyze-code --include-miri`, on by default, adds a row scored by
-    # `MIRILinter`, the layered linter from before the standard numbered
-    # its checks. The command labels that row a vendor metric, not a MIRI
-    # Standard score; `score` runs the standard's checks. The linter goes
-    # with the flag, and the external tools' rows stay.
-    DeprecatedSurface(
-        surface="analyze-code --include-miri",
         deprecated_since="0.12.0",
+        note="it fixed nothing; `init` creates the missing scaffold files",
+    ),
+    # 0.12.0's warning told people to pass `--no-include-miri`, so a
+    # script may hold either spelling.
+    RemovedSurface(
+        surface="analyze-code --include-miri",
         removed_in="0.14.0",
         replacement="score",
-        kind=SurfaceKind.FLAG,
-        carrier="--include-miri",
+        deprecated_since="0.12.0",
+        note="the old linter's row is gone, so leave out --include-miri "
+        "and --no-include-miri; `score` runs the standard's checks",
+        also_spelled=("analyze-code --no-include-miri",),
     ),
-)
-
-# Surfaces 0.1.0 advertised that 0.2.0 removed. Recorded honestly: all
-# three were advertised stubs that never did the thing they named, which
-# is why they went without a deprecation cycle. The grace period applies
-# to working surfaces from 0.2.0 onward (see DEPRECATIONS).
-REMOVALS: Final[tuple[RemovedSurface, ...]] = (
     # Deprecated in 0.2.0 and removed in 0.7.0, the release it was
     # promised for. It was first promised for 0.3.0, which never
     # shipped, and re-dated once when the version line jumped to the
     # standard's — re-dating a second time would have made the date
     # meaningless, which is the failure MIRI-CLI-030 exists to catch.
-    # The `MIRILinter` library it drove is NOT removed: the deprecation
-    # named a CLI command, and the class stays exported from
-    # `miri_py.linter` for callers using it directly.
+    # The `MIRILinter` library it drove stayed importable until 0.14.0,
+    # because the deprecation named only the CLI command.
     RemovedSurface(
         surface="lint",
         removed_in="0.7.0",
@@ -141,7 +129,7 @@ def removal_for(surface: str) -> RemovedSurface | None:
     """The removal record for a surface an earlier release advertised.
 
     Args:
-        surface: The command name as invoked.
+        surface: The command as invoked, or the command and one flag.
 
     Returns:
         Its record, or None when the name was never a surface here.
@@ -183,7 +171,7 @@ def deprecation_warning(surface: str) -> str:
 
     Args:
         surface: The surface as the record names it, such as
-            ``"upgrade-metadata"`` or ``"doctor --fix"``.
+            ``"lint"`` or ``"doctor --fix"``.
 
     Returns:
         The warning line.

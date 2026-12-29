@@ -129,7 +129,14 @@ jobs:
           # 029, 031 (weight 3 each), 032 and 033 (2 each). The --execute
           # arm reads 99 for the same reason: 045's one point is now one
           # of 74.
-          PINS = {"report-default.json": (98, 64), "report-execute.json": (99, 74)}
+          # Back to 48 and 58 in 0.14.0, which deletes MIRILinter: with no
+          # @deprecated marker the wheel ships no guide, so the same six
+          # MUSTs have nothing to examine. The --execute arm reads 98
+          # because the one point is again one of 58.
+          # 48 -> 53 and 58 -> 63, still in 0.14.0: the wheel ships a
+          # changelog.json, so the two checks that read one with no
+          # previous release, 042 and 044, are assessed and pass.
+          PINS = {"report-default.json": (98, 53), "report-execute.json": (98, 63)}
           for path, (conformance, denominator) in PINS.items():
               with open(path, encoding="utf-8") as handle:
                   report = json.load(handle)
@@ -277,8 +284,7 @@ jobs:
       #
       # enum-no-str-alias: a `str` constant set to an enum member
       # (`DIR_DOCS: Final[str] = ProjectDirectory.DOCS`) drops the enum's
-      # type. New with the house rules; three of the seven are in
-      # `linter/`, which 0.14.0 deletes.
+      # type. New with the house rules.
       #
       # nested-if-in-loop, a warning: an `if` three deep inside a loop,
       # where inverting a condition and `continue` keeps the body flat
@@ -330,7 +336,7 @@ jobs:
       # trains the wrong reflex. Adding a fourth such annotation is what
       # broke the build; removing the class of them is the fix.
       - name: Index-position literals — at or below their pinned ceiling
-        run: poetry run python scripts/index_literal_audit.py --ceiling 32
+        run: poetry run python scripts/index_literal_audit.py --ceiling 31
 
       # The two gates below came from the type sweep
       # (docs/project/type-sweep/plan.md), as did the bare-container
@@ -347,7 +353,7 @@ jobs:
       # Ceilings that only fall. Each sweep step lowers them; 336 and 39
       # at T0 on 2026-12-23.
       - name: isinstance on Any or JsonValue — at or below the ceiling
-        run: poetry run python scripts/isinstance_audit.py --ceiling 130
+        run: poetry run python scripts/isinstance_audit.py --ceiling 118
 
       # CLAUDE.md states the ~700-line cap and says to split by
       # responsibility before crossing it. Nothing enforced it, so two
@@ -358,9 +364,9 @@ jobs:
         run: poetry run python scripts/file_size_audit.py --cap 700
 
       # Constants nobody imports, found by RESOLVING imports rather than
-      # matching names. Both constants packages declare `DIR_DOCS`,
-      # `FILE_EXT_JSON` and a dozen more, so a name-based sweep reports
-      # a dead constant as live because a different one shares its name.
+      # matching names. The old linter had a constants package that shared
+      # a dozen names with this one, so a name-based sweep reported a dead
+      # constant as live because a different one shares its name.
       # That false negative hid 40 of the 344 removed here. Pinned at
       # zero: a constant with no importer is either a rename that lost
       # its call site or a feature that left one behind.
@@ -431,7 +437,7 @@ jobs:
       # standard 0.10.0 adds MIRI-CLIX-001, and the conformance map can
       # count it as pinned only through a marker naming its id.
       - name: Check ids — every literal resolves; counts only fall
-        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 268
+        run: poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 267
 
       # Stage B: each check's verification is a rule file naming an
       # operator; `native` is the escape hatch. A check that was data

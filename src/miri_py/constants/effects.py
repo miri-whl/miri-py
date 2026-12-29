@@ -22,9 +22,8 @@ DESTRUCTIVE_FLAGS: Final[frozenset[str]] = frozenset(
     {"--execute", "--force", "--attest", "--subject"}
 )
 # `build` runs the project's own build backend on every run, which is
-# untrusted code whatever the flags say. So does `analyze-code`: its miri
-# row builds the project, and pyroma builds a source folder to read it
-# (features/analyze/service/plan.py). MIRI-CLI-040 counts running a
+# untrusted code whatever the flags say. So does `analyze-code`: pyroma
+# builds a source folder to read it (features/analyze/service/plan.py). MIRI-CLI-040 counts running a
 # project's build code as destructive, whatever the command writes.
 # `generate` runs no project code, but every run rewrites the
 # agent-metadata documents in place and deletes a withdrawn
@@ -36,7 +35,7 @@ DESTRUCTIVE_COMMANDS: Final[frozenset[str]] = frozenset(
 # Mutating flags write a file the command would not otherwise write:
 # `--output` on score, analyze-code and validate, and `mcp --log`.
 MUTATING_FLAGS: Final[frozenset[str]] = frozenset(
-    {"--fix-auto", "--force", "--attest", "--output", "--log"}
+    {"--force", "--attest", "--output", "--log"}
 )
 # Flags that write a file on one command only. `score --format pdf` and
 # `--format html` write the report to a file, named after the wheel when
@@ -46,16 +45,14 @@ MUTATING_FLAGS: Final[frozenset[str]] = frozenset(
 MUTATING_COMMAND_FLAGS: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
     {"score": frozenset({"--format"})}
 )
-# `upgrade-metadata` is not here: it is a deprecated stub that writes
-# nothing (it answers NOT_IMPLEMENTED), so calling it mutating overstated it.
 MUTATING_COMMANDS: Final[frozenset[str]] = frozenset({"init", "generate", "build"})
 
 # Reach (describe-v2's `open_world`, which MIRI-CLI-041 reads): a command
 # here reaches the network on its own. `check-update` asks GitHub for the
 # latest release. `build` runs `python -m build`, whose isolated
 # environment installs the build backend from the package index, and
-# `analyze-code` builds the project with `pip wheel`, which resolves from
-# the index too. `serve` answers tools that reach out (`check_update`,
+# `analyze-code` does too: pyroma falls back to an isolated build when the
+# backend isn't installed. `serve` answers tools that reach out (`check_update`,
 # `score` with `network`), and `conformance` runs the subject's own
 # `check-update`. `score --execute` blocks sockets in its child, so it
 # stays local.

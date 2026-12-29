@@ -153,6 +153,8 @@ class RemovedSurface(BaseModel):
             removal is history and stays in the changelog of the release
             that made it, but a live command answers for the name from
             then on, never the removal error.
+        also_spelled: Other names the same surface was invoked by, such as
+            the ``--no-`` form of a flag.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -163,6 +165,18 @@ class RemovedSurface(BaseModel):
     note: str = Field(default="")
     deprecated_since: str = Field(default="")
     reintroduced_in: str = Field(default="")
+    also_spelled: tuple[str, ...] = Field(default=())
+
+    def answers_to(self, surface: str) -> bool:
+        """Whether a name on the command line is this surface.
+
+        Args:
+            surface: A command, or a command and one of its flags.
+
+        Returns:
+            True for the surface's name or another spelling of it.
+        """
+        return surface == self.surface or surface in self.also_spelled
 
     def is_retired(self) -> bool:
         """Whether the name is still gone.
@@ -257,14 +271,15 @@ class DeprecationRecord(BaseModel):
         """The removal record for a surface an earlier release advertised.
 
         Args:
-            surface: The command name as invoked.
+            surface: The command as invoked, or the command and one flag,
+                such as ``"doctor --fix"``.
 
         Returns:
             Its record, or None when the name was never a surface here
             or a later release brought it back.
         """
         for entry in self.removals:
-            if entry.surface == surface and entry.is_retired():
+            if entry.answers_to(surface) and entry.is_retired():
                 return entry
         return None
 

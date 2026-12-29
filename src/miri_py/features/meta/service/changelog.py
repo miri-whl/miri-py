@@ -254,9 +254,8 @@ RELEASES: Final[tuple[Release, ...]] = (
             "which of them run the project's own build code, and runs "
             "nothing",
             "serve's plan_analyze_code tool: analyze_code runs project code "
-            "(its miri row builds a wheel, and pyroma builds the source "
-            "folder), so it now needs that plan tool's confirm token like "
-            "the other gated tools",
+            "(pyroma builds the source folder), so it now needs that plan "
+            "tool's confirm token like the other gated tools",
             "each release attaches a CycloneDX SBOM of what the wheel "
             "installs (miri_py-<version>.cdx.json) and osv-advisories.zip, "
             "an OSV archive of miri's own advisories; SHA256SUMS covers both",
@@ -317,8 +316,8 @@ RELEASES: Final[tuple[Release, ...]] = (
             "--dry-run, must warn on stderr and keep stdout to one JSON "
             "document; a run that exits non-zero without a warning is not "
             "judged, since it may not have reached the surface",
-            "serve --print-config --sandbox srt|docker prints the sandbox "
-            "profile the producer server runs under (read the project and "
+            "serve --sandbox srt|docker, given with --print-config, prints "
+            "the profile the producer server runs under (read the project and "
             "miri's install, write only the project and the temporary "
             "folder, the judge and the install read-only, and the network by "
             "command) in that runtime's form, with the client config that "
@@ -346,6 +345,13 @@ RELEASES: Final[tuple[Release, ...]] = (
             "changelog --json gives each release schema_version_change "
             "(from and to, or null) and exit_code_changes, the two categories "
             "of the standard's five it lacked",
+            "[tool.miri.changelog] source names the changelog a project keeps "
+            "in its repository, in the changelog-v1 shape. generate and build "
+            "check it, add the build's generated_at and write it to the "
+            "wheel's agent-metadata/changelog.json. Releases newer than the "
+            "version being built are left out, and a version with no entry "
+            "stops the run before anything is written",
+            "miri's own wheel ships changelog.json",
         ],
         schema_version_change=SchemaVersionChange(before="1", after="2"),
         changed=[
@@ -559,6 +565,46 @@ RELEASES: Final[tuple[Release, ...]] = (
             "(use PublishedTestDocument.doubles). In consume.brief, "
             "PATTERN_LEVELS and WARNING_MARKERS move from readers to "
             "published, and CHANGE_SECTIONS and BREAKING_SECTIONS to upgrades",
+            "analyze-code reports only the external tools. The row named "
+            "miri, from the old linter, is gone from its table, its JSON "
+            "and its average, so the average can differ from 0.12.0's for "
+            "the same project. The plan --dry-run prints and serve's "
+            "plan_analyze_code and analyze_code tools lose include_miri",
+            "a flag an earlier release had fails with FLAG_REMOVED, naming "
+            "the release and what replaced it, as a removed command does. "
+            "An argument with the name of a removed command no longer does: "
+            "validate lint, for a folder that isn't there, said the lint "
+            "command was removed",
+            "removed: miri_py.linter, the old layered linter, with "
+            "MIRILinter (deprecated in 0.12.0) and everything else in the "
+            "package. Use score_wheel, or miri score, which runs the "
+            "standard's checks",
+            "removed: the import paths 0.12.0 kept for modules that had moved: "
+            "miri_py.cli, miri_py.service, miri_py.mcp, miri_py.parsers, "
+            "miri_py.builders, miri_py.linter.checks, "
+            "miri_py.linter.integrations and the moved modules of "
+            "miri_py.core. Each feature is now in miri_py.features, and what "
+            "they share is in miri_py.core and miri_py.app. Run the CLI with "
+            "miri or python -m miri_py; python -m miri_py.cli.main no longer "
+            "works",
+            "removed: the constants only the old linter used: INFO_SUFFIXES, "
+            "VERSION_SEPARATOR, MIN_DISTRIBUTION_PARTS, FIELD_API_SURFACE, "
+            "FIELD_CLASSES, FIELD_FUNCTIONS and FIELD_CODE in "
+            "constants.metadata, MISSING_README, MISSING_LICENSE, "
+            "MISSING_PACKAGE_INIT and CRITICAL_ERROR_PHRASES in "
+            "constants.validation, EGG_INFO_SUFFIX in constants.files, and "
+            "ToolPresence in constants.mappings",
+        ],
+        removed=[
+            "upgrade-metadata (deprecated in 0.12.0) was never implemented; "
+            "use generate, which rewrites every metadata document",
+            "doctor --fix (deprecated in 0.12.0) never repaired anything; "
+            "the doctor report lists each problem with what to do about it",
+            "validate --fix-auto (deprecated in 0.12.0) fixed nothing; use "
+            "init, which creates the missing scaffold files",
+            "analyze-code --include-miri (deprecated in 0.12.0), and "
+            "--no-include-miri with it: the old linter's row is gone. Use "
+            "score, which runs the standard's checks",
         ],
     ),
 )

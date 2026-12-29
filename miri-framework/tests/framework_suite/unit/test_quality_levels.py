@@ -74,18 +74,6 @@ class TestBands:
             "Critical",
         ]
 
-    def test_this_scale_disagrees_with_the_others(self) -> None:
-        """A recorded discrepancy, not an accident.
-
-        `ComplianceLevel` bands at 90/75/50/25 and this at 90/75/60/40.
-        A package scoring 55 is Standard by one and Poor by the other.
-        """
-        from miri_py.linter.models.results import ComplianceLevel
-
-        assert {level.floor for level in ComplianceLevel} != {
-            level.floor for level in QualityLevel
-        }
-
 
 class TestRecommendationLimits:
     """The two counts above which advice is offered."""

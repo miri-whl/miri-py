@@ -45,7 +45,7 @@ from ..sections import SectionScore, section_scores
 
 # The two scores live in their own modules since this file reached the
 # 700-line cap: `conformance` and `health`. Every name stays importable
-# from here, the path every caller and the `linter/scoring/` shim use.
+# from here, the path every caller uses.
 from .conformance import ConformanceScore as ConformanceScore
 from .conformance import GradeBand as GradeBand
 from .conformance import Verdict as Verdict

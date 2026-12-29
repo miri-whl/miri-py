@@ -53,8 +53,8 @@ class ExternalTool:
 CORE_MODULES: Final[tuple[str, ...]] = (
     "miri_py.app",
     "miri_py.core",
-    "miri_py.linter",
     "miri_py.features.generate",
+    "miri_py.features.score",
 )
 
 # `tomli` was listed here as optional "TOML support (Python < 3.11)".

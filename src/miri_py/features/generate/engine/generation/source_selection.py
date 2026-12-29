@@ -45,10 +45,9 @@ SOURCE_GLOB: Final[str] = "*.py"
 #: fnmatch's `*` crosses directory separators.
 #:
 #: They are DECLARED rather than quietly applied because the heuristic
-#: is not always right about us: `linter/analyzers/findings/
-#: test_coverage.py` is production code named after what it measures,
-#: and it was the last thing missing from our own index when
-#: MIRI-PY-036 gained its reverse direction. A producer reading
+#: is not always right: a `test_coverage.py` can be production code
+#: named after what it measures, and one was the last thing missing from
+#: our own index when MIRI-PY-036 gained its reverse direction. A producer reading
 #: `surface_scope` can now see why a symbol is absent.
 TEST_EXCLUSION_PATTERNS: Final[tuple[str, ...]] = (
     f"{TEST_FILE_PREFIX}*.py",

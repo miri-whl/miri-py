@@ -35,8 +35,6 @@ pytestmark = [pytest.mark.slow]
 
 
 # Commands `--describe` marks mutating; every one must offer a preview.
-# `upgrade-metadata` left the list in 0.12.0: it is a deprecated stub that
-# writes nothing, so marking it mutating overstated it.
 MUTATING_COMMANDS = ("init", "generate", "build")
 
 
@@ -102,15 +100,6 @@ class TestStructuredErrors:
         silently coerced one.
         """
         result = runner.invoke(miri, ["consume", "miri_py", "--task", "9.9", "--json"])
-        assert result.exit_code != 0
-
-    @pytest.mark.conformance("MIRI-CLI-013")
-    def test_an_unimplemented_surface_answers_with_a_code(self, runner, tmp_path):
-        """A stub reports NOT_IMPLEMENTED, never an empty success."""
-        result = runner.invoke(miri, ["upgrade-metadata", str(tmp_path), "--json"])
-        payload = json.loads(result.stdout)
-        assert payload["ok"] is False
-        assert payload["error"]["code"] == "NOT_IMPLEMENTED"
         assert result.exit_code != 0
 
     @pytest.mark.conformance("MIRI-CLI-013")

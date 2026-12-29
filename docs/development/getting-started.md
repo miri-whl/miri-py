@@ -110,13 +110,8 @@ The strict build fails on any broken internal link.
 miri-py/
 ├── src/miri_py/
 │   ├── app/              # the miri group (cli.py) and miri serve; commands live in features/
-│   ├── core/             # generation, validation and templating
-│   ├── parsers/          # AST analysis of source
-│   ├── builders/         # the agent-metadata documents
-│   ├── linter/           # miri score: checks/, validators/, analyzers/, integrations/
-│   ├── mcp/              # the MCP context provider behind miri mcp
-│   ├── consume/          # re-exports miri_framework.consume (miri consume)
-│   ├── integration/      # re-exports miri_framework.integration (miri trigger)
+│   ├── core/             # what every feature shares
+│   ├── features/         # one package per command: score/, generate/, build/, consume/, ...
 │   ├── schemas/          # vendored copies of the standard's JSON Schemas
 │   ├── constants/        # typed constants (no literals in code)
 │   └── agent-metadata/   # miri-py's own metadata

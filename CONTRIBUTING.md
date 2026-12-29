@@ -39,11 +39,12 @@ The full check set that CI runs is `make ci`.
 
 ## Check implementations
 
-The conformance checks under `src/miri_py/linter/checks/` implement the
-committee-owned definitions vendored in `checks/data/*.yaml`. Those YAML
-files mirror the [miri-standard](https://github.com/miri-whl/miri-standard)
-repository verbatim and must not be edited here — propose definition
-changes upstream, then re-sync the mirror.
+The conformance checks under `src/miri_py/features/score/engine/` implement
+the committee-owned definitions. Those ship in the standard's own
+`miri_standard_checks` package, which `make sync-checks` pins. Propose
+definition changes in the
+[miri-standard](https://github.com/miri-whl/miri-standard) repository, then
+sync the new release here.
 
 ## Submitting changes
 

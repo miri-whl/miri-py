@@ -21,6 +21,7 @@ from ....constants.mappings import DocumentsWritten
 from ....constants.metadata import (
     AGENT_METADATA_DIR,
     DIST_INFO_SUFFIX,
+    MIRI_CHANGELOG_FILE,
     SITE_PACKAGES_DIR,
 )
 from ....core.deprecation_scanner import deprecations_for_migration_guide
@@ -28,6 +29,7 @@ from ....core.json_types import JsonObject
 from ....core.lifecycle import DocumentIdentity
 from ....core.package_layout import find_package_directory
 from ....core.pyproject import PyprojectDocument
+from .builders.changelog_builder import ChangelogForWheel, ChangelogSource
 from .builders.lifecycle_builder import LifecycleBuilder
 from .builders.manifest_builder import ManifestBuilder
 from .builders.migration_builder import (
@@ -225,6 +227,10 @@ class MetadataGenerator(DocumentGeneration):
 
         Returns:
             The planned documents.
+
+        Raises:
+            ChangelogSourceError: When the project names a changelog that
+                can't ship, so nothing is written first.
         """
         planned: list[PlannedDocument] = []
 
@@ -300,6 +306,10 @@ class MetadataGenerator(DocumentGeneration):
                 PlannedAction.WRITE,
                 f"derived from the @deprecated markers ({markers})",
             )
+
+        changelog = self.declared_changelog()
+        if changelog is not None:
+            add(MIRI_CHANGELOG_FILE, PlannedAction.WRITE, changelog.reason())
 
         add("README.md", PlannedAction.WRITE, "always regenerated")
         return tuple(planned)
@@ -389,6 +399,7 @@ class MetadataGenerator(DocumentGeneration):
             "api-graph.json": self.generate_api_graph,
             "lifecycle.json": self.generate_lifecycle,
             "migration-guide.json": self.generate_migration_guide,
+            MIRI_CHANGELOG_FILE: self.generate_changelog,
             DISCOVERY_MODULE: self.generate_discovery_module,
             PACKAGE_INIT: self.add_discovery_import,
             "README.md": self.generate_agent_readme,
@@ -456,6 +467,34 @@ class MetadataGenerator(DocumentGeneration):
             ),
         )
         atomic_write_json(path, guide)
+
+    def declared_changelog(self) -> ChangelogForWheel | None:
+        """What this version ships of the changelog the project declares.
+
+        Returns:
+            It, or None when `[tool.miri.changelog]` isn't there.
+
+        Raises:
+            ChangelogSourceError: When the changelog can't ship.
+        """
+        source = ChangelogSource.declared_in(
+            self.project_path, self.output_dir / MIRI_CHANGELOG_FILE
+        )
+        if source is None:
+            return None
+        version = read_package_info(self.package_dir, self.project_path).version
+        return source.for_version(version)
+
+    def generate_changelog(self) -> None:
+        """Write the project's own changelog.json, stamped with this build.
+
+        Raises:
+            ChangelogSourceError: When the changelog can't ship.
+        """
+        changelog = self.declared_changelog()
+        if changelog is None:
+            return
+        atomic_write_json(self.output_dir / MIRI_CHANGELOG_FILE, changelog.document())
 
     def derived_deprecations(self) -> list[JsonObject]:
         """The guide's deprecations, as the package's markers declare them.

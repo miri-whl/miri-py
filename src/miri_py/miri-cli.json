@@ -3,6 +3,37 @@
   "removed_surfaces": [
     {
       "argv": [
+        "upgrade-metadata"
+      ],
+      "removed_in": "0.14.0",
+      "replacement": "generate"
+    },
+    {
+      "argv": [
+        "doctor",
+        "--fix"
+      ],
+      "removed_in": "0.14.0",
+      "replacement": "doctor"
+    },
+    {
+      "argv": [
+        "validate",
+        "--fix-auto"
+      ],
+      "removed_in": "0.14.0",
+      "replacement": "init"
+    },
+    {
+      "argv": [
+        "analyze-code",
+        "--include-miri"
+      ],
+      "removed_in": "0.14.0",
+      "replacement": "score"
+    },
+    {
+      "argv": [
         "lint"
       ],
       "removed_in": "0.7.0",

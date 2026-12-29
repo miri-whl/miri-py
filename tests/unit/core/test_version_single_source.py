@@ -77,10 +77,7 @@ class TestOnlyOnePlace:
         Historical records are exempt and deliberately so: a changelog
         entry and a deprecation record state what was true of a past
         release, and bumping to 0.5.0 must not rewrite "deprecated since
-        0.2.0". `upgrade_cmd` used to carry a stale `--target-version`
-        default naming the standard's version; it now resolves from the
-        vendored provenance instead, so it holds no literal and needs no
-        exemption.
+        0.2.0".
         """
         historical = {
             "src/miri_py/core/deprecations.py",

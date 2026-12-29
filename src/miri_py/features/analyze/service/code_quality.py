@@ -12,7 +12,6 @@ import json
 import logging
 import re
 import subprocess
-import warnings
 from collections.abc import Callable, Sequence
 from enum import StrEnum
 from pathlib import Path
@@ -37,7 +36,6 @@ from .report import (
     PERFECT_SCORE,
     AnalysisReport,
     BanditReport,
-    MiriReport,
     MypyReport,
     PylintReport,
     RadonReport,
@@ -91,9 +89,6 @@ ToolRunner: TypeAlias = Callable[[Path, int], ToolReport]
 
 
 # radon's complexity command, asked for JSON.
-# What the MIRI analysis is recorded under in the report.
-MIRI_TOOL_NAME: Final[str] = "miri"
-
 RADON_COMMAND: Final[str] = "radon"
 RADON_SUBCOMMAND: Final[str] = "cc"
 RADON_JSON_FLAG: Final[str] = "-j"
@@ -134,7 +129,6 @@ class CodeQualityAnalyzer:
         self,
         package_path: Path,
         tools: Sequence[QualityTool] = (),
-        include_miri: bool = True,
         timeout: int = DEFAULT_TOOL_TIMEOUT_SECONDS,
         progress: ProgressSink | None = None,
     ) -> AnalysisReport:
@@ -143,7 +137,6 @@ class CodeQualityAnalyzer:
         Args:
             package_path: The package to analyse.
             tools: Which tools to run; every tool when empty.
-            include_miri: Whether to add the MIRI analysis.
             timeout: Seconds each tool is given.
             progress: Where to report each tool as it starts.
 
@@ -167,9 +160,6 @@ class CodeQualityAnalyzer:
             )
             report.record(tool.value, self._run_one(tool, package_path, timeout))
         sink.update(task, completed=len(available))
-
-        if include_miri:
-            report.record(MIRI_TOOL_NAME, self._run_miri_analysis(package_path))
 
         report.summarise()
         report.timestamp = utc_stamp()
@@ -429,26 +419,6 @@ class CodeQualityAnalyzer:
         return ToolReport.from_outcome(
             run_tool(pydistcheck.PyDistCheckIntegration(), package_path)
         )
-
-    def _run_miri_analysis(self, package_path: Path) -> ToolReport:
-        """Run MIRI-specific analysis."""
-        from ....linter.main import MIRILinter
-
-        # Only the lint run is guarded. Building the report from its
-        # result is ours, and a rejected field here is not "the linter
-        # failed": it reaches `_run_one`, which names the error under
-        # `--verbose` instead of attributing it to the tool.
-        try:
-            # The class is deprecated (PEP 702), and the command already
-            # says so on stderr; the runtime warning would say it twice.
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", DeprecationWarning)
-                linter = MIRILinter()
-            result = linter.lint_package(package_path, profile="standard")
-        except Exception as error:
-            return ToolReport(status=ToolStatus.ERROR, error=str(error))
-
-        return MiriReport.from_lint(result)
 
 
 def _bandit_output(stdout: str) -> BanditOutput:

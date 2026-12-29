@@ -3,8 +3,6 @@
 from enum import Enum, StrEnum
 from typing import Final
 
-from .files import EGG_INFO_SUFFIX
-
 # MIRI Standard Files
 # The directory the standard requires metadata to live in. Declared here
 # rather than beside its consumers: it was already spelled in
@@ -32,14 +30,6 @@ RESERVED_DATA_DIRS: Final[tuple[str, ...]] = (
 SITE_PACKAGES_DIR: Final[str] = "site-packages"
 DIST_INFO_SUFFIX: Final[str] = ".dist-info"
 
-# Either suffix marks a metadata directory.
-INFO_SUFFIXES: Final[tuple[str, ...]] = (DIST_INFO_SUFFIX, EGG_INFO_SUFFIX)
-
-# A metadata directory is named `<distribution>-<version>`, so a
-# well-formed one splits into at least these two parts.
-VERSION_SEPARATOR: Final[str] = "-"
-MIN_DISTRIBUTION_PARTS: Final[int] = 2
-
 # What a version reads as when no metadata directory declared one.
 VERSION_UNKNOWN: Final[str] = "unknown"
 
@@ -47,6 +37,7 @@ MIRI_MANIFEST_FILE: Final[str] = "sdk-manifest.json"
 MIRI_PATTERNS_FILE: Final[str] = "usage-patterns.json"
 MIRI_MIGRATION_FILE: Final[str] = "migration-guide.json"
 MIRI_API_GRAPH_FILE: Final[str] = "api-graph.json"
+MIRI_CHANGELOG_FILE: Final[str] = "changelog.json"
 
 
 class MetadataDocument(Enum):
@@ -102,18 +93,9 @@ class MetadataDocument(Enum):
 FIELD_NAME: Final[str] = "name"
 FIELD_DESCRIPTION: Final[str] = "description"
 
-FIELD_API_SURFACE: Final[str] = "api_surface"
-
 # Pattern Fields
 FIELD_PATTERNS: Final[str] = "patterns"
 FIELD_EXAMPLES: Final[str] = "examples"
-
-
-FIELD_CLASSES: Final[str] = "classes"
-FIELD_FUNCTIONS: Final[str] = "functions"
-
-# Example Fields
-FIELD_CODE: Final[str] = "code"
 
 
 class CodeComplexityLevel(StrEnum):

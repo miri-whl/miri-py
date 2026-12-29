@@ -9,7 +9,6 @@ from rich.panel import Panel
 from miri_framework.cli.context import MIRIContext
 from miri_framework.cli.output import json_output_option
 
-from ....core.deprecations import deprecation_warning
 from .run import validate_command as original_validate
 
 
@@ -17,12 +16,6 @@ from .run import validate_command as original_validate
 @click.argument("package_path", type=click.Path(exists=True, path_type=Path))
 @click.option("--strict", is_flag=True, help="Use strict validation mode")
 @click.option("--output", "-o", type=click.Path(path_type=Path), help="Output file")
-@click.option(
-    "--fix-auto",
-    is_flag=True,
-    help="Deprecated: it has fixed nothing since the validator's messages "
-    "changed. Run `miri init` to create the missing scaffold files.",
-)
 @json_output_option
 @click.pass_context
 def validate(
@@ -30,7 +23,6 @@ def validate(
     package_path: Path,
     strict: bool,
     output: Path | None,
-    fix_auto: bool,
 ) -> bool:
     """✅ Validate package structure and metadata.
 
@@ -53,8 +45,6 @@ def validate(
     miri_ctx = MIRIContext.of(ctx)
     console = miri_ctx.console
     json_mode = miri_ctx.json_output
-    if fix_auto:
-        click.echo(deprecation_warning("validate --fix-auto"), err=True)
 
     if not miri_ctx.quiet and not json_mode:
         console.print(
@@ -74,7 +64,6 @@ def validate(
         exit_code = original_validate(
             strict=strict,
             output="json" if json_mode else "text",
-            fix_auto=fix_auto,
             project_path=package_path,
             verbose=miri_ctx.verbose,
             quiet=miri_ctx.quiet or json_mode,

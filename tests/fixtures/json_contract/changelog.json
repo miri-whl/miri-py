@@ -101,7 +101,7 @@
         "exit_code_changes": []
       },
       {
-        "version": "<PACKAGE_VERSION>",
+        "version": "0.12.0",
         "added": [
           "serve (the producer MCP server: one project's read commands as tools, over stdio; needs the mcp extra). The name was a stub that 0.2.0 removed, and now does what it promised",
           "the mcp extra (the MCP SDK, for serve)",
@@ -142,26 +142,26 @@
         "deprecated": [
           {
             "surface": "upgrade-metadata",
-            "deprecated_since": "<PACKAGE_VERSION>",
-            "removed_in": "0.14.0",
+            "deprecated_since": "0.12.0",
+            "removed_in": "<PACKAGE_VERSION>",
             "replacement": "generate"
           },
           {
             "surface": "doctor --fix",
-            "deprecated_since": "<PACKAGE_VERSION>",
-            "removed_in": "0.14.0",
+            "deprecated_since": "0.12.0",
+            "removed_in": "<PACKAGE_VERSION>",
             "replacement": "doctor"
           },
           {
             "surface": "validate --fix-auto",
-            "deprecated_since": "<PACKAGE_VERSION>",
-            "removed_in": "0.14.0",
+            "deprecated_since": "0.12.0",
+            "removed_in": "<PACKAGE_VERSION>",
             "replacement": "init"
           },
           {
             "surface": "analyze-code --include-miri",
-            "deprecated_since": "<PACKAGE_VERSION>",
-            "removed_in": "0.14.0",
+            "deprecated_since": "0.12.0",
+            "removed_in": "<PACKAGE_VERSION>",
             "replacement": "score"
           }
         ],
@@ -170,13 +170,13 @@
         "exit_code_changes": []
       },
       {
-        "version": "0.14.0",
+        "version": "<PACKAGE_VERSION>",
         "added": [
           "conformance --subject runs the cli family against another program, given as one command line. A rule picks the commands it calls from that program's --describe: a command marked mutating runs only with --help, and a read-only one may also get an option no CLI has, which its parser refuses before doing any work",
           "conformance --declarations names the subject's miri-cli.json, and --subject alone reads the one in the current folder: the error codes the program adds to the standard's five, and the surfaces it removed. The file's JSON Schema ships as miri_framework/operators/miri-cli-v1.json, and miri ships its own miri-cli.json",
           "the conformance report's subject field: the command line judged, or null when miri judges itself. A check whose condition does not apply, such as removed surfaces when none is declared, counts as covered, and the summary shows how many",
           "analyze-code --dry-run lists the tools a run would use, and which of them run the project's own build code, and runs nothing",
-          "serve's plan_analyze_code tool: analyze_code runs project code (its miri row builds a wheel, and pyroma builds the source folder), so it now needs that plan tool's confirm token like the other gated tools",
+          "serve's plan_analyze_code tool: analyze_code runs project code (pyroma builds the source folder), so it now needs that plan tool's confirm token like the other gated tools",
           "each release attaches a CycloneDX SBOM of what the wheel installs (miri_py-<version>.cdx.json) and osv-advisories.zip, an OSV archive of miri's own advisories; SHA256SUMS covers both",
           "[tool.miri.lifecycle] artifact_kind = \"tool\" marks a wheel that ships no import API; generate writes it to lifecycle.json, and score excludes such a wheel from the five checks the standard says judge a library (the sdk manifest, usage patterns, the quickstart, runnable examples and the discovery API), naming the reason. A wheel that declares nothing is a library",
           "a declared purl may carry {version}, which generate replaces with the release version, so the purl is written once",
@@ -188,12 +188,14 @@
           "conformance judges three more identity checks: a deprecated or end-of-life CLI names its successor, a private CLI declares an advisory source besides public OSV, and a CLI distributed from its repository (pkg:generic with repository_url) carries its module list or names an SBOM for the release. With --network the judge fetches that SBOM and checks that it is CycloneDX or SPDX for the release; a token from GH_TOKEN or GITHUB_TOKEN goes to api.github.com only. A 404 the judge can't trust, such as GitHub's to a request without a token, forfeits the check",
           "conformance judges three more update checks. Behind the network trap, check-update --json must exit 0 with update_available null; a definite answer the trap saw no request for is a forfeit, since the client may have bypassed the proxy. No command declared safe may reach the update host or print update text when run bare. With --network, the judge asks the authoritative advisory sources itself, and a record covering the running version must make urgency security and be listed",
           "conformance judges the four lifecycle checks, which had no rule. Each surface changelog --json deprecates, and --describe still declares, must carry a lifecycle block saying deprecated. Each such block needs deprecated_since, and removed_in or a replacement. Each replacement, and each command a removal error suggests in backticks, must name a live surface in --describe. Each deprecated surface, run with --json bare or with its --dry-run, must warn on stderr and keep stdout to one JSON document; a run that exits non-zero without a warning is not judged, since it may not have reached the surface",
-          "serve --print-config --sandbox srt|docker prints the sandbox profile the producer server runs under (read the project and miri's install, write only the project and the temporary folder, the judge and the install read-only, and the network by command) in that runtime's form, with the client config that starts the server inside it",
+          "serve --sandbox srt|docker, given with --print-config, prints the profile the producer server runs under (read the project and miri's install, write only the project and the temporary folder, the judge and the install read-only, and the network by command) in that runtime's form, with the client config that starts the server inside it",
           "conformance --profile core runs and counts only the cli checks the standard names Miri Core (001 to 024 and 039 to 043), and grades conforming, non-conforming or undetermined, with no band. The report states its profile",
           "conformance --fail-on-undetermined exits 1 when the grade is undetermined, so the exit code alone can carry a gate",
           "the conformance report's accepted_codes: the subject's own error codes the run accepted, read from a describe-v2 document or from miri-cli.json, with that file's path",
           "conformance judges the history checks with --previous: changelog --since the previous release names each surface added, removed or deprecated since and any schema_version bump; a removed surface was deprecated in the previous release, at least one minor release before, and in an earlier changelog entry; and each deprecated surface is in the deprecated list of the release its deprecated_since names. It also judges that no command waits for input with stdin closed, running each command --describe declares safe bare and each that declares --dry-run with it. A command --describe says calls a model never runs, not even with --dry-run",
-          "changelog --json gives each release schema_version_change (from and to, or null) and exit_code_changes, the two categories of the standard's five it lacked"
+          "changelog --json gives each release schema_version_change (from and to, or null) and exit_code_changes, the two categories of the standard's five it lacked",
+          "[tool.miri.changelog] source names the changelog a project keeps in its repository, in the changelog-v1 shape. generate and build check it, add the build's generated_at and write it to the wheel's agent-metadata/changelog.json. Releases newer than the version being built are left out, and a version with no entry stops the run before anything is written",
+          "miri's own wheel ships changelog.json"
         ],
         "changed": [
           "errors use the standard's code where one of its five covers the failure: USAGE_ERROR and INVALID_PACKAGE_PATH are published as VALIDATION, EXECUTE_NOT_CONFIRMED as CONFIRMATION_REQUIRED, SURFACE_REMOVED as FLAG_REMOVED, and BUSY and UPDATE_CHECK_UNAVAILABLE as TRANSIENT. Each envelope carries the old name as legacy_code, which the next minor release drops",
@@ -244,10 +246,20 @@
           "miri_framework loses, unused: ConsumptionBrief.skipped_steps, PointerDisposition.is_confined, RetrievalMode.is_scoped, Vehicle.is_served, CheckTarget.package_dir, EventKind.is_required, DocumentEnvelope.identity_is_disputed, Site.unplaced, SubstanceMetrics.headline and ScoringMethodInfo.as_document",
           "miri_py also loses names its own code no longer needs: DIR_EXAMPLES and DIR_TEMPLATES in constants.files (use ProjectDirectory.EXAMPLES and ProjectDirectory.TEMPLATES), EXAMPLES_DIR_NAME in features.build.engine, the DETAIL_ constants of features.build.service (FailureDetails reads and writes those keys), report_for in features.analyze.service.report (use ToolReport.from_outcome), FIELD_COMPLEXITY in features.analyze.service.code_quality, with_derived_deprecations in the migration builder (use GuideOnDisk.with_deprecations), the FIELD_ constants of core.mcp.confirm, and VERSIONS_FIELD and NESTED_SHAPE_FIELDS in the score checks",
           "an outcome or a violation may carry the id of any check family, as a check's definition may; the MCP and GEN families were refused. miri_framework.engine loses CHECK_ID_FIELD, SCHEMA_KEY_PATTERN and SCHEMA_KEY_PROPERTIES, which read a schema it no longer ships, and the unused KEY_ARGUMENTS, KEY_BINDING, KEY_CHECK, KEY_DOCUMENT, KEY_OPERATOR, KEY_OPERATORS, KEY_REQUIRED, KEY_RULE and KEY_SCHEMA. miri_framework.constants loses DATA_DIR_NAME and SCHEMA_FILENAME, which only that schema's reader used",
-          "miri_framework also loses names its own code no longer needs: the KEY_ constants of operators.cli and operators.mcp, seven KEY_ constants of engine.rules (method, tool, argv, stdin, expect, command and each), PRIMARY_CLASSES_KEY in mcp.documents, and in consume.brief the _KEY constants, GUIDE_SECTIONS, ITEM_TEXT_KEYS, TestDoublesDocument and declared_test_doubles (use PublishedTestDocument.doubles). In consume.brief, PATTERN_LEVELS and WARNING_MARKERS move from readers to published, and CHANGE_SECTIONS and BREAKING_SECTIONS to upgrades"
+          "miri_framework also loses names its own code no longer needs: the KEY_ constants of operators.cli and operators.mcp, seven KEY_ constants of engine.rules (method, tool, argv, stdin, expect, command and each), PRIMARY_CLASSES_KEY in mcp.documents, and in consume.brief the _KEY constants, GUIDE_SECTIONS, ITEM_TEXT_KEYS, TestDoublesDocument and declared_test_doubles (use PublishedTestDocument.doubles). In consume.brief, PATTERN_LEVELS and WARNING_MARKERS move from readers to published, and CHANGE_SECTIONS and BREAKING_SECTIONS to upgrades",
+          "analyze-code reports only the external tools. The row named miri, from the old linter, is gone from its table, its JSON and its average, so the average can differ from 0.12.0's for the same project. The plan --dry-run prints and serve's plan_analyze_code and analyze_code tools lose include_miri",
+          "a flag an earlier release had fails with FLAG_REMOVED, naming the release and what replaced it, as a removed command does. An argument with the name of a removed command no longer does: validate lint, for a folder that isn't there, said the lint command was removed",
+          "removed: miri_py.linter, the old layered linter, with MIRILinter (deprecated in 0.12.0) and everything else in the package. Use score_wheel, or miri score, which runs the standard's checks",
+          "removed: the import paths 0.12.0 kept for modules that had moved: miri_py.cli, miri_py.service, miri_py.mcp, miri_py.parsers, miri_py.builders, miri_py.linter.checks, miri_py.linter.integrations and the moved modules of miri_py.core. Each feature is now in miri_py.features, and what they share is in miri_py.core and miri_py.app. Run the CLI with miri or python -m miri_py; python -m miri_py.cli.main no longer works",
+          "removed: the constants only the old linter used: INFO_SUFFIXES, VERSION_SEPARATOR, MIN_DISTRIBUTION_PARTS, FIELD_API_SURFACE, FIELD_CLASSES, FIELD_FUNCTIONS and FIELD_CODE in constants.metadata, MISSING_README, MISSING_LICENSE, MISSING_PACKAGE_INIT and CRITICAL_ERROR_PHRASES in constants.validation, EGG_INFO_SUFFIX in constants.files, and ToolPresence in constants.mappings"
         ],
         "deprecated": [],
-        "removed": [],
+        "removed": [
+          "upgrade-metadata (deprecated in 0.12.0) was never implemented; use generate, which rewrites every metadata document",
+          "doctor --fix (deprecated in 0.12.0) never repaired anything; the doctor report lists each problem with what to do about it",
+          "validate --fix-auto (deprecated in 0.12.0) fixed nothing; use init, which creates the missing scaffold files",
+          "analyze-code --include-miri (deprecated in 0.12.0), and --no-include-miri with it: the old linter's row is gone. Use score, which runs the standard's checks"
+        ],
         "schema_version_change": {
           "from": "1",
           "to": "2"

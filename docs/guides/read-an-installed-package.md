@@ -324,8 +324,8 @@ What the newest releases say changed
 The items are relayed verbatim, which §3.2 requires. If a publisher's own extraction
 flattened each bullet to its label, you will see a list of labels: that is their
 document saying little, and seeing it is better than a count that hides it. miri does
-not generate `changelog.json`; `miri generate` writes the manifest, api-graph,
-lifecycle, migration guide and usage patterns, and the changelog is the publisher's own.
+not write the changelog's entries: they are the publisher's own, and `miri generate` only
+checks the file the publisher names and stamps it.
 
 ## Read it as a machine
 

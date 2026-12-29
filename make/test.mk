@@ -151,12 +151,12 @@ setup-test-env: ## Set up test environment
 audits: ## Run the CI audit gates with CI's ceilings
 	poetry run house-rules check
 	poetry run basedpyright
-	poetry run python scripts/isinstance_audit.py --ceiling 130
-	poetry run python scripts/index_literal_audit.py --ceiling 32
+	poetry run python scripts/isinstance_audit.py --ceiling 118
+	poetry run python scripts/index_literal_audit.py --ceiling 31
 	poetry run python scripts/dead_constant_audit.py --ceiling
 	poetry run python scripts/declarative_audit.py --floor 49
 	poetry run python scripts/file_size_audit.py --cap 700
-	poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 268
+	poetry run python scripts/check_id_audit.py --ceiling-src 0 --ceiling-tests 267
 	poetry run python scripts/import_direction_audit.py
 	poetry run python scripts/conformance_map_audit.py
 	@echo "audits: all CI gates pass"

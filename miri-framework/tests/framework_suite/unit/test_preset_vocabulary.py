@@ -1,12 +1,12 @@
 """The preset names and `ScoringPreset` are one vocabulary.
 
-`linter/constants/scoring.py` spells all nine of the factory's presets a
+`scoring/presets.py` spells all nine of the factory's presets a
 second time — three as `SCORING_METHOD_*` constants and six as keys of
 `PRESET_DISPLAY_NAMES` — and that file's own comment recorded the risk:
 the keys "had to match the factory's preset table with nothing checking
 that they did".
 
-They cannot be taken from the enum directly. `linter/scoring/__init__.py`
+They cannot be taken from the enum directly. `scoring/__init__.py`
 imports the factory, which imports that constants module, so reaching
 `..scoring.base` from there closes an import cycle — mypy does not see
 it, the interpreter does immediately. So the agreement is enforced here,

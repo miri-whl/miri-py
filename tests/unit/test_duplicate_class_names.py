@@ -1,7 +1,7 @@
 """Two classes of one name is two classes.
 
-`BanditIssue` was defined in `models/layers.py` and again in
-`analyzers/findings/documents.py`. Both were live on one call path, and
+`BanditIssue` was once defined in two modules of the old linter, which
+0.14.0 deleted. Both were live on one call path, and
 because pydantic compares by class identity the second was rejected as
 "not a BanditIssue" by a field annotated `BanditIssue`. An empty list
 validated, so it only failed where bandit was installed and reported
@@ -37,20 +37,6 @@ KNOWN_DUPLICATES: dict[str, set[str]] = {
     "SkipReason": {
         "miri_framework/consume/vocabulary.py",
         "miri_py/features/score/engine/findings.py",
-    },
-    "ComplianceLevel": {
-        "miri_py/constants/validation.py",
-        "miri_py/linter/models/results.py",
-    },
-    # The legacy linter's models beside the generator's. Recorded in the
-    # encapsulation audit; not merged because both are published.
-    "PackageInfo": {
-        "miri_py/core/models.py",
-        "miri_py/linter/models/results.py",
-    },
-    "ValidationResult": {
-        "miri_py/core/models.py",
-        "miri_py/linter/models/results.py",
     },
     "CodeComplexity": {
         "miri_py/core/models.py",

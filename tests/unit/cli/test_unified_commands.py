@@ -117,12 +117,6 @@ class TestUnifiedCLICommands:
             result = self.runner.invoke(miri, [removed, "--help"])
             assert result.exit_code != 0
 
-    def test_upgrade_metadata_help(self):
-        """Test upgrade-metadata command help."""
-        result = self.runner.invoke(miri, ["upgrade-metadata", "--help"])
-        assert result.exit_code in [0, 1]  # May fail but shouldn't crash
-        assert "No such command" not in result.output
-
     def test_all_commands_registered(self):
         """Test that all expected commands are registered."""
         expected_commands = [
@@ -134,7 +128,6 @@ class TestUnifiedCLICommands:
             "generate",
             "build",
             "init",
-            "upgrade-metadata",
             "doctor",
             "version",
         ]
@@ -195,7 +188,6 @@ class TestUnifiedCLICommands:
         """Registered commands run; the coming-soon stubs are gone."""
         placeholder_commands = [
             ["check", "."],
-            ["upgrade-metadata", "."],
         ]
 
         with self.runner.isolated_filesystem():

@@ -85,6 +85,7 @@ _TOOL: Final[str] = "tool"
 _POETRY: Final[str] = "poetry"
 _MIRI: Final[str] = "miri"
 _LIFECYCLE: Final[str] = "lifecycle"
+_CHANGELOG: Final[str] = "changelog"
 _SETUPTOOLS: Final[str] = "setuptools"
 _PACKAGE_DATA: Final[str] = "package-data"
 
@@ -355,6 +356,19 @@ class LifecycleTable(BaseModel):
         return _unknown_keys(self, f"tool.{_MIRI}.{_LIFECYCLE}", near_misses_only=False)
 
 
+class ChangelogTable(BaseModel):
+    """The `[tool.miri.changelog]` table.
+
+    Attributes:
+        source: The changelog-v1 file the project keeps, relative to its
+            root. Required, so a misspelled key is an error.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    source: str
+
+
 class MiriTable(BaseModel):
     """The `[tool.miri]` table, as this codebase reads it.
 
@@ -380,6 +394,7 @@ class MiriTable(BaseModel):
     enabled: bool | None = Field(default=None)
     version: str | None = Field(default=None)
     lifecycle: LifecycleTable | None = Field(default=None)
+    changelog: ChangelogTable | None = Field(default=None)
     #: Source paths the generated metadata does not describe, as globs
     #: relative to the package directory. A generated client layer is
     #: source, is not tests and is not the CLI, so every built-in rule
@@ -670,7 +685,7 @@ def _wrong_type(detail: ErrorDetails) -> str:
     """
     parts = [str(part) for part in detail[ERROR_LOCATION]]
     table = f"tool.{_MIRI}"
-    if parts[0] == _LIFECYCLE and len(parts) > 1:
+    if parts[0] in (_LIFECYCLE, _CHANGELOG) and len(parts) > 1:
         table = f"{table}.{parts.pop(0)}"
     where = f"[{table}] {'.'.join(parts)}"
     expected = _EXPECTED.get(detail[ERROR_TYPE])

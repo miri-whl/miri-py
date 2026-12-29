@@ -59,24 +59,3 @@ class TestSharedFileVocabularies:
     def test_pip_cache_command(self) -> None:
         """Spelled twice, with different error handling at each site."""
         assert PIP_CACHE_DIR_COMMAND == ("pip", "cache", "dir")
-
-
-class TestComplianceLevelIsTwoVocabularies:
-    """A divergence recorded rather than merged.
-
-    Two enums named `ComplianceLevel` exist, with different member sets.
-    Merging them changes what one of them publishes, so this asserts the
-    split is known rather than silently drifting further.
-    """
-
-    def test_they_are_different_sets(self) -> None:
-        """`full`/`minimal`/`partial` against `exemplary`/`standard`."""
-        from miri_py.linter.models.results import (
-            ComplianceLevel as ReportLevel,
-        )
-
-        constants_members = {member.value for member in ComplianceLevel}
-        report_members = {member.value for member in ReportLevel}
-
-        assert constants_members != report_members
-        assert constants_members & report_members == {"basic", "enhanced", "none"}

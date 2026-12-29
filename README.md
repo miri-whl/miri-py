@@ -25,7 +25,7 @@ numbers:
 
 | Family | Checks | What miri-py is here | Current state | What the claim rests on |
 | --- | --- | --- | --- | --- |
-| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **98% of 64** by default, grade **undetermined** (health 99.8, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
+| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **98% of 53** by default, grade **undetermined** (health 99.8, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
 | `MIRI-CLI-*` cli | 43 | the **subject** | 43/43 pinned | our own tests |
 | `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 | `MIRI-CONSUMER-*` consumer | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
@@ -76,24 +76,24 @@ Three further honesties:
   says so explicitly: *"run with `execution` available, or accept that a
   static-only run reports a score and no verdict."*
 
-  The full ladder, measured on the v0.12.0 release wheel against standard
-  0.12.0, checklist 0.3-draft @ `7cd5654`. The numbers move when the checklist
-  does, so the caption names the checklist it was measured against:
+  The full ladder, measured on a wheel built from the source of 0.14.0 on
+  December 28, 2026, against standard 0.12.0, checklist 0.3-draft @ `7cd5654`.
+  The numbers move when the checklist does, so the caption names the checklist
+  it was measured against:
 
   | Run | Score | Grade | Excluded | Forfeited |
   | --- | --- | --- | --- | --- |
-  | `miri score` (default, offline) | 98% of 64 | undetermined | 5 | 10 |
-  | `--network` | 94% of 68 | undetermined | 9 | 3 |
-  | `--execute` | 99% of 74 | undetermined | 5 | 7 |
-  | `--execute --network` | **95% of 78** | **gold** | 9 | 0 |
+  | `miri score` (default, offline) | 98% of 53 | undetermined | 10 | 9 |
+  | `--network` | 96% of 55 | undetermined | 14 | 3 |
+  | `--execute` | 98% of 63 | undetermined | 10 | 6 |
+  | `--execute --network` | **97% of 65** | **gold** | 14 | 0 |
 
-  Read the denominator with the percentage: 98% of 64 and 99% of 74 are close
-  scores over different amounts of evidence, and the number alone does not say
+  Read the denominator with the percentage: 98% of 53 and 98% of 63 are the same
+  score over different amounts of evidence, and the number alone does not say
   that. **`--network` lowers the score**, which is the model working: more
-  evidence means more that can be found wanting. It reveals two SHOULD
-  failures that a capability-less run could only forfeit: `005` (PEP 740
-  attestations, which only a publish produces) and `027` (our `lifecycle.json`
-  declares no security policy). One SHOULD fails at every level: `045`,
+  evidence means more that can be found wanting. It reveals one SHOULD
+  failure that a capability-less run could only forfeit: `027` (our
+  `lifecycle.json` declares no security policy). One SHOULD fails at every level: `045`,
   because the wheel ships no precomputed code index.
 
   **Zero MUST checks fail at any capability level**, and with every capability
@@ -117,10 +117,10 @@ miri is not on PyPI. Each release on GitHub attaches the wheel and a `SHA256SUMS
 install before you install it:
 
 ```bash
-curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.12.0/miri_py-0.12.0-py3-none-any.whl
-curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.12.0/SHA256SUMS
+curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.0/miri_py-0.14.0-py3-none-any.whl
+curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.0/SHA256SUMS
 shasum -a 256 --ignore-missing -c SHA256SUMS
-pip install miri_py-0.12.0-py3-none-any.whl
+pip install miri_py-0.14.0-py3-none-any.whl
 ```
 
 [Install](docs/install.md) covers the other ways in, including a project's dev dependencies and another repository's
@@ -263,18 +263,17 @@ Task walkthroughs with real output, for when the reference is not the question:
 | `miri generate` | Generate `agent-metadata/` documents from source |
 | `miri build` | Build a MIRI-enhanced wheel |
 | `miri init` | Initialize MIRI structure in a project |
-| `miri validate PATH` | Validate project structure and metadata. `--fix-auto` is deprecated in 0.12.0 and removed in 0.14.0: it fixed nothing; `miri init` creates the missing scaffold files |
+| `miri validate PATH` | Validate project structure and metadata; `miri init` creates the scaffold files it reports missing |
 | `miri check PATH` | Quick compliance check |
 | `miri doctor` | Environment and dependency diagnostics |
 | `miri version` | Version info (single parseable line) |
-| `miri upgrade-metadata` | Deprecated in 0.12.0 and removed in 0.14.0. It was never implemented and answers `NOT_IMPLEMENTED`; use `miri generate` |
 | `miri consume PACKAGE` | Read an installed package's metadata as the reference consumer (`--task` selects a Consumption Map task, `--query` narrows to one symbol, `--list` shows which installed packages ship metadata) |
 | `miri mcp` | Serve metadata over MCP on stdio (`--json` describes the surface without serving) |
 | `miri serve` | Serve one project to an agent as MCP tools on stdio, or with `--http` over streamable HTTP behind a bearer token (`MCP_TOKEN`), each answering as its command's `--json` does. The read commands are free; `init`, `generate`, `build`, `score_execute` and `analyze_code` need the `confirm` token their plan tool returns, so an agent shows the plan before anything is written or run. Needs the `mcp` extra; `--print-config` prints the `claude mcp add` line |
 | `miri check-update` | Compare against the release manifest (`--json` for the §5.1 document) |
 | `miri changelog --since V` | Machine-readable release changes with structured deprecations |
 | `miri --describe` | CLI introspection document (describe-v2) for agents: what each command writes, runs, reaches and raises |
-| `miri analyze-code PATH` | Code-quality analysis through the external tools that are installed. `--include-miri`, on by default, adds a row from the old layered linter; it is deprecated in 0.12.0 and removed in 0.14.0, and `--no-include-miri` leaves it out. `miri score` runs the standard's checks. The `--include-miri` row and pyroma build the project, which runs its `setup.py` or build backend, so `--describe` marks the command destructive; `--dry-run` lists what would run |
+| `miri analyze-code PATH` | Code-quality analysis through the external tools that are installed; `miri score` runs the standard's checks. pyroma builds the project, which runs its `setup.py` or build backend, so `--describe` marks the command destructive; `--dry-run` lists what would run |
 | `miri conformance` | Run a standard check family (`--family cli|surface|consumer`) against miri itself, or the CLI family against another program with `--subject` |
 | `miri trigger` | Answer one Agent Integration Contract event; reads `agent-event-v1`, always JSON |
 
@@ -456,13 +455,21 @@ your_package/
     ├── usage-patterns.json  # generated: code patterns
     ├── lifecycle.json       # generated: identity, advisories, update check
     ├── migration-guide.json # deprecations derived from @deprecated; the rest is yours
-    └── changelog.json       # YOURS to write; `miri generate` does not
+    └── changelog.json       # YOURS to write; copied in from the file you name
 ```
 
-`miri generate` writes the first four every run. **`changelog.json` is not
-generated** and `MIRI-PY-041` is a MUST that fires once a previous release
-exists, so a second release with no `changelog.json` fails conformance and no
-amount of regenerating fixes it.
+`miri generate` writes the first four every run. **You write
+`changelog.json`**: `MIRI-PY-041` is a MUST that fires once a previous release
+exists, so a second release without one fails conformance. Keep the file in
+your repository and name it in `pyproject.toml`:
+
+```toml
+[tool.miri.changelog]
+source = "changelog.json"
+```
+
+`miri generate` and `miri build` then check it, stamp it and put it in the
+wheel. [Gate your release](docs/guides/gate-your-release.md) shows the format.
 
 `examples/` and `docs/` need no `__init__.py`. Earlier versions of this
 listing showed one as required, and the validator reported a missing

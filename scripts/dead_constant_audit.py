@@ -1,9 +1,9 @@
 """Constants nobody imports, found by resolving imports not matching names.
 
 Matching a bare name across the tree reports a constant as used when a
-*different* constant elsewhere happens to share its name. Both this
-project's constants packages declare `DIR_DOCS`, `FILE_EXT_JSON` and a
-dozen others, so a name-based sweep called every one of them live.
+*different* constant elsewhere happens to share its name. The old linter
+had a constants package of its own that shared a dozen names with this
+one, so a name-based sweep called every one of them live.
 
 This resolves each `from ... import X` to an absolute module and asks
 who imports *this* module's X, plus whether the declaring file uses it
@@ -17,7 +17,7 @@ import pathlib
 import sys
 from collections import defaultdict
 
-PACKAGES = ("miri_py.constants", "miri_py.linter.constants")
+PACKAGES = ("miri_py.constants",)
 
 
 def _module_of(path: pathlib.Path) -> str:

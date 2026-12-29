@@ -10,7 +10,7 @@ Both servers need the `mcp` extra. In a clone of miri-py, `make install-server` 
 name the extra when you install it:
 
 ```bash
-pip install 'miri_py-0.12.0-py3-none-any.whl[mcp]'
+pip install 'miri_py-0.14.0-py3-none-any.whl[mcp]'
 ```
 
 ## Which server to use
@@ -108,9 +108,8 @@ score to a wheel that passes. The second prompt, `fix_first_must_failure`, fixes
 
 `init`, `generate`, `build`, `score_execute` and `analyze_code` each need a `confirm` token. Their plan tools hand
 the tokens out, one with each plan. A plan is the command's dry run. It lists every file the run would write, every
-example it would execute, or every quality tool it would run. `analyze_code` is in this group because two of its
-parts build the project: the deprecated miri row, and pyroma. Building runs the project's `setup.py` or build
-backend. Here is `plan_build` on a small project called greet, trimmed to its first document:
+example it would execute, or every quality tool it would run. `analyze_code` is in this group because one of its
+tools, pyroma, builds the project. Building runs the project's `setup.py` or build backend. Here is `plan_build` on a small project called greet, trimmed to its first document:
 
 ```json
 {
@@ -325,12 +324,12 @@ rest of the container, and the project is the one folder it mounts. Build the im
 
 ```dockerfile
 FROM python:3.11-slim
-COPY miri_py-0.12.0-py3-none-any.whl /tmp/
-RUN pip install --no-cache-dir "/tmp/miri_py-0.12.0-py3-none-any.whl[mcp]" && rm /tmp/*.whl
+COPY miri_py-0.14.0-py3-none-any.whl /tmp/
+RUN pip install --no-cache-dir "/tmp/miri_py-0.14.0-py3-none-any.whl[mcp]" && rm /tmp/*.whl
 ```
 
 ```bash
-docker build -t miri-py:0.12.0 .
+docker build -t miri-py:0.14.0 .
 ```
 
 Each runtime falls short of the profile somewhere, and miri prints where under the configuration:

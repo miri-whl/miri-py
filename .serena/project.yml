@@ -62,7 +62,6 @@ initial_prompt: |
   name. These name Python code as text, and Serena doesn't link them:
   - rule YAML under src/miri_py/features/score/engine/policy/rules
     (binding: module:function)
-  - src/miri_py/_aliases.py, which maps old module paths until 0.14.0
   - HTML templates: report.html.j2 reads row.failed
   - tests that patch by path, such as
     @patch("miri_py.features.validate.service.validate.MiriValidator")

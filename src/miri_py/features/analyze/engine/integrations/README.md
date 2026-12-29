@@ -4,7 +4,7 @@ This directory contains integrations with industry-standard Python packaging val
 
 ## Overview
 
-`miri analyze-code` runs four external packaging tools through these integrations, each behind the `ExternalTool` protocol in `protocol.py`. A tool that is not installed is reported as unavailable, and the rest still run. The old layered linter (`linter/validators/`) also calls them; it is deprecated in 0.12.0 and removed in 0.14.0, and `analyze-code` keeps the integrations.
+`miri analyze-code` runs four external packaging tools through these integrations, each behind the `ExternalTool` protocol in `protocol.py`. A tool that is not installed is reported as unavailable, and the rest still run.
 
 ## Tool Descriptions
 

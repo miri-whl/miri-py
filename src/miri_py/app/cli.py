@@ -70,7 +70,7 @@ def miri(
         🔍 Validation:    score, validate, check, conformance
         📊 Quality:       analyze-code
         🛠️ Generation:    generate, build, init
-        🔧 Maintenance:   upgrade-metadata, doctor, version, check-update, changelog
+        🔧 Maintenance:   doctor, version, check-update, changelog
     """
     # Initialize context
     ctx.ensure_object(MIRIContext)
@@ -154,8 +154,8 @@ def show_enhanced_help(console: Console) -> None:
     )
     table.add_row(
         "🔧 Maintenance",
-        "[bold]upgrade-metadata[/bold], doctor, version, check-update, changelog",
-        "System maintenance and upgrade utilities",
+        "[bold]doctor[/bold], version, check-update, changelog",
+        "Check the installation and see what changed",
     )
 
     console.print("\n")
@@ -202,7 +202,6 @@ def register_commands() -> None:
     from ..features.meta.cli import changelog as changelog_cmd
     from ..features.meta.cli import conformance as conformance_cmd
     from ..features.meta.cli import update as update_cmd
-    from ..features.meta.cli import upgrade as upgrade_cmd
     from ..features.meta.cli import version as version_cmd
     from ..features.score.cli import score as score_cmd
     from ..features.validate.cli import check as check_cmd
@@ -232,7 +231,6 @@ def register_commands() -> None:
     miri.add_command(init_cmd.init)
 
     # Maintenance commands
-    miri.add_command(upgrade_cmd.upgrade_metadata)
     miri.add_command(doctor_cli.doctor)
     miri.add_command(version_cmd.version)
     miri.add_command(update_cmd.check_update)
@@ -298,18 +296,24 @@ def handle_result(
 def _removed_surface_in(argv: list[str]) -> "RemovedSurface | None":
     """The removal record for a removed surface named on the command line.
 
+    The command is the first word that isn't an option: every option of
+    the `miri` group is a switch, so none takes the word after it. Any
+    later word is an argument, and `miri validate lint` names a folder.
+
     Args:
         argv: The process argument vector.
 
     Returns:
-        The RemovedSurface, or None when no argument names one.
+        The RemovedSurface, or None when neither the command nor one of
+        its flags was removed.
     """
     from ..core.deprecations import removal_for
 
-    for argument in argv[1:]:
-        if argument.startswith("-"):
-            continue
-        record = removal_for(argument)
+    words = argv[1:]
+    command = next((word for word in words if not word.startswith("-")), "")
+    flags = [word for word in words if word.startswith("-")]
+    for surface in (command, *(f"{command} {flag}" for flag in flags)):
+        record = removal_for(surface)
         if record is not None:
             return record
     return None
