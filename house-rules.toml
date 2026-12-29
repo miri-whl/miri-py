@@ -39,6 +39,15 @@ isinstance-shape-test = [
 ]
 # CheckOutcome itself, which answers passed, failed and skipped.
 outcome-status-compare = ["miri-framework/src/miri_framework/engine/findings.py"]
+# Modules whose job is to hand a record's fields across a boundary, one by one:
+# the table that turns a tool call's arguments into a provider operation's, the
+# one module that calls the MCP SDK, and the reader that turns Python's own
+# syntax nodes into miri's records.
+record-spill = [
+  "miri-framework/src/miri_framework/mcp/server.py",
+  "src/miri_py/app/mcp/server.py",
+  "src/miri_py/features/generate/engine/parsers/analysis/definitions.py",
+]
 
 # Turns on the rule complex-function: a function with more than 10 paths
 # through it counts, as Ruff's C901 counts them.
@@ -55,7 +64,7 @@ isinstance-shape-test = { count = 27, revision = 1 }
 enum-no-str-alias = { count = 1, revision = 1 }
 nested-if-in-loop = { count = 0, revision = 1 }
 outcome-status-compare = { count = 0, revision = 1 }
-record-spill = { count = 15, revision = 1 }
+record-spill = { count = 0, revision = 1 }
 state-compare = { count = 0, revision = 1 }
 state-write = { count = 0, revision = 1 }
 complex-function = { count = 0, revision = 1 }

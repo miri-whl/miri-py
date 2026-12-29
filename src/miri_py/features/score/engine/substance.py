@@ -14,11 +14,13 @@ their results into report rows.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Final
 
 from miri_framework.reporting.lint_report import (
     SubstanceDocument,
     SubstanceMetrics,
+    WheelLayout,
 )
 
 from .constants import (
@@ -33,7 +35,9 @@ from .constants import (
 from .context import WheelContext
 from .substance_layout import LayoutLens, fix_texts, layout_lens, wheel_layout
 from .substance_lenses import (
+    DocsLens,
     DocstringAudit,
+    ExamplesLens,
     PatternsLens,
     SurfaceLens,
     docs_lens,
@@ -353,6 +357,74 @@ def _optional_row(
     )
 
 
+@dataclass(frozen=True)
+class _Lenses:
+    """What every lens measured over one wheel.
+
+    Attributes:
+        audit: How much of the source its docstrings cover.
+        surface: The public names the wheel declares.
+        examples: What the shipped examples use.
+        docs: What the shipped documents teach.
+        patterns: What the usage patterns name.
+        layout: Where the teaching content lies.
+    """
+
+    audit: DocstringAudit
+    surface: SurfaceLens
+    examples: ExamplesLens
+    docs: DocsLens
+    patterns: PatternsLens
+    layout: LayoutLens
+
+    def _share(self, count: int) -> float:
+        """A count of names as a fraction of the declared surface.
+
+        Args:
+            count: How many of the names.
+
+        Returns:
+            The fraction; zero for a wheel that declares no surface.
+        """
+        total = len(self.surface.names)
+        return round(count / total, 4) if total else 0.0
+
+    def metrics(
+        self, rows: list[SubstanceDocument], example_files: int, drawn: WheelLayout
+    ) -> SubstanceMetrics:
+        """The measurements as the report publishes them.
+
+        Args:
+            rows: One row per document.
+            example_files: How many example files the wheel ships.
+            drawn: The wheel's tree beside the canonical one.
+
+        Returns:
+            The metrics.
+        """
+        return SubstanceMetrics(
+            documents=rows,
+            docs_code_blocks=self.docs.code_blocks,
+            api_symbols=len(self.surface.names),
+            example_files=example_files,
+            symbols_exercised=self.examples.exercised,
+            example_coverage=self._share(self.examples.exercised),
+            doc_files=self.docs.files,
+            docs_bytes=self.docs.total_bytes,
+            symbols_mentioned=self.docs.mentioned,
+            docs_coverage=self._share(self.docs.mentioned),
+            patterns_total=self.patterns.total,
+            patterns_naming_real=self.patterns.naming_real,
+            docstrings_documented=self.audit.documented,
+            docstrings_total=self.audit.total,
+            purposes_fraction=self.surface.purpose_fraction,
+            layout_misplaced_files=self.layout.misplaced_total,
+            layout_orphaned_payload=sum(self.layout.orphaned_payload.values()),
+            layout_misplaced_bytes=self.layout.misplaced_bytes,
+            layout=drawn,
+        )
+
+
 def measure_substance(
     context: WheelContext,
     executed: bool = False,
@@ -452,27 +524,11 @@ def measure_substance(
     metadata_missing = tuple(
         basename for basename in core_documents if basename not in metadata_present
     )
-    total = len(surface.names)
-    return SubstanceMetrics(
-        documents=rows,
-        docs_code_blocks=docs.code_blocks,
-        api_symbols=total,
-        example_files=len(context.example_files),
-        symbols_exercised=examples.exercised,
-        example_coverage=round(examples.exercised / total, 4) if total else 0.0,
-        doc_files=docs.files,
-        docs_bytes=docs.total_bytes,
-        symbols_mentioned=docs.mentioned,
-        docs_coverage=round(docs.mentioned / total, 4) if total else 0.0,
-        patterns_total=patterns.total,
-        patterns_naming_real=patterns.naming_real,
-        docstrings_documented=audit.documented,
-        docstrings_total=audit.total,
-        purposes_fraction=surface.purpose_fraction,
-        layout_misplaced_files=layout.misplaced_total,
-        layout_orphaned_payload=sum(layout.orphaned_payload.values()),
-        layout_misplaced_bytes=layout.misplaced_bytes,
-        layout=wheel_layout(
+    lenses = _Lenses(audit, surface, examples, docs, patterns, layout)
+    return lenses.metrics(
+        rows,
+        len(context.example_files),
+        wheel_layout(
             context,
             package,
             layout,
