@@ -34,6 +34,7 @@ ORPHANED_CONTENT_POINTER: Final[str] = (
 )
 FIX_DOCS_NO_CODE: Final[str] = "docs_no_code"
 FIX_DOCS_NO_TEACHING_CODE: Final[str] = "docs_no_teaching_code"
+FIX_DOCS_NAME_TOO_LITTLE: Final[str] = "docs_name_too_little"
 DOCS_MENTION_FLOOR: Final[float] = 0.1
 #: Docs score split: mention coverage carries 0.6, per-teaching-file
 #: runnable code carries 0.4.
@@ -248,7 +249,13 @@ def docs_row(
     elif docs.code_blocks == 0:
         fix = fixes[FIX_DOCS_NO_CODE]
     elif total and coverage < DOCS_MENTION_FLOOR:
-        fix = fixes[FIX_EXAMPLES_THIN].format(symbols=suggestions)
+        fix = fixes[FIX_DOCS_NAME_TOO_LITTLE].format(
+            mentioned=docs.mentioned,
+            total=total,
+            label=surface.label,
+            floor=f"{DOCS_MENTION_FLOOR:.0%}",
+            symbols=suggestions,
+        )
     elif orphaned:
         fix = ORPHANED_CONTENT_POINTER
     else:
