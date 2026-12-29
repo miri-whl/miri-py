@@ -197,27 +197,17 @@ class PatternExtraction(ABC):
             # built shipped an empty list. `Key points:` is now a label
             # like the rest, so a file that declares them publishes
             # them.
-            record = UsagePatternRecord(
-                id=pattern_id,
-                name=metadata.name or file_path.stem.replace("_", " ").title(),
-                description=metadata.description,
-                complexity=metadata.complexity_for(content),
-                category=metadata.category,
-                tags=metadata.tags,
+            record = UsagePatternRecord.from_annotations(
+                metadata,
+                pattern_id=pattern_id,
+                default_name=file_path.stem.replace("_", " ").title(),
                 code=content,
-                explanation={
-                    "steps": self._extract_steps(content, docstring),
-                    "key_points": key_points_in(docstring or ""),
-                },
-                variations=[],
+                steps=self._extract_steps(content, docstring),
+                key_points=key_points_in(docstring or ""),
                 # Author-declared, never inferred: the schema says so
                 # and MIRI-CONSUMER-040's rationale is that these are
                 # the guidance least recoverable from a signature.
-                antipatterns=antipatterns_in(docstring or "") or None,
-                related_patterns=metadata.related_patterns,
-                prerequisites=metadata.prerequisites,
-                estimated_time=metadata.estimated_time,
-                order=metadata.order,
+                antipatterns=antipatterns_in(docstring or ""),
             )
 
             # `complexity_analysis` is not one of the schema's named

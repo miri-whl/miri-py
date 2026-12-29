@@ -26,9 +26,24 @@ from __future__ import annotations
 
 from typing import Final, Self
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StrictStr,
+    model_validator,
+)
 
-from ..models import Antipattern, TestDouble, TestPattern
+from ...foreign import Foreign
+from ...json_types import JsonObject
+from ..models import (
+    Antipattern,
+    LifecycleFacts,
+    TestDouble,
+    TestPattern,
+)
+from ..urls import GuardedUrl, guard_all
 
 
 class PublishedModel(BaseModel):
@@ -74,8 +89,6 @@ class PublishedModel(BaseModel):
             object or does not validate. A publisher's malformed block
             means the package said nothing.
         """
-        if not isinstance(value, dict):
-            return cls()
         try:
             return cls.model_validate(value)
         except ValueError:
@@ -98,11 +111,14 @@ class PublishedSupport(PublishedModel):
     security_policy: str = ""
 
 
-#: The key a lifecycle document declares its own purl under. Named
-#: rather than written at the lookup: a literal in index position
-#: fails silently, so a renamed field in the schema would read as "no
-#: identity declared" and quietly reinstate the C13 claim.
-IDENTITY_PURL_KEY: Final[str] = "purl"
+class PublishedIdentity(PublishedModel):
+    """The `identity` block of a lifecycle document.
+
+    Attributes:
+        purl: The purl the document claims for itself.
+    """
+
+    purl: str = ""
 
 
 class PublishedLifecycle(PublishedModel):
@@ -145,10 +161,7 @@ class PublishedLifecycle(PublishedModel):
             and silence are different facts, and `purl_mismatch`
             reports only disagreement.
         """
-        if not isinstance(self.identity, dict):
-            return False
-        claimed = self.identity.get(IDENTITY_PURL_KEY)
-        return isinstance(claimed, str) and bool(claimed.strip())
+        return bool(PublishedIdentity.of(self.identity).purl.strip())
 
     def advisory_urls(self) -> list[str]:
         """Every advisory URL the package declares.
@@ -165,6 +178,29 @@ class PublishedLifecycle(PublishedModel):
             The raw URLs, unguarded — the caller guards them.
         """
         return _urls_in(self.update_check)
+
+    def as_facts(self, *, replacement_namespace_differs: bool) -> LifecycleFacts:
+        """This document as the brief reports it.
+
+        Args:
+            replacement_namespace_differs: Whether the declared successor
+                lives under another name than this package. The document
+                can't say: its own claim to a purl is never trusted, so
+                the caller compares against the derived one.
+
+        Returns:
+            The facts as the package states them, with every URL through
+            the guard before it can reach output (MIRI-CONSUMER-031).
+        """
+        return LifecycleFacts(
+            status=self.support.status,
+            eol_date=self.support.eol_date,
+            replacement=self.support.replacement,
+            replacement_namespace_differs=replacement_namespace_differs,
+            security_policy=GuardedUrl.guard(self.support.security_policy),
+            advisory_sources=guard_all(self.advisory_urls()),
+            update_check=guard_all(self.update_urls()),
+        )
 
 
 class PublishedTestDouble(PublishedModel):
@@ -258,6 +294,70 @@ class PublishedPattern(PublishedModel):
     antipatterns: list[PublishedAntipattern] = Field(default_factory=list)
 
 
+#: Markers that a pattern's prose carries a warning the structured
+#: `antipatterns[]` key does not. Deliberately few: this count is
+#: reported to a reader, so a loose match would trade one false
+#: statement for another.
+WARNING_MARKERS: Final[tuple[str, ...]] = ("\u26a0", "warning", "caution")
+
+#: Learner levels, easiest first. A reader asking about a symbol wants
+#: the pattern that introduces it, not the one that stresses it.
+PATTERN_LEVELS: Final[tuple[str, ...]] = ("beginner", "intermediate", "advanced")
+
+
+class PublishedPatternLabel(PublishedModel):
+    """What one usage pattern says it is, for a line that points at it.
+
+    Read apart from `PublishedPattern`, which yields defaults for the
+    whole entry when one field is the wrong type. A pattern whose
+    `complexity` is a number still has a name to point at, so each field
+    here takes any value and is judged on its own.
+
+    Attributes:
+        id: The pattern's identifier.
+        name: What it is called.
+        description: Publisher prose.
+        complexity: The learner level it is for.
+    """
+
+    id: JsonValue = ""
+    name: JsonValue = ""
+    description: JsonValue = ""
+    complexity: JsonValue = ""
+
+    def label(self) -> str:
+        """The text that names this pattern.
+
+        Returns:
+            Its name, or its id when it has none; "" when neither is text.
+        """
+        declared = self.name or self.id
+        return declared if isinstance(declared, str) else ""
+
+    def level(self) -> int:
+        """How advanced this pattern says it is.
+
+        Returns:
+            Its index in `PATTERN_LEVELS`, or one past the end when it
+            declares nothing we recognise. An undeclared level sorts last
+            rather than first: a pattern that says it is for beginners is
+            the only one we can offer as one.
+        """
+        declared = str(self.complexity).lower()
+        if declared not in PATTERN_LEVELS:
+            return len(PATTERN_LEVELS)
+        return PATTERN_LEVELS.index(declared)
+
+    def warns_in_prose(self) -> bool:
+        """Whether its description or name carries a warning marker.
+
+        Returns:
+            True when one does.
+        """
+        prose = f"{self.description} {self.name}".lower()
+        return any(marker in prose for marker in WARNING_MARKERS)
+
+
 class PublishedTestPattern(PublishedModel):
     """One entry of a test-patterns document.
 
@@ -308,6 +408,39 @@ class PublishedTestPattern(PublishedModel):
         )
 
 
+class PublishedTestDocument(Foreign):
+    """A test-patterns document.
+
+    A `Foreign` model, so that one list of the wrong type doesn't cost
+    the reader the other. An entry that is no declaration at all, such as
+    a number, is left out of its list.
+
+    Attributes:
+        supported_test_doubles: The declared doubles, each a bare name or
+            an object `PublishedTestDouble` reads.
+        patterns: The declared patterns, each read by
+            `PublishedTestPattern`.
+    """
+
+    supported_test_doubles: tuple[StrictStr | JsonObject, ...] = ()
+    patterns: tuple[JsonObject, ...] = ()
+
+    def doubles(self) -> list[TestDouble]:
+        """The declared test doubles as the brief reports them.
+
+        Returns:
+            One per entry, in the document's order.
+        """
+        return [
+            (
+                TestDouble(name=entry)
+                if isinstance(entry, str)
+                else PublishedTestDouble.of(entry).as_double()
+            )
+            for entry in self.supported_test_doubles
+        ]
+
+
 class PublishedUrl(PublishedModel):
     """One declared URL entry that came as an object.
 
@@ -334,13 +467,7 @@ def _urls_in(value: JsonValue) -> list[str]:
     urls: list[str] = []
 
     for entry in entries:
-        if isinstance(entry, str):
-            if entry:
-                urls.append(entry)
-            continue
-        if not isinstance(entry, dict):
-            continue
-        declared = PublishedUrl.model_validate(entry).url
+        declared = entry if isinstance(entry, str) else PublishedUrl.of(entry).url
         if declared:
             urls.append(declared)
 

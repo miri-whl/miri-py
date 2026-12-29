@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import click
+from rich.markup import escape
 from rich.panel import Panel
 
 from miri_framework.cli.context import MIRIContext
@@ -85,7 +86,7 @@ def validate(
             from miri_framework.cli.output import ErrorCode, MachineError, emit_error
 
             emit_error(MachineError.for_code(ErrorCode.VALIDATION_ERROR, str(e)))
-        console.print(f"❌ [red]Validation error: {e}[/red]")
+        console.print(f"❌ [red]Validation error: {escape(str(e))}[/red]")
         ctx.exit(1)
 
     success = exit_code == 0

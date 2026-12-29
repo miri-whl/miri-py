@@ -323,8 +323,38 @@ class ApiIndexEntry(BaseModel):
     #: exercisable. None where the source states nothing to render.
     signature: str | None = Field(default=None)
 
+    @field_serializer("methods", mode="wrap")
+    def _without_unkeyable_methods(
+        self,
+        methods: dict[str, ApiMethodEntry],
+        handler: SerializerFunctionWrapHandler,
+    ) -> JsonObject:
+        """Serialize the methods whose names the schema can key.
+
+        `key_methods` admits `^[a-z_][a-z0-9_]*$` and sets
+        `additionalProperties: false`, so `visit_AsyncFor` — the name
+        `ast.NodeVisitor` itself prescribes — makes the whole document
+        invalid. The model keeps it, because the method exists; the
+        document cannot.
+
+        Args:
+            methods: The class's methods, by name.
+            handler: Pydantic's own serializer for the field.
+
+        Returns:
+            The serialized methods, without the ones the schema can't key.
+        """
+        serialized: JsonObject = handler(
+            {
+                name: entry
+                for name, entry in methods.items()
+                if re.match(KEY_METHOD_PATTERN, name)
+            }
+        )
+        return serialized
+
     @model_serializer(mode="wrap")
-    def _without_empty_maps(self, handler: SerializerFunctionWrapHandler) -> JsonValue:
+    def _without_empty_maps(self, handler: SerializerFunctionWrapHandler) -> JsonObject:
         """Serialize, dropping the two maps that say nothing when empty.
 
         A function entry has no methods and no members, and writing
@@ -333,12 +363,6 @@ class ApiIndexEntry(BaseModel):
         whatever it is, because an empty parameter list is a fact about
         a callable.
 
-        Methods the schema cannot key go out here too. `key_methods`
-        admits `^[a-z_][a-z0-9_]*$` and sets `additionalProperties:
-        false`, so `visit_AsyncFor` — the name `ast.NodeVisitor` itself
-        prescribes — makes the whole document invalid. The model keeps
-        it, because the method exists; the document cannot.
-
         Args:
             handler: Pydantic's own serializer for this model.
 
@@ -346,17 +370,7 @@ class ApiIndexEntry(BaseModel):
             The serialized mapping, minus any empty `key_methods` or
             `members`.
         """
-        data: JsonValue = handler(self)
-        if not isinstance(data, dict):
-            return data
-        for key in ("key_methods", "methods"):
-            nested = data.get(key)
-            if isinstance(nested, dict):
-                data[key] = {
-                    name: info
-                    for name, info in nested.items()
-                    if re.match(KEY_METHOD_PATTERN, name)
-                }
+        data: JsonObject = handler(self)
         for key in ("key_methods", "methods", "members"):
             if key in data and not data[key]:
                 del data[key]
@@ -404,8 +418,6 @@ def parse_api_index(
     for name, value in raw.items():
         if isinstance(value, ApiIndexEntry):
             entries[name] = value
-            continue
-        if not isinstance(value, dict):
             continue
         try:
             entries[name] = ApiIndexEntry.model_validate(value)

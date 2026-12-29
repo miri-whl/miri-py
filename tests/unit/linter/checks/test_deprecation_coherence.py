@@ -4,9 +4,14 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic import JsonValue
 
 from miri_framework.engine.findings import SkipReason
 from miri_py.features.score.engine import CheckRegistry, OutcomeStatus
+from miri_py.features.score.engine.context import WheelContext
+from miri_py.features.score.engine.implementations.deprecation import (
+    check_replacements_resolve,
+)
 from tests.unit.linter.checks.test_identity_security import (
     LIFECYCLE_MEMBER,
     VALID_LIFECYCLE,
@@ -15,6 +20,7 @@ from tests.unit.linter.checks.test_identity_security import (
 from tests.unit.linter.checks.test_implementations import (
     VALID_MANIFEST,
     build_wheel,
+    definition_of,
     outcome_map,
 )
 
@@ -205,6 +211,39 @@ class TestReplacementAndRemoval:
         outcome = outcome_map(wheel, registry)["MIRI-PY-031"]
         assert outcome.status is OutcomeStatus.FAILED
         assert "vanished_api" in outcome.violations[0].message
+
+    @pytest.mark.parametrize(
+        ("index", "resolves"),
+        [
+            ({"pkg": {"members": {"new_api": 1}}}, True),
+            ([{"deep": [{"name": "new_api"}]}], True),
+            ({"pkg": {"purpose": "new_api"}}, False),
+            ({"pkg": {"name": ["new_api"]}}, False),
+            ("new_api", False),
+        ],
+    )
+    def test_a_replacement_resolves_at_any_depth(
+        self,
+        tmp_path: Path,
+        index: JsonValue,
+        resolves: bool,
+    ):
+        """031 knows every key of the index, and every `name` inside it.
+
+        Args:
+            tmp_path: Where the wheel is built.
+            index: The manifest's `api_index`, whatever its shape.
+            resolves: Whether it names the guide's replacement.
+        """
+        manifest = dict(VALID_MANIFEST, api_index=index)
+        member = "example_pkg/agent-metadata/sdk-manifest.json"
+        wheel = coherent_wheel(tmp_path, {member: json.dumps(manifest)})
+
+        outcome = check_replacements_resolve(
+            WheelContext(wheel), definition_of(check_replacements_resolve)
+        )
+
+        assert outcome.is_passed() is resolves
 
     def test_past_removal_version_fails_032(
         self, tmp_path: Path, registry: CheckRegistry

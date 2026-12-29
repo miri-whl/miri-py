@@ -19,7 +19,7 @@ import zipfile
 from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
-from typing import Final
+from typing import Final, Self
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
@@ -93,6 +93,23 @@ class SubprocessResult(BaseModel):
     stdout: str
     stderr: str
     timed_out: bool
+
+    @classmethod
+    def from_completed(cls, completed: subprocess.CompletedProcess[str]) -> Self:
+        """The result of a child that ended before the timeout.
+
+        Args:
+            completed: The finished process, its output captured as text.
+
+        Returns:
+            Its exit code and output.
+        """
+        return cls(
+            returncode=completed.returncode,
+            stdout=completed.stdout,
+            stderr=completed.stderr,
+            timed_out=False,
+        )
 
     @property
     def ok(self) -> bool:
@@ -184,12 +201,7 @@ def run_untrusted_code(
             stderr="execution timeout",
             timed_out=True,
         )
-    return SubprocessResult(
-        returncode=completed.returncode,
-        stdout=completed.stdout,
-        stderr=completed.stderr,
-        timed_out=False,
-    )
+    return SubprocessResult.from_completed(completed)
 
 
 def run_probe(

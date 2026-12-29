@@ -14,7 +14,12 @@ import pytest
 
 from miri_framework.cli.output import ErrorCode
 from miri_py.core.service import ServiceError
-from miri_py.features.build.service import BuildJob, BuildPlan, BuildRun
+from miri_py.features.build.service import (
+    BuildJob,
+    BuildPlan,
+    BuildRun,
+    FailureDetails,
+)
 from miri_py.features.generate.engine.generator import PlannedAction
 from tests.unit.service.test_generate_job import _project
 
@@ -127,3 +132,26 @@ class TestTheVerdict:
         failure = run.failure()
         assert failure is not None
         assert failure.code is ErrorCode.VERIFICATION_FAILED
+
+
+@pytest.mark.unit
+class TestTheDetailsRoundTrip:
+    """The command reads back exactly what the failure published."""
+
+    def test_only_the_keys_that_were_set_are_published(self) -> None:
+        """An empty list says something; a key nobody set does not appear."""
+        assert FailureDetails(errors=[]).published() == {"errors": []}
+        assert FailureDetails(stderr="").published() == {"stderr": ""}
+
+    def test_an_error_gives_its_details_back(self) -> None:
+        """Published on one side of the error, read on the other."""
+        details = FailureDetails(must_failures=["a.whl: SOME-CHECK"])
+        error = ServiceError(
+            ErrorCode.VERIFICATION_FAILED, "no", details=details.published()
+        )
+        assert FailureDetails.from_error(error) == details
+
+    def test_an_error_without_details_has_none_to_give(self) -> None:
+        """Every field is unset, so the command prints nothing extra."""
+        error = ServiceError(ErrorCode.BUILD_FAILED, "no")
+        assert FailureDetails.from_error(error) == FailureDetails()

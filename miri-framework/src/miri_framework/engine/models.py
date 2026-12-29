@@ -1,7 +1,7 @@
 """Typed models for the canonical MIRI Standard check definitions.
 
-These model the check-v2.json schema. The definitions themselves are vendored
-verbatim under data/ by scripts/sync_checks.py and MUST NOT be edited locally:
+These model the standard's check schema. The definitions themselves ship in the
+standard's own `miri_standard_checks` package and MUST NOT be edited locally:
 severity and violation units are assigned by the standard, never by this
 implementation. Disagreements are filed as issues against the upstream check
 file, not patched here.
@@ -9,78 +9,15 @@ file, not patched here.
 
 from __future__ import annotations
 
-import json
 from enum import Enum, StrEnum
-from importlib import resources
 from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..constants import DATA_DIR_NAME, SCHEMA_FILENAME
-from ..json_types import JsonObject
-
-# The id grammar belongs to the standard, not to us: read it from the
-# vendored check-v1 schema so a new family (SURFACE and CONSUMER were
-# added in 0.3-draft) can never be rejected by a stale local copy. The
-# fallback covers only the case where package data is unreadable.
-# The check definition field whose pattern fixes check-id syntax.
-CHECK_ID_FIELD: Final[str] = "id"
-
-_FALLBACK_ID_PATTERN: Final[str] = r"^MIRI-[A-Z]+-\d{3}$"
-
-
-#: JSON Schema's own vocabulary, named because they sit in index
-#: position and the index-literal ceiling counts them.
-SCHEMA_KEY_PROPERTIES: Final[str] = "properties"
-SCHEMA_KEY_PATTERN: Final[str] = "pattern"
-
-
-def _pattern_of(schema: JsonObject, field: str) -> str | None:
-    """The `pattern` a JSON schema declares for one top-level property.
-
-    The five-line replacement for a product-side schema wrapper this
-    module must not import (Stage B2 direction rule).
-
-    Args:
-        schema: The parsed check-v2 schema document.
-        field: The property whose pattern to read.
-
-    Returns:
-        The pattern, or None when the schema declares none.
-    """
-    properties = schema.get(SCHEMA_KEY_PROPERTIES)
-    if not isinstance(properties, dict):
-        return None
-    declared = properties.get(field)
-    if not isinstance(declared, dict):
-        return None
-    pattern = declared.get(SCHEMA_KEY_PATTERN)
-    return pattern if isinstance(pattern, str) else None
-
-
-def _check_id_pattern() -> str:
-    """The check-id pattern the vendored schema declares.
-
-    Returns:
-        The schema's ``id`` pattern, or a permissive fallback when the
-        vendored schema cannot be read.
-    """
-    try:
-        schema_text = (
-            resources.files(__package__) / DATA_DIR_NAME / SCHEMA_FILENAME
-        ).read_text()
-        document = json.loads(schema_text)
-    except (OSError, ValueError):
-        return _FALLBACK_ID_PATTERN
-    if not isinstance(document, dict):
-        return _FALLBACK_ID_PATTERN
-    # Was `json.loads(text)["properties"]["id"].get("pattern")` — three
-    # keys deep into a foreign document, with a `KeyError` in the
-    # `except` clause standing in for the two guards it needed.
-    return _pattern_of(document, CHECK_ID_FIELD) or (_FALLBACK_ID_PATTERN)
-
-
-CHECK_ID_PATTERN: Final[str] = _check_id_pattern()
+#: How a check id is written, whatever its family. The families are the
+#: standard's to name, and every id here comes from one of its definitions, so
+#: this lists none: a list went out of date when the standard added a family.
+CHECK_ID_PATTERN: Final[str] = r"^MIRI-[A-Z]+-\d{3}$"
 
 
 class Severity(str, Enum):

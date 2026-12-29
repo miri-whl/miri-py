@@ -14,6 +14,7 @@ the copies, and keeps what the first scan didn't report.
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -23,14 +24,16 @@ import sys
 import tempfile
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final, TypeAlias
 
 from house_rules.catalog import RuleSet
+from house_rules.complexity import FunctionSize, functions
 from house_rules.config import Settings
 from house_rules.constants import (
     AST_GREP,
+    COMPLEX_FUNCTION,
     CURRENT_DIR,
     DEFAULT_SEVERITY,
     IGNORE_NEUTRAL,
@@ -211,7 +214,7 @@ def run_ast_grep(
     if not targets:
         return [], []
     with tempfile.TemporaryDirectory() as folder:
-        config = write_sgconfig(Path(folder), rule_set.rule_dirs)
+        config = write_sgconfig(Path(folder), rule_set.scan_dirs)
         command = [
             ast_grep_binary(),
             *_SCAN_ARGS,
@@ -234,7 +237,73 @@ def run_ast_grep(
         ) from error
     if not isinstance(matches, list):
         raise ScanError(f"{AST_GREP} wrote JSON that is not a list")
-    return [_finding(match) for match in matches], _scanned_files(ran.stderr)
+    found = [_finding(match) for match in matches]
+    if rule_set.complexity is not None:
+        found = _measured(cwd, found, rule_set.complexity)
+    return found, _scanned_files(ran.stderr)
+
+
+def _measured(cwd: Path, findings: Iterable[Finding], limit: int) -> list[Finding]:
+    """Keep the functions above the repo's complexity, and every other finding.
+
+    Args:
+        cwd: The folder the scan ran in.
+        findings: The findings, with every function in the scanned files.
+        limit: The complexity.
+
+    Returns:
+        The findings, where a complex function is marked by its first line, so
+        an edit further down doesn't make it a new finding.
+
+    Raises:
+        ScanError: Python can't parse a file, so its functions can't be counted.
+    """
+    kept: list[Finding] = []
+    sizes: dict[str, dict[int, FunctionSize]] = {}
+    for finding in findings:
+        if finding.rule_id != COMPLEX_FUNCTION:
+            kept.append(finding)
+            continue
+        if finding.path not in sizes:
+            sizes[finding.path] = _function_sizes(cwd, finding.path)
+        size = sizes[finding.path][finding.line]
+        if size.complexity <= limit:
+            continue
+        first = finding.text.splitlines()[0]
+        kept.append(
+            replace(
+                finding,
+                end_line=finding.line,
+                end_column=finding.column + len(first),
+                message=f"{size.name} has a complexity of {size.complexity}, above "
+                f"{limit}. Give its parts functions of their own.",
+                text=first,
+            )
+        )
+    return kept
+
+
+def _function_sizes(cwd: Path, path: str) -> dict[int, FunctionSize]:
+    """Measure a file's functions.
+
+    Args:
+        cwd: The folder the scan ran in.
+        path: The file, relative to it.
+
+    Returns:
+        Each function, by its line.
+
+    Raises:
+        ScanError: Python can't parse the file.
+    """
+    try:
+        module = ast.parse((cwd / path).read_bytes())
+    except (SyntaxError, ValueError) as error:
+        raise ScanError(
+            f"{path}: this Python can't parse the file, so {COMPLEX_FUNCTION} can't "
+            f"count its functions: {error}. Fix it, or add it to `exclude`."
+        ) from error
+    return {one.line: one for one in functions(module)}
 
 
 def _scanned_files(stderr: str) -> list[str]:

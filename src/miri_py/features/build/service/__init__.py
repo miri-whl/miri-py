@@ -34,29 +34,21 @@ from ....core.service import (
 )
 from ...generate import MetadataGenerator, recorded_version
 from ...validate import MiriValidator
-from .models import BuildNote, BuildPayload, BuildPlan, NoteLevel
+from .models import BuildNote, BuildPayload, BuildPlan, FailureDetails, NoteLevel
 from .steps import StepNotes, attest_wheels, enhance_dist_info
 
 __all__ = [
-    "DETAIL_ERRORS",
-    "DETAIL_MUST_FAILURES",
-    "DETAIL_STDERR",
     "BuildJob",
     "BuildNote",
     "BuildPayload",
     "BuildPlan",
     "BuildRun",
+    "FailureDetails",
     "NoteLevel",
     "wheels_this_run_built",
 ]
 
 COMMAND_NAME: Final[str] = "build"
-# The `details` keys each failure publishes, read back by the command.
-DETAIL_ERRORS: Final[str] = "errors"
-DETAIL_STDERR: Final[str] = "stderr"
-DETAIL_WRITTEN: Final[str] = "written"
-DETAIL_FAILED: Final[str] = "failed"
-DETAIL_MUST_FAILURES: Final[str] = "must_failures"
 # Slack on "was this file written by this run". Some filesystems record
 # modification times to the second, so a wheel written in the same second
 # the build started can carry a stamp just below it.
@@ -119,7 +111,7 @@ class BuildRun:
             return ServiceError(
                 ErrorCode.GENERATION_FAILED,
                 ERROR_DOCUMENTS.format(names=", ".join(missing)),
-                details={DETAIL_WRITTEN: list(written), DETAIL_FAILED: list(missing)},
+                details=FailureDetails(written=written, failed=missing).published(),
             )
         if self.plan.scores() and not self.wheels:
             return ServiceError(
@@ -134,7 +126,9 @@ class BuildRun:
             return ServiceError(
                 ErrorCode.VERIFICATION_FAILED,
                 ERROR_MUSTS.format(count=len(self.must_failures)),
-                details={DETAIL_MUST_FAILURES: list(self.must_failures)},
+                details=FailureDetails(
+                    must_failures=list(self.must_failures)
+                ).published(),
             )
         return None
 
@@ -300,7 +294,7 @@ class BuildJob:
             raise ServiceError(
                 ErrorCode.BUILD_FAILED,
                 ERROR_BACKEND.format(code=completed.returncode),
-                details={DETAIL_STDERR: completed.stderr},
+                details=FailureDetails(stderr=completed.stderr).published(),
             )
         sink.update(task, description="✅ Package built")
 
@@ -339,7 +333,9 @@ class BuildJob:
             raise ServiceError(
                 ErrorCode.VALIDATION_ERROR,
                 ERROR_NOT_VALID.format(project=project),
-                details={DETAIL_ERRORS: list(result.error_messages())},
+                details=FailureDetails(
+                    errors=list(result.error_messages())
+                ).published(),
             )
         sink.update(task, description="✅ Validation passed")
 

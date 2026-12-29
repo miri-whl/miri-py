@@ -11,10 +11,16 @@ real model already owns.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from ....constants.metadata import LearnerLevel
 from ....core.json_types import JsonObject
+
+if TYPE_CHECKING:
+    # The parsers import this module, so only the type checker reads them.
+    from .parsers.example_annotations import ExampleAnnotations
 
 
 class CodeSection(BaseModel):
@@ -164,6 +170,50 @@ class UsagePatternRecord(BaseModel):
     estimated_time: str | None = Field(default=None)
     order: int | None = Field(default=None, ge=0)
     antipatterns: list[JsonValue] | None = Field(default=None)
+
+    @classmethod
+    def from_annotations(
+        cls,
+        annotations: ExampleAnnotations,
+        *,
+        pattern_id: str,
+        default_name: str,
+        code: str,
+        steps: list[str],
+        key_points: list[str],
+        antipatterns: list[JsonObject],
+    ) -> UsagePatternRecord:
+        """The record for one example file, from what its docstring declares.
+
+        Args:
+            annotations: The docstring's labels, name and description.
+            pattern_id: The pattern's identifier.
+            default_name: Its display name when the docstring gives none.
+            code: The example's source.
+            steps: How it works, step by step.
+            key_points: What a reader should take away.
+            antipatterns: The known-wrong usages it declares. With none, the
+                key is left out of the document.
+
+        Returns:
+            The record.
+        """
+        return cls(
+            id=pattern_id,
+            name=annotations.name or default_name,
+            description=annotations.description,
+            complexity=annotations.complexity_for(code),
+            category=annotations.category,
+            tags=annotations.tags,
+            code=code,
+            explanation={"steps": steps, "key_points": key_points},
+            variations=[],
+            antipatterns=antipatterns or None,
+            related_patterns=annotations.related_patterns,
+            prerequisites=annotations.prerequisites,
+            estimated_time=annotations.estimated_time,
+            order=annotations.order,
+        )
 
 
 class ExamplePattern(BaseModel):

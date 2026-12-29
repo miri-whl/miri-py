@@ -3,8 +3,19 @@
 What each release of house-rules changed, newest first. [Upgrading](src/house_rules/docs/upgrading.md) says how a
 release can change what `check` counts.
 
-**Next release**, not tagged yet. It fixes what the first refactor in another repo found, and changes no rule.
+**Next release**, not tagged yet. It fixes what the first refactor in another repo found, adds commands that
+find refactoring work, and changes no rule that is on today.
 
+- New command, `house-rules refactor unused [PATHS] [--json]`: list the functions, methods, classes and constants that
+  nothing uses. Names that only tests use, that are exported but never called, or that a template or a settings file
+  names as text are listed apart. It deletes nothing.
+- New command, `house-rules refactor report [--unused] [--json]`: rank the files to refactor first by their findings,
+  their complex functions and their length, with the reasons under each.
+- New rule, `complex-function`, which is off unless a repo adds a `[complexity]` table with a `threshold` to
+  `house-rules.toml`. It holds the number of functions above that complexity at a ceiling, as every other rule holds its
+  count. Nothing changes for a repo without the table, and no other rule's revision moves.
+- `raw-json-dict` says what to do about an alias that is too wide: change its definition and keep its name at every use.
+  It finds the same places as before, so its revision stays at 1.
 - The skill and the guide say to run the type checker after every delete, because Serena can delete a member that a
   `Protocol` requires, and to run the formatter after Serena's edits. Run `house-rules serena init --update` to get
   the new skill.

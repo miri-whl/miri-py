@@ -66,7 +66,7 @@ from .readers import (
 from .readers import (
     recent_changes as _recent_changes,
 )
-from .settling import IndexClaim, index_entry, reach_roots, verify_symbol
+from .settling import IndexClaim, index_entry, verify_symbol
 from .steps import (
     DOCUMENT_FALLBACKS,
     MAX_VERIFIED_SYMBOLS,
@@ -206,7 +206,7 @@ class BriefBuilder(LifecycleSteps):
         # After every step, because any of them may have produced a
         # path, and once rather than per finding: every resource in an
         # SDK hangs off the same client (reported as C16).
-        draft.reach_roots = reach_roots(self.provider, draft.package, draft.symbols)
+        draft.settle_reach_roots(self.provider)
         return draft.freeze()
 
     def _run_step(self, spec: StepSpec, draft: _Draft, query: str) -> StepOutcome:

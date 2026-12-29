@@ -21,6 +21,7 @@ the package called N".
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Final
@@ -38,6 +39,11 @@ from .pyproject import PyprojectDocument
 # same grouping appeared. See `ProjectDirectory.is_never_a_package`.
 NON_PACKAGE_DIRECTORIES: Final[frozenset[str]] = (
     ProjectDirectory.names_never_a_package()
+)
+
+#: The header of `[tool.miri]`, or of any table or array of tables under it.
+MIRI_TABLE_HEADER: Final[re.Pattern[str]] = re.compile(
+    r"\s*\[{1,2}\s*tool\s*\.\s*miri\s*[.\]]"
 )
 
 
@@ -148,6 +154,23 @@ def locate_named_package(project_path: Path, package_name: str) -> Path | None:
     return None
 
 
+def opens_miri_table(line: str) -> bool:
+    """Whether a line of pyproject.toml opens a MIRI table.
+
+    One rule for finding the configuration and for replacing it. `init`
+    looked for the text `[tool.miri]` to decide whether a project was set
+    up, then dropped every table starting with `[tool.miri`: a project
+    with only `[tool.miri.lifecycle]` lost that table without `--force`.
+
+    Args:
+        line: The line.
+
+    Returns:
+        True for `[tool.miri]` and any table or array of tables under it.
+    """
+    return MIRI_TABLE_HEADER.match(line) is not None
+
+
 def has_miri_config(project_path: Path) -> bool:
     """Whether the project declares MIRI configuration.
 
@@ -159,18 +182,20 @@ def has_miri_config(project_path: Path) -> bool:
         project_path: The project root.
 
     Returns:
-        True when pyproject.toml exists and carries a `[tool.miri]`
-        section. An unreadable pyproject.toml answers False: the question
-        is whether configuration is declared, and one that cannot be read
-        declares nothing.
+        True when pyproject.toml exists and carries `[tool.miri]` or a
+        table under it, such as `[tool.miri.lifecycle]`. An unreadable
+        pyproject.toml answers False: the question is whether
+        configuration is declared, and one that cannot be read declares
+        nothing.
     """
     pyproject = project_path / FILE_PYPROJECT_TOML
     if not pyproject.exists():
         return False
     try:
-        return "[tool.miri]" in pyproject.read_text()
+        lines = pyproject.read_text().splitlines()
     except OSError:
         return False
+    return any(opens_miri_table(line) for line in lines)
 
 
 def find_metadata_directory(package_dir: Path) -> Path:

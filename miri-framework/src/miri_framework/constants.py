@@ -20,10 +20,6 @@ CHECK_ID_PREFIX: Final[str] = "MIRI-PY-"
 
 EXTENSION_ID_PREFIX: Final[str] = "MIRI-PYX-"
 
-DATA_DIR_NAME: Final[str] = "data"
-
-SCHEMA_FILENAME: Final[str] = "check-v3.json"
-
 PROVENANCE_FILENAME: Final[str] = "PROVENANCE.json"
 
 MUST_FAILURE_SCORE_CAP: Final[int] = 74

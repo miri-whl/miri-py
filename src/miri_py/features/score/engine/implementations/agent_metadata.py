@@ -9,7 +9,6 @@ from ..constants import (
     CODE_INDEX_KEY_FORMAT,
     CODE_INDEX_KEY_PATH,
     CODE_INDEX_SUFFIXES,
-    FIELD_GENERATED_AT,
     FIELD_SDK_VERSION,
     FILE_EXT_JSON,
     FILE_MIGRATION_GUIDE,
@@ -335,18 +334,17 @@ def check_version_coherence(
     for basename in sorted(context.agent_metadata_files):
         if not basename.endswith(FILE_EXT_JSON):
             continue
-        document, _error = context.agent_metadata_json(basename)
-        if not isinstance(document, dict):
+        stamp = context.shipped.stamp(basename)
+        if stamp is None or not stamp.names_another_release(wheel_version):
             continue
-        declared = document.get(FIELD_SDK_VERSION)
-        if declared is not None and str(declared) != wheel_version:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"sdk_version {declared!r} != wheel version {wheel_version!r}",
-                    location=basename,
-                )
+        violations.append(
+            Violation.for_check(
+                definition,
+                f"sdk_version {stamp.written(FIELD_SDK_VERSION)!r} != "
+                f"wheel version {wheel_version!r}",
+                location=basename,
             )
+        )
     if violations:
         return CheckOutcome.failed(definition, violations)
     return CheckOutcome.passed(definition)
@@ -429,10 +427,11 @@ def check_build_time_generation(
     for basename in sorted(context.agent_metadata_files):
         if not basename.endswith(FILE_EXT_JSON):
             continue
-        document, _error = context.agent_metadata_json(basename)
-        if not isinstance(document, dict):
+        document = context.shipped.stamp(basename)
+        if document is None:
             continue
-        if FIELD_GENERATED_AT not in document:
+        raw = document.generated_at()
+        if raw is None:
             violations.append(
                 Violation.for_check(
                     definition,
@@ -441,7 +440,6 @@ def check_build_time_generation(
                 )
             )
             continue
-        raw = str(document[FIELD_GENERATED_AT])
         try:
             stamp = _datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
         except ValueError:

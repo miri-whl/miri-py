@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..constants import SeverityTally
 from ..json_types import JsonObject
-from .models import CheckDefinition, Severity, Tier
+from .models import CHECK_ID_PATTERN, CheckDefinition, Severity, Tier
 
 # How a skipped check reads in a report.
 SKIP_NEEDS_REASON: Final[str] = (
@@ -44,9 +44,6 @@ BLOCKER_ONLY_FOR_UNIMPLEMENTED: Final[str] = (
     "blocker describes missing implementation coverage, so it belongs "
     "only on a not_implemented outcome"
 )
-#: Every check id an outcome may carry. CLIX joined at 0.10.0, with the
-#: cli family's first extension check.
-CHECK_ID_PATTERN: Final[str] = r"^MIRI-(PY|PYX|CLI|CLIX|SURFACE|CONSUMER)-\d{3}$"
 NOT_RUN_ONLY_ON_FAILURE: Final[str] = (
     "not_run says why a rule could not run on its subject, so it belongs "
     "only on a failed outcome"

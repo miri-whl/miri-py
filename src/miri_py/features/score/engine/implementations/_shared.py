@@ -6,21 +6,15 @@ only pass/fail/skip and count violations in the definition's violation_unit.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from enum import StrEnum
 from typing import Final
 from urllib.parse import urlparse
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    JsonValue,
-    ValidationError,
-    field_validator,
-)
+from pydantic import Field, JsonValue, StrictStr
 
 from miri_framework.documents import ShippedIdentity
+from miri_framework.foreign import Foreign
 
 from ..context import METADATA_SCHEMAS, WheelContext
 from ..findings import CheckOutcome, Violation
@@ -35,7 +29,6 @@ from ._index_documents import CYCLONEDX_FORMAT_MARKER as CYCLONEDX_FORMAT_MARKER
 from ._index_documents import LINE_WILDCARDS as LINE_WILDCARDS
 from ._index_documents import OPENVEX_CONTEXT_MARKER as OPENVEX_CONTEXT_MARKER
 from ._index_documents import STATEMENTS_FIELD as STATEMENTS_FIELD
-from ._index_documents import VERSIONS_FIELD as VERSIONS_FIELD
 from ._index_documents import MigrationVersions as MigrationVersions
 from ._index_documents import PackageVersion as PackageVersion
 from ._index_documents import PublishedVersions as PublishedVersions
@@ -43,6 +36,28 @@ from ._index_documents import SimpleIndexResponse as SimpleIndexResponse
 from ._index_documents import VexDocument as VexDocument
 
 CheckImpl = Callable[[WheelContext, CheckDefinition], CheckOutcome]
+
+
+def fields_at_any_depth(node: JsonValue) -> Iterator[tuple[str, JsonValue]]:
+    """Every field of every object inside a JSON value.
+
+    For a check that looks for a key wherever it sits, in a document too
+    free in its shape to model.
+
+    Args:
+        node: The value.
+
+    Yields:
+        Each field's name and value in the document's order, a field
+        before the fields inside it.
+    """
+    if isinstance(node, dict):
+        for name, value in node.items():
+            yield name, value
+            yield from fields_at_any_depth(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from fields_at_any_depth(item)
 
 
 def _unprovisioned(
@@ -231,7 +246,7 @@ PATH_SEPARATOR: Final[str] = "/"
 PLACEHOLDERS_FIELD: Final[str] = "placeholders"
 
 
-class TemplateEntry(BaseModel):
+class TemplateEntry(Foreign):
     """One entry of a publisher's templates-index.json.
 
     Attributes:
@@ -243,10 +258,8 @@ class TemplateEntry(BaseModel):
             collapsed them.
     """
 
-    model_config = ConfigDict(frozen=True, extra="allow")
-
-    file: str = ""
-    placeholders: JsonValue = Field(default=None)
+    file: StrictStr = ""
+    placeholders: JsonValue = None
 
     def basename(self) -> str:
         """The file this entry names, without its directories.
@@ -262,42 +275,30 @@ class TemplateEntry(BaseModel):
         Returns:
             True when the key is present, whatever it carries.
         """
-        return PLACEHOLDERS_FIELD in self.model_fields_set
+        return self.gave(PLACEHOLDERS_FIELD)
 
 
-class TemplatesIndex(BaseModel):
+class TemplatesById(Foreign):
+    """A templates index in the standard's own form (§4.4).
+
+    Attributes:
+        templates: The indexed template entries, by template id. One that
+            isn't an object is left out, and costs the entries beside it
+            nothing.
+    """
+
+    templates: dict[str, TemplateEntry] = Field(default_factory=dict)
+
+
+class TemplatesIndex(Foreign):
     """A publisher's templates-index.json, as MIRI-PY-038 reads it.
 
     Attributes:
-        templates: The indexed template entries.
+        templates: The indexed template entries. One that isn't an object
+            is left out, and costs the entries beside it nothing.
     """
 
-    model_config = ConfigDict(frozen=True, extra="allow")
-
     templates: tuple[TemplateEntry, ...] = ()
-
-    @field_validator("templates", mode="before")
-    @classmethod
-    def _drop_entries_that_are_not_objects(cls, value: JsonValue) -> JsonValue:
-        """Skip a malformed entry rather than discard the whole index.
-
-        The loop this replaces did `if not isinstance(entry, dict):
-        continue`, so one junk element cost that element and nothing
-        else. Validating the tuple strictly would have failed the whole
-        document and stopped checking every valid entry beside it — a
-        malformed entry silently turning a check off is the shape this
-        cleanup exists to remove, not to introduce.
-
-        Args:
-            value: The raw `templates` value.
-
-        Returns:
-            Only the entries that are objects, or the value untouched
-            when it is not a list at all.
-        """
-        if not isinstance(value, list):
-            return value
-        return [entry for entry in value if isinstance(entry, dict)]
 
     @classmethod
     def of(cls, document: JsonValue) -> TemplatesIndex:
@@ -307,14 +308,15 @@ class TemplatesIndex(BaseModel):
             document: The parsed document, of whatever shape it is.
 
         Returns:
-            The index. A document that is not the shape claimed indexes
-            nothing, which is what the `isinstance` guards around the
-            two string keys this replaces decided one key at a time.
+            The index, from either form: templates by id, as the
+            standard writes them, or a list. A document that is not the
+            shape claimed indexes nothing. An entry whose `file` isn't a
+            string names no file, and costs the entries beside it nothing.
         """
-        try:
-            return cls.model_validate(document)
-        except ValidationError:
-            return cls()
+        by_id = TemplatesById.read(document)
+        if by_id is not None and by_id.templates:
+            return cls(templates=tuple(by_id.templates.values()))
+        return cls.read(document) or cls()
 
 
 DISTRIBUTION_PRIVATE: Final[str] = "private"

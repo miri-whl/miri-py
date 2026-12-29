@@ -26,31 +26,20 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Final
 
+from pydantic import BaseModel, ConfigDict
+
 from ..engine.findings import CheckOutcome, SkipReason, Violation
 from ..engine.models import CheckDefinition
-from ..json_types import JsonValue
+from ..json_types import JsonObject, JsonValue
 from .cli_subject import CliSubject, CommandSelector, Ran
 from .expectations import (
     OP_EQ,
     OP_IN,
     OP_MATCHES,
     OP_NE,
+    Expectation,
     field_violations,
     scalar_at,
-)
-
-KEY_EXIT_CODE: Final[str] = "exit_code"
-KEY_STDOUT_JSON: Final[str] = "stdout_json"
-KEY_STDOUT_MATCHES: Final[str] = "stdout_matches"
-KEY_STDOUT_NOT_MATCHES: Final[str] = "stdout_not_matches"
-KEY_STDERR_MATCHES: Final[str] = "stderr_matches"
-KEY_STDERR_NOT_MATCHES: Final[str] = "stderr_not_matches"
-#: The expectation keys whose entries are regular expressions.
-PATTERN_KEYS: Final[tuple[str, ...]] = (
-    KEY_STDOUT_MATCHES,
-    KEY_STDOUT_NOT_MATCHES,
-    KEY_STDERR_MATCHES,
-    KEY_STDERR_NOT_MATCHES,
 )
 
 COMMAND_TOKEN: Final[str] = "{command}"
@@ -88,6 +77,79 @@ class Unbound(ValueError):
     """A placeholder the subject gives no value for."""
 
 
+class ExpectedRun(BaseModel):
+    """What a rule expects of one invocation: its `expect` block.
+
+    Attributes:
+        exit_code: `{op: status}`.
+        stdout_json: What fields of the JSON on stdout must hold.
+        stdout_matches: Expressions stdout must match.
+        stdout_not_matches: Expressions stdout must not match.
+        stderr_matches: Expressions stderr must match.
+        stderr_not_matches: Expressions stderr must not match.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    exit_code: JsonObject | None = None
+    stdout_json: dict[str, JsonObject] | None = None
+    stdout_matches: tuple[str, ...] = ()
+    stdout_not_matches: tuple[str, ...] = ()
+    stderr_matches: tuple[str, ...] = ()
+    stderr_not_matches: tuple[str, ...] = ()
+
+    def bound(self, subject: CliSubject, command: str) -> ExpectedRun:
+        """These expectations with a case's values in them.
+
+        Args:
+            subject: The subject.
+            command: The chosen command, or empty.
+
+        Returns:
+            The bound expectations.
+
+        Raises:
+            Unbound: When the subject gives no value for a placeholder.
+        """
+
+        def filled(patterns: tuple[str, ...]) -> tuple[str, ...]:
+            """The expressions with the case's values in them.
+
+            Args:
+                patterns: The expressions.
+
+            Returns:
+                The expressions, filled.
+            """
+            return tuple(
+                _fill(item, subject, command, pattern=True) for item in patterns
+            )
+
+        return ExpectedRun(
+            exit_code=self.exit_code,
+            stdout_json=(
+                None
+                if self.stdout_json is None
+                else {
+                    path: _bind_field(written, subject, command)
+                    for path, written in self.stdout_json.items()
+                }
+            ),
+            stdout_matches=filled(self.stdout_matches),
+            stdout_not_matches=filled(self.stdout_not_matches),
+            stderr_matches=filled(self.stderr_matches),
+            stderr_not_matches=filled(self.stderr_not_matches),
+        )
+
+    def is_success(self) -> bool:
+        """Whether the rule asks the invocation to exit 0.
+
+        Returns:
+            True for `exit_code: {eq: 0}`.
+        """
+        return self.exit_code == {OP_EQ: 0}
+
+
 @dataclass(frozen=True)
 class Case:
     """One invocation a rule makes, with its placeholders filled.
@@ -100,16 +162,8 @@ class Case:
     """
 
     argv: list[str]
-    expect: dict
+    expect: ExpectedRun
     command: str = ""
-
-    def expects_success(self) -> bool:
-        """Whether the rule asks this invocation to exit 0.
-
-        Returns:
-            True when the expectations hold `exit_code: {eq: 0}`.
-        """
-        return self.expect.get(KEY_EXIT_CODE) == {OP_EQ: 0}
 
 
 @dataclass(frozen=True)
@@ -169,50 +223,26 @@ def _fill(text: str, subject: CliSubject, command: str, *, pattern: bool) -> str
     )
 
 
-def _bind_expect(expect: dict, subject: CliSubject, command: str) -> dict:
-    """The expectations with a case's values in them.
-
-    Args:
-        expect: The rule's expectations.
-        subject: The subject.
-        command: The chosen command, or empty.
-
-    Returns:
-        The bound expectations.
-    """
-    bound: dict = {}
-    for key, value in expect.items():
-        if key in PATTERN_KEYS:
-            bound[key] = [_fill(item, subject, command, pattern=True) for item in value]
-        elif key == KEY_STDOUT_JSON:
-            bound[key] = {
-                path: _bind_field(op_value, subject, command)
-                for path, op_value in value.items()
-            }
-        else:
-            bound[key] = value
-    return bound
-
-
-def _bind_field(expectation: dict, subject: CliSubject, command: str) -> dict:
+def _bind_field(written: JsonObject, subject: CliSubject, command: str) -> JsonObject:
     """One dotted-path expectation with a case's values in it.
 
     Args:
-        expectation: `{op: wanted}`.
+        written: `{op: wanted}`.
         subject: The subject.
         command: The chosen command, or empty.
 
     Returns:
         The bound expectation.
     """
-    ((op, wanted),) = expectation.items()
+    expectation = Expectation.of(written)
+    op, wanted = expectation.op, expectation.wanted
     if op == OP_MATCHES and isinstance(wanted, str):
         return {op: _fill(wanted, subject, command, pattern=True)}
     if op in (OP_EQ, OP_NE) and isinstance(wanted, str):
         return {op: _fill(wanted, subject, command, pattern=False)}
     if op == OP_IN:
-        items: list = []
-        for item in wanted:
+        items: list[JsonValue] = []
+        for item in expectation.options():
             if item == DECLARED_CODES_TOKEN:
                 items.extend(subject.own_codes())
             elif isinstance(item, str):
@@ -220,7 +250,7 @@ def _bind_field(expectation: dict, subject: CliSubject, command: str) -> dict:
             else:
                 items.append(item)
         return {op: items}
-    return expectation
+    return written
 
 
 def _bind_argv(argv: list[str], command: str, surface: list[str]) -> list[str]:
@@ -244,7 +274,7 @@ def _bind_argv(argv: list[str], command: str, surface: list[str]) -> list[str]:
 
 
 def _judge(
-    definition: CheckDefinition, ran: Ran, expect: dict, location: str
+    definition: CheckDefinition, ran: Ran, expect: ExpectedRun, location: str
 ) -> list[Violation]:
     """One violation per expectation an invocation did not meet.
 
@@ -262,12 +292,14 @@ def _judge(
     def violation(message: str) -> None:
         violations.append(Violation.for_check(definition, message, location=location))
 
-    if KEY_EXIT_CODE in expect:
-        ((op, wanted),) = expect[KEY_EXIT_CODE].items()
-        holds = ran.returncode == wanted if op == OP_EQ else ran.returncode != wanted
-        if not holds:
-            violation(f"exit code: expected {op} {wanted}, got {ran.returncode}")
-    if KEY_STDOUT_JSON in expect:
+    if expect.exit_code is not None:
+        status = Expectation.of(expect.exit_code)
+        if not status.holds(ran.returncode):
+            violation(
+                f"exit code: expected {status.op} {status.wanted}, "
+                f"got {ran.returncode}"
+            )
+    if expect.stdout_json is not None:
         try:
             document: JsonValue = json.loads(ran.stdout)
         except ValueError:
@@ -277,20 +309,18 @@ def _judge(
             )
         else:
             violations.extend(
-                field_violations(
-                    definition, document, expect[KEY_STDOUT_JSON], location
-                )
+                field_violations(definition, document, expect.stdout_json, location)
             )
-    for pattern in expect.get(KEY_STDOUT_MATCHES, []):
+    for pattern in expect.stdout_matches:
         if re.search(pattern, ran.stdout) is None:
             violation(f"stdout does not match {pattern!r}")
-    for pattern in expect.get(KEY_STDERR_MATCHES, []):
+    for pattern in expect.stderr_matches:
         if re.search(pattern, ran.stderr) is None:
             violation(f"stderr does not match {pattern!r}")
-    for pattern in expect.get(KEY_STDERR_NOT_MATCHES, []):
+    for pattern in expect.stderr_not_matches:
         if re.search(pattern, ran.stderr) is not None:
             violation(f"stderr matches forbidden {pattern!r}")
-    for pattern in expect.get(KEY_STDOUT_NOT_MATCHES, []):
+    for pattern in expect.stdout_not_matches:
         if re.search(pattern, ran.stdout) is not None:
             violation(f"stdout matches forbidden {pattern!r}")
     return violations
@@ -335,7 +365,7 @@ def _run_case(
     except subprocess.TimeoutExpired as error:
         message = f"subject did not answer: {error}"
         return Judged([Violation.for_check(definition, message, location=location)])
-    refused = ran.returncode == EXIT_USAGE and case.expects_success()
+    refused = ran.returncode == EXIT_USAGE and case.expect.is_success()
     if refused and case.command:
         return unreached(ERROR_REFUSED.format(command=case.command))
     return Judged(_judge(definition, ran, case.expect, location))
@@ -345,7 +375,7 @@ def invoke(
     definition: CheckDefinition,
     *,
     argv: list[str],
-    expect: dict,
+    expect: JsonObject,
     stdin: str = "",
     subject: CliSubject | None = None,
     command: CommandSelector | None = None,
@@ -382,6 +412,7 @@ def invoke(
                 )
             ],
         )
+    expected = ExpectedRun.model_validate(expect)
     commands = [""]
     if command is not None:
         names, problem = subject.commands(command)
@@ -407,7 +438,7 @@ def invoke(
         cases = [
             Case(
                 argv=_bind_argv(argv, name, surface),
-                expect=_bind_expect(expect, subject, name),
+                expect=expected.bound(subject, name),
                 command=name,
             )
             for name in commands

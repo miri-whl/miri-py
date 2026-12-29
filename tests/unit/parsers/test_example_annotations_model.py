@@ -17,6 +17,7 @@ from miri_py.features.generate.engine.parsers.example_annotations import (
     ExampleAnnotations,
     metadata_in,
 )
+from miri_py.features.generate.engine.types import UsagePatternRecord
 
 
 @pytest.mark.unit
@@ -78,3 +79,57 @@ class TestKeyPointsWasNeverDeclarable:
         would change what the document says."""
         assert "key_points" not in {label.field for label in DOCSTRING_LABELS}
         assert "key_points" not in ExampleAnnotations.model_fields
+
+
+@pytest.mark.unit
+class TestTheRecordAnExamplePublishes:
+    """`UsagePatternRecord.from_annotations` copies each declared field once."""
+
+    def _record(self, annotations: ExampleAnnotations) -> UsagePatternRecord:
+        """The record of one example with these annotations.
+
+        Args:
+            annotations: What its docstring declares.
+
+        Returns:
+            The record.
+        """
+        return UsagePatternRecord.from_annotations(
+            annotations,
+            pattern_id="fetch",
+            default_name="Fetch",
+            code="x = 1",
+            steps=["one"],
+            key_points=[],
+            antipatterns=[],
+        )
+
+    def test_every_annotation_the_record_names_is_carried(self) -> None:
+        """A field on both models has the annotation's value on the record."""
+        annotations = ExampleAnnotations(
+            name="Named",
+            description="d",
+            category="io",
+            tags=["t"],
+            estimated_time="3 minutes",
+            prerequisites=["p"],
+            related_patterns=["r"],
+            order=2,
+        )
+
+        record = self._record(annotations)
+
+        shared = set(ExampleAnnotations.model_fields) & set(
+            UsagePatternRecord.model_fields
+        )
+        for field in shared:
+            assert getattr(record, field) == getattr(annotations, field), field
+
+    def test_what_the_docstring_leaves_out(self) -> None:
+        """The file names the pattern, and no antipatterns means no key."""
+        published = self._record(ExampleAnnotations()).model_dump(exclude_none=True)
+
+        assert published["name"] == "Fetch"
+        assert "antipatterns" not in published
+        assert "order" not in published
+        assert published["explanation"] == {"steps": ["one"], "key_points": []}

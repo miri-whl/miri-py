@@ -233,8 +233,6 @@ _NEVER_A_PACKAGE: Final[frozenset[ProjectDirectory]] = frozenset(
 )
 
 DIR_DOCS: Final[str] = ProjectDirectory.DOCS
-DIR_EXAMPLES: Final[str] = ProjectDirectory.EXAMPLES
-DIR_TEMPLATES: Final[str] = ProjectDirectory.TEMPLATES
 
 # Standard Files
 FILE_PYPROJECT_TOML: Final[str] = "pyproject.toml"

@@ -102,6 +102,14 @@ jobs:
             --verify \
             --output-dir dist
 
+      # `--verify` compares with an older wheel only when it finds one in
+      # `dist/`, and this job starts with an empty one. The tag's own
+      # release is left out, for a job that runs again after it exists.
+      - name: Compare with the last release, no unaccepted removals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: make compare-release EXCLUDE_TAG="${GITHUB_REF_NAME}"
+
       # The report ships beside the wheel: the receipt says what was
       # claimed, and this says what was measured to claim it.
       - name: Score the built wheel

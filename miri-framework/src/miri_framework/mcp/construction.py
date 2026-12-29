@@ -28,6 +28,7 @@ from .fields import (
     declared_fields,
 )
 from .imports import UNPLACEABLE
+from .resolution import Resolution, ResolutionEvidence
 
 # Re-exported in the redundant-alias form: these moved down to
 # `signatures.py` for the 700-line cap and a dozen modules name
@@ -35,7 +36,7 @@ from .imports import UNPLACEABLE
 from .signatures import BOUND_PARAM as BOUND_PARAM
 from .signatures import KEYWORD_ONLY_MARKER as KEYWORD_ONLY_MARKER
 from .signatures import DefinitionKind as DefinitionKind
-from .signatures import _signature_of
+from .signatures import _signature_of, publishable_kind
 from .signatures import signatures_agree as signatures_agree
 from .sites import Site
 from .tables import DeclaredBases, DefinitionIndex
@@ -197,6 +198,48 @@ class _Definition(BaseModel):
             file=file,
             line=node.lineno,
             signature=_signature_of(node, kind),
+        )
+
+    def as_resolution(
+        self, *, definitions: int, reached_by: tuple[str, ...]
+    ) -> Resolution:
+        """This definition as `resolve` answers with it (§3.6.1).
+
+        Args:
+            definitions: How many sites define the name, this one included.
+            reached_by: The access paths to the object it belongs to,
+                empty when the package constructs it nowhere.
+
+        Returns:
+            The resolution of a symbol the source defines.
+        """
+        return Resolution(
+            found=True,
+            evidence=ResolutionEvidence.STATIC_SOURCE,
+            # Split at the boundary: `kind` carries only what
+            # §3.6.1's closed vocabulary defines, and `member_kind`
+            # carries the real answer. Emitting `attribute` into a
+            # five-value enum made every resolve of a class
+            # attribute fail the standard's own schema.
+            kind=publishable_kind(self.kind),
+            member_kind=self.kind,
+            file=self.file,
+            line=self.line,
+            signature=self.signature,
+            # Always present on a resolved symbol, never omitted
+            # as a shorthand for one. It was omitted below two,
+            # on the reasoning that saying "1" everywhere is
+            # noise; the standards maintainers pointed out that
+            # this reproduces the mistake §4.1 calls out for
+            # `truncated`. An absent count means either "exactly
+            # one" or "this surface does not count definitions",
+            # and those warrant different trust, which is the
+            # argument this field exists to make.
+            definitions=definitions,
+            # On a FOUND symbol above all: a reader who has the
+            # signature still needs to know how to reach the
+            # object to call it on (reported as C3).
+            reached_by=reached_by or None,
         )
 
 

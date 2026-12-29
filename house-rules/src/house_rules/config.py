@@ -11,6 +11,9 @@ off = []                             # shipped rules this repo turns off
 [ceilings]                           # written by `house-rules baseline`
 some-rule = { count = 3, revision = 1 }
 
+[complexity]                         # turns on the rule complex-function
+threshold = 10
+
 [exempt]                             # findings dropped before counting
 some-rule = ["src/boundary.py"]
 
@@ -51,6 +54,7 @@ from house_rules.constants import (
     SGCONFIG_FILE,
     TEXT_ENCODING,
     CeilingKey,
+    ComplexityKey,
     ConfigKey,
     HooksKey,
     SerenaKey,
@@ -130,6 +134,8 @@ class Settings:
         exempt: Paths or globs whose findings each rule leaves out, by id.
         stop_also: Commands `hook stop` runs after `check`.
         known_call: The call `serena check` asks about, or None.
+        complexity: The complexity above which a function counts, or None when
+            the repo doesn't count them.
     """
 
     root: Path
@@ -141,6 +147,7 @@ class Settings:
     exempt: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     stop_also: tuple[str, ...] = ()
     known_call: KnownCall | None = None
+    complexity: int | None = None
 
     @property
     def file(self) -> Path:
@@ -330,6 +337,36 @@ def load_settings(root: Path) -> Settings:
         },
         stop_also=_strings(hooks.get(HooksKey.STOP_ALSO, []), HooksKey.STOP_ALSO),
         known_call=_known_call(root, _table(table, ConfigKey.SERENA)),
+        complexity=_threshold(table),
+    )
+
+
+def _threshold(table: Mapping[str, object]) -> int | None:
+    """Read the `[complexity]` table.
+
+    Args:
+        table: The parsed file.
+
+    Returns:
+        The threshold, or None without the table.
+
+    Raises:
+        ConfigError: The table holds anything but a whole number of 1 or more.
+    """
+    if ConfigKey.COMPLEXITY not in table:
+        return None
+    given = _table(table, ConfigKey.COMPLEXITY)
+    threshold = given.get(ComplexityKey.THRESHOLD)
+    if (
+        set(given) == set(ComplexityKey)
+        and isinstance(threshold, int)
+        and _is_count(threshold)
+        and threshold
+    ):
+        return threshold
+    raise ConfigError(
+        f"{CONFIG_FILE}: [{ConfigKey.COMPLEXITY}] needs "
+        f"{ComplexityKey.THRESHOLD} = <a whole number, 1 or more>, and nothing else"
     )
 
 

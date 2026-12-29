@@ -25,7 +25,7 @@ _UTF16_UNIT: Final[int] = 2
 #: An import up to the word `import`: `from ..a.b `.
 _FROM: Final[re.Pattern[str]] = re.compile(r"from\s*[\w.]+?\s*(?=\bimport\b)")
 
-_Definition: TypeAlias = ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
+DefinitionNode: TypeAlias = ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
 
 
 @dataclass(frozen=True)
@@ -146,7 +146,7 @@ def position_of(source: str, name_path: str) -> Position:
         RefactorError: The file doesn't parse, or defines no such name.
     """
     body = parse(source).body
-    found: _Definition | None = None
+    found: DefinitionNode | None = None
     for part in name_path.split(NAME_SEPARATOR):
         found = next((one for one in _definitions(body) if one.name == part), None)
         if found is None:
@@ -154,12 +154,52 @@ def position_of(source: str, name_path: str) -> Position:
         body = found.body
     if found is None:
         raise RefactorError("no name given")
-    line = lines(source)[found.lineno - 1]
-    start = re.search(rf"\b(?:class|def)\s+(?={re.escape(found.name)}\b)", line)
+    return position_of_node(found, lines(source))
+
+
+def position_of_node(node: DefinitionNode, rows: list[str]) -> Position:
+    """Where a function's or a class's name starts.
+
+    Args:
+        node: The function or class.
+        rows: Its file's lines.
+
+    Returns:
+        The place.
+
+    Raises:
+        RefactorError: The name is not on the line of its `def` or `class`.
+    """
+    line = rows[node.lineno - 1]
+    start = re.search(rf"\b(?:class|def)\s+(?={re.escape(node.name)}\b)", line)
     if start is None:
-        raise RefactorError(f"{name_path} is not on the line that defines it")
-    before = line[: start.end()].encode(_UTF16)
-    return Position(found.lineno - 1, len(before) // _UTF16_UNIT)
+        raise RefactorError(f"{node.name} is not on the line that defines it")
+    return Position(node.lineno - 1, utf16_units(line[: start.end()]))
+
+
+def column_of(row: str, offset: int) -> int:
+    """A column as the protocol counts it, from the one `ast` gives.
+
+    Args:
+        row: The line.
+        offset: The column in UTF-8 bytes.
+
+    Returns:
+        The column in UTF-16 units.
+    """
+    return utf16_units(row.encode(TEXT_ENCODING)[:offset].decode(TEXT_ENCODING))
+
+
+def utf16_units(text: str) -> int:
+    """How many UTF-16 units a text takes.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The count.
+    """
+    return len(text.encode(_UTF16)) // _UTF16_UNIT
 
 
 def with_edits(source: str, edits: tuple[TextEdit, ...]) -> str:
@@ -232,7 +272,7 @@ def parse(source: str) -> ast.Module:
         raise RefactorError(f"the file doesn't parse: {error}") from error
 
 
-def _definitions(body: list[ast.stmt]) -> list[_Definition]:
+def _definitions(body: list[ast.stmt]) -> list[DefinitionNode]:
     """The functions and classes a block defines directly.
 
     Args:
@@ -241,7 +281,7 @@ def _definitions(body: list[ast.stmt]) -> list[_Definition]:
     Returns:
         Its definitions, in order.
     """
-    return [node for node in body if isinstance(node, _Definition)]
+    return [node for node in body if isinstance(node, DefinitionNode)]
 
 
 def first_definition(source: str) -> str:

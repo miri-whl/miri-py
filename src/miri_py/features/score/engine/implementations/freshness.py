@@ -15,6 +15,7 @@ from typing import Final
 
 import jsonschema
 from packaging.version import InvalidVersion, Version
+from pydantic import Field
 
 from miri_framework.documents import (
     CURRENT_SIDE,
@@ -25,6 +26,7 @@ from miri_framework.documents import (
 )
 from miri_framework.engine.findings import CheckOutcome, SkipReason, Violation
 from miri_framework.engine.models import CheckDefinition
+from miri_framework.foreign import Foreign
 from miri_framework.json_types import JsonObject
 from miri_py.constants.files import ProjectDirectory
 from miri_py.constants.metadata import SurfaceCoverage
@@ -46,19 +48,95 @@ SHAPE_FIELDS: Final[tuple[str, ...]] = (
     "parameters",
     "returns",
 )
-#: The nested maps an entry hangs its callable surface off, and the
-#: fields inside each that bear a signature. A class that loses a
-#: method and a module that loses a member both change what a consumer
-#: can call, and neither moves a top-level field: comparing only the
-#: fields above, a release could delete every method it ships and leave
-#: an empty delta. Measured on a test SDK that dropped
-#: `Client.from_env` — MIRI-PY-030 and 043 both reported
-#: `condition_not_applicable`, which says the release changed nothing.
-#:
-#: `purpose` is excluded for the same reason it is excluded above:
-#: reworded prose is not an API change.
-NESTED_SHAPE_FIELDS: Final[tuple[str, ...]] = ("key_methods", "members")
+#: What a nested method carries its signature in: `params` is the schema's name.
 METHOD_SHAPE_FIELDS: Final[tuple[str, ...]] = ("params", "parameters", "returns")
+
+
+class EntryShape(Foreign):
+    """The parts of an api_index entry that describe an interface's shape.
+
+    The standard's clause names `type` and "signature-bearing fields".
+    `signature` is the field it has in mind and it is optional — the
+    standard's own sample SDK omits it on every entry, and so does our
+    generator, so a comparison keyed on it alone never fires. These are
+    the signature-bearing fields we do populate, so the clause is
+    enforceable now rather than after `signature` becomes required.
+
+    Deliberately excluded: `purpose`, `complexity` and `file`. Prose
+    being reworded is not an API change, and moving a symbol between
+    modules without changing how it is called is not one either — both
+    would make the check fire on edits a consumer does not care about,
+    which is how a MUST earns a reputation for noise.
+
+    `key_methods` and `members` are walked, because what hangs off an
+    entry is part of its interface. A class that loses a method and a
+    module that loses a member both change what a consumer can call, and
+    neither moves a top-level field: comparing only those, a release
+    could delete every method it ships and leave an empty delta. Measured
+    on a test SDK that dropped `Client.from_env` — MIRI-PY-030 and 043
+    both reported `condition_not_applicable`, which says the release
+    changed nothing.
+
+    Attributes:
+        key_methods: A class's methods, by name.
+        members: A module's public names, by name.
+    """
+
+    key_methods: dict[str, EntryShape] = Field(default_factory=dict)
+    members: dict[str, EntryShape] = Field(default_factory=dict)
+
+    def compared(self) -> JsonObject:
+        """What two releases' entries are compared by.
+
+        Returns:
+            Only the shape-bearing keys the entry actually carries.
+        """
+        shape = self._given(SHAPE_FIELDS)
+        nestings = (
+            (Nesting.KEY_METHODS, self.key_methods),
+            (Nesting.MEMBERS, self.members),
+        )
+        for nesting, children in nestings:
+            if not self.gave(nesting) or self.misread(nesting):
+                continue
+            shape[nesting] = self._compared_children(nesting, children)
+        return shape
+
+    def _compared_children(
+        self, nesting: Nesting, children: dict[str, EntryShape]
+    ) -> JsonObject:
+        """The shape of everything under one nesting.
+
+        Args:
+            nesting: Which key.
+            children: The entries that read under it.
+
+        Returns:
+            Each name with its signature-bearing fields, so a reworded
+            method `purpose` still reads as no change; one that isn't an
+            object, as written.
+        """
+        compared: JsonObject = {
+            name: child._given(METHOD_SHAPE_FIELDS) | child.compared()
+            for name, child in children.items()
+        }
+        as_written: JsonObject = {
+            item.key: item.value
+            for item in self.dropped(nesting)
+            if item.key is not None
+        }
+        return compared | as_written
+
+    def _given(self, fields: tuple[str, ...]) -> JsonObject:
+        """Some of the entry's fields, as written.
+
+        Args:
+            fields: Which ones.
+
+        Returns:
+            Those the entry gives; null is a value, absent is not.
+        """
+        return {field: self.written(field) for field in fields if self.gave(field)}
 
 
 def _surface(context: WheelContext) -> dict[str, JsonObject] | None:
@@ -110,66 +188,6 @@ def _as_written(entry: ApiEntry | None) -> JsonObject:
     return {} if entry is None else entry.as_written()
 
 
-def _shape(entry: JsonObject) -> JsonObject:
-    """The parts of an api_index entry that describe an interface's shape.
-
-    The standard's clause names `type` and "signature-bearing fields".
-    `signature` is the field it has in mind and it is optional — the
-    standard's own sample SDK omits it on every entry, and so does our
-    generator, so a comparison keyed on it alone never fires. These are
-    the signature-bearing fields we do populate, so the clause is
-    enforceable now rather than after `signature` becomes required.
-
-    Deliberately excluded: `purpose`, `complexity` and `file`. Prose
-    being reworded is not an API change, and moving a symbol between
-    modules without changing how it is called is not one either — both
-    would make the check fire on edits a consumer does not care about,
-    which is how a MUST earns a reputation for noise.
-
-    `key_methods` and `members` are walked, because what hangs off an
-    entry is part of its interface: a class that loses a method changes
-    what a consumer can call while every top-level field stays put.
-    Only the signature-bearing fields inside them are compared, so a
-    reworded method `purpose` still reads as no change.
-
-    Args:
-        entry: One api_index entry.
-
-    Returns:
-        Only the shape-bearing keys the entry actually carries.
-    """
-    shape: JsonObject = {
-        field: entry[field] for field in SHAPE_FIELDS if field in entry
-    }
-    for field in NESTED_SHAPE_FIELDS:
-        nested = entry.get(field)
-        if isinstance(nested, dict):
-            shape[field] = _nested_shape(nested)
-    return shape
-
-
-def _nested_shape(nested: JsonObject) -> JsonObject:
-    """The shape of one `key_methods` or `members` map.
-
-    Args:
-        nested: The map, keyed by bare name.
-
-    Returns:
-        Each name with its signature-bearing fields. A `members` entry
-        is itself an api_component, so it recurses; a `key_methods`
-        entry is a `method_info` and carries `params` and `returns`.
-    """
-    shaped: JsonObject = {}
-    for name, child in nested.items():
-        if not isinstance(child, dict):
-            shaped[name] = child
-            continue
-        inner = {field: child[field] for field in METHOD_SHAPE_FIELDS if field in child}
-        inner.update(_shape(child))
-        shaped[name] = inner
-    return shaped
-
-
 def check_changelog_valid(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -184,13 +202,14 @@ def check_changelog_valid(
     """
     if context.previous_wheel is None:
         return _absent_prior_release(context, definition)
-    document, parse_error = context.agent_metadata_json(FILE_CHANGELOG)
+    _document, parse_error = context.agent_metadata_json(FILE_CHANGELOG)
     if parse_error is not None:
         return CheckOutcome.failed(
             definition,
             [Violation.for_check(definition, parse_error, location=FILE_CHANGELOG)],
         )
-    if not isinstance(document, dict):
+    changelog = context.shipped.changelog
+    if changelog is None:
         return CheckOutcome.failed(
             definition,
             [
@@ -210,7 +229,8 @@ def check_changelog_valid(
             resources.files("miri_py") / ProjectDirectory.SCHEMAS / SCHEMA_CHANGELOG
         ).read_text()
     )
-    errors = sorted(jsonschema.Draft7Validator(schema).iter_errors(document), key=str)
+    validator = jsonschema.Draft7Validator(schema)
+    errors = sorted(validator.iter_errors(changelog.as_written()), key=str)
     if errors:
         return CheckOutcome.failed(
             definition,
@@ -221,8 +241,6 @@ def check_changelog_valid(
             ],
         )
     # The schema holds: every release is an object with a string version.
-    changelog = context.shipped.changelog
-    assert changelog is not None
     versions = []
     for release in changelog.releases:
         try:
@@ -467,7 +485,8 @@ def _measured_delta(
     changed = [
         (name, "changed the shape of")
         for name in current.keys() & previous.keys()
-        if _shape(current[name]) != _shape(previous[name])
+        if EntryShape.model_validate(current[name]).compared()
+        != EntryShape.model_validate(previous[name]).compared()
     ]
     gained = [(name, "gained") for name in current.keys() - previous.keys()]
     lost = [(name, "lost") for name in previous.keys() - current.keys()]

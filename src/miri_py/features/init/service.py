@@ -33,7 +33,9 @@ from ...core.package_layout import (
     detect_package_name,
     has_miri_config,
     locate_named_package,
+    opens_miri_table,
 )
+from ...core.pyproject import MiriTableError
 from ...core.service import (
     NullProgressSink,
     ProgressSink,
@@ -50,8 +52,7 @@ PACKAGE_INIT: Final[str] = "__init__.py"
 #: the way miri_py keeps its own, so `init` adds an import to a user's
 #: `__init__.py` rather than a hundred and forty lines of generated body.
 DISCOVERY_MODULE: Final[str] = "_miri.py"
-# Every MIRI table opens with this, and any other table ends the run.
-MIRI_TABLE_PREFIX: Final[str] = "[tool.miri"
+# Any table that is not a MIRI one ends a run of them.
 TOML_TABLE_OPEN: Final[str] = "["
 
 ERROR_NO_PACKAGE_NAME: Final[str] = (
@@ -217,8 +218,8 @@ class InitJob:
         Raises:
             ServiceError: CONFLICT when the metadata on disk is not the
                 expected version; INIT_FAILED when no package can be
-                found, or the project is already set up and `force` is
-                off.
+                found, a `[tool.miri]` value has the wrong type, or the
+                project is already set up and `force` is off.
         """
         project = project_path.resolve()
         check_expected_version(
@@ -227,7 +228,10 @@ class InitJob:
             f"{project}'s agent metadata",
         )
         chosen = template or InitTemplate.BASIC.value
-        name = detect_package_name(project)
+        try:
+            name = detect_package_name(project)
+        except MiriTableError as error:
+            raise ServiceError(ErrorCode.INIT_FAILED, str(error)) from error
         if not name:
             raise ServiceError(
                 ErrorCode.INIT_FAILED, ERROR_NO_PACKAGE_NAME.format(project=project)
@@ -535,7 +539,7 @@ def without_miri_sections(content: str) -> str:
     inside = False
     for line in content.splitlines():
         stripped = line.strip()
-        if stripped.startswith(MIRI_TABLE_PREFIX):
+        if opens_miri_table(line):
             inside = True
             continue
         if inside and stripped.startswith(TOML_TABLE_OPEN):

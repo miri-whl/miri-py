@@ -53,6 +53,31 @@ class TestTheWarningReachesTheScorePath:
         text = previous_release_warning(Path("pkg-1.0.0-py3-none-any.whl"), Path(prior))
         assert expected in text
 
+    @pytest.mark.parametrize(
+        ("prior", "expected"),
+        [
+            ("pkg-1.0.0-py3-none-any.whl", "between these two builds"),
+            ("pkg-2.0.0-py3-none-any.whl", "backwards"),
+        ],
+    )
+    def test_it_does_not_say_the_checks_find_nothing(self, prior: str, expected: str):
+        """Two builds of one version can differ, and the checks say how.
+
+        CI compared a build with the 0.12.0 release before the version
+        moved. The warning said four checks would report no change, and
+        MIRI-PY-030 then reported 94 removed names.
+        """
+        text = previous_release_warning(Path("pkg-1.0.0-py3-none-any.whl"), Path(prior))
+        assert "no change" not in text
+        assert expected in text
+
+    def test_two_spellings_of_one_version_are_the_same_version(self):
+        """1.0 and 1.0.0 are equal, so neither is the newer one."""
+        text = previous_release_warning(
+            Path("pkg-1.0.0-py3-none-any.whl"), Path("pkg-1.0-py3-none-any.whl")
+        )
+        assert "the same version as" in text
+
     def test_it_stays_quiet_on_a_genuinely_older_release(self):
         """The ordinary case must not grow a warning."""
         text = previous_release_warning(

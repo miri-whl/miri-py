@@ -73,6 +73,32 @@ miri-score-project-json: ## 🧪 The same score as JSON, for CI or a diff
 	poetry run miri score $(SCORE_WHEEL) --json > $(REPORTS_DIR)/miri-project-report.json
 	@echo "📊 Report saved to $(REPORTS_DIR)/miri-project-report.json"
 
+# The newest published release of miri-py. The house-rules wheel is
+# released from this repository too, so its tags are left out.
+# EXCLUDE_TAG is the tag being released, whose release may already exist
+# when a failed release job runs again. The score exits 1 on a failed
+# MUST, which an accepted removal is, so its exit code is ignored: the
+# audit fails on a report that is missing or holds no comparison.
+COMPARE_DIR = $(TMP_DIR)/compare
+COMPARE_CHECK = MIRI-PY-030
+EXCLUDE_TAG ?= none
+# Set to 1 to write the accepted list again, after the owner has seen the names.
+ACCEPT ?=
+
+.PHONY: compare-release
+compare-release: ## 🧪 Fail if a public name went since the last release and nobody accepted it
+	@rm -rf $(COMPARE_DIR) && mkdir -p $(COMPARE_DIR)
+	@tag=$$(gh release list --limit 100 --exclude-drafts --exclude-pre-releases \
+		--json tagName --jq '.[].tagName' \
+		| grep -E '^v[0-9]' | grep -vxF '$(EXCLUDE_TAG)' | sort -V | tail -1); \
+	echo "🧪 Comparing with $$tag..."; \
+	gh release download "$$tag" --pattern 'miri_py-*.whl' --dir $(COMPARE_DIR)/previous
+	poetry run miri build --output-dir $(COMPARE_DIR)/new
+	-@poetry run miri score $(COMPARE_DIR)/new/*.whl \
+		--previous-release $(COMPARE_DIR)/previous/*.whl --json > $(COMPARE_DIR)/report.json
+	poetry run python scripts/removed_names_audit.py $(COMPARE_DIR)/report.json \
+		--previous $(COMPARE_DIR)/previous/*.whl --check $(COMPARE_CHECK) $(if $(ACCEPT),--accept)
+
 .PHONY: ruff-check
 ruff-check: ## 🔧 Run Ruff linting with statistics
 	@echo "🔧 Running Ruff linting analysis..."

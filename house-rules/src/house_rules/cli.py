@@ -167,7 +167,7 @@ def _parser() -> argparse.ArgumentParser:
     # Listed here for `--help`; `main` hands it over before this parser runs.
     commands.add_parser(
         Command.REFACTOR,
-        help="find uses, list a class's family, or move a file "
+        help="rank where to refactor, find uses and unused names, or move a file "
         f"(needs the `{REFACTOR_EXTRA}` extra)",
     )
     commands.add_parser(

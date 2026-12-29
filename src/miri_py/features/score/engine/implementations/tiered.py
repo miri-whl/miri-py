@@ -85,12 +85,13 @@ def check_manifest_tiered(
     Returns:
         The graded outcome.
     """
-    document, parse_error = context.agent_metadata_json(FILE_SDK_MANIFEST)
+    _document, parse_error = context.agent_metadata_json(FILE_SDK_MANIFEST)
 
     def exists() -> Rung:
         if parse_error is not None:
             return Rung(problems=(f"{FILE_SDK_MANIFEST}: {parse_error}",))
-        if not isinstance(document, dict):
+        manifest = context.shipped.manifest
+        if manifest is None:
             return Rung(problems=(f"no {FILE_SDK_MANIFEST} in agent-metadata/",))
         schema = json.loads(
             (
@@ -100,7 +101,8 @@ def check_manifest_tiered(
             ).read_text()
         )
         errors = sorted(
-            jsonschema.Draft7Validator(schema).iter_errors(document), key=str
+            jsonschema.Draft7Validator(schema).iter_errors(manifest.as_written()),
+            key=str,
         )
         if errors:
             # One problem PER schema error - the violation unit the
@@ -330,11 +332,7 @@ def check_examples_tiered(
         # unassessable rather than failing, and T1 is the obligation
         # tier so the check forfeits with the probe's own blocker.
         if outcome.skip_reason is SkipReason.NOT_IMPLEMENTED:
-            return Rung(
-                unassessable=outcome.blocker,
-                reason=SkipReason.NOT_IMPLEMENTED,
-                blocker=outcome.blocker,
-            )
+            return Rung.unimplemented(outcome.blocker)
         # T1 is "exits zero in a clean virtual environment holding only
         # the built wheel and its declared dependencies". Running the
         # example tests the first half; this tests the second, and it

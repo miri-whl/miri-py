@@ -16,15 +16,27 @@ Modelled here, so the report has a type and the runners have a contract.
 
 from __future__ import annotations
 
-from typing import Final
+import subprocess
+from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
 
 from ....core.json_types import JsonObject
 from ..engine.integrations import ToolOutcome, ToolStatus
 
+if TYPE_CHECKING:
+    # The old linter is imported only when the MIRI row is asked for.
+    from ....linter.models.report import LinterReport
+
 # What a failed tool reports when it gave no reason.
 UNKNOWN_ERROR: Final[str] = "Unknown error"
+
+NO_SCORE: Final[float] = 0.0
+PERFECT_SCORE: Final[float] = 100.0
+
+# How mypy marks an error line, and how many of them score zero.
+MYPY_ERROR_MARK: Final[str] = "error:"
+MYPY_ERRORS_AT_NO_SCORE: Final[int] = 50
 
 # Grade boundaries, in percent.
 GRADE_A_FLOOR: Final[float] = 90.0
@@ -81,6 +93,28 @@ class ToolReport(BaseModel):
     score: float | None = Field(default=None)
     error: str = Field(default="")
     issues: list[str] = Field(default_factory=list)
+
+    @classmethod
+    def from_outcome(cls, outcome: ToolOutcome) -> ToolReport:
+        """One external tool's outcome as a report entry.
+
+        Lives here rather than on `ToolOutcome`: the integrations layer
+        knows how to run a tool, and should not also know the shape of a
+        CLI command's document.
+
+        Args:
+            outcome: What `run_tool` produced.
+
+        Returns:
+            The entry. A tool that did not run carries no score: reporting
+            zero would say it scored zero, which is a different claim.
+        """
+        return cls(
+            status=outcome.status,
+            score=outcome.score if outcome.ran() else None,
+            issues=outcome.issues,
+            error=outcome.error,
+        )
 
     def completed(self) -> bool:
         """Whether this tool produced a verdict.
@@ -164,6 +198,29 @@ class MypyReport(SubprocessToolReport):
 
     error_count: int = Field(default=0, ge=0)
     output: str = Field(default="")
+
+    @classmethod
+    def from_process(cls, process: subprocess.CompletedProcess[str]) -> MypyReport:
+        """What a finished mypy run printed, counted and scored.
+
+        Args:
+            process: The run.
+
+        Returns:
+            The entry. Fewer errors score higher.
+        """
+        lines = process.stdout.split("\n") if process.stdout else []
+        error_count = sum(1 for line in lines if MYPY_ERROR_MARK in line)
+        return cls(
+            status=ToolStatus.COMPLETED,
+            score=max(
+                NO_SCORE,
+                PERFECT_SCORE - error_count / MYPY_ERRORS_AT_NO_SCORE * PERFECT_SCORE,
+            ),
+            error_count=error_count,
+            output=process.stdout,
+            exit_code=process.returncode,
+        )
 
     def detail(self) -> str:
         """How many errors mypy reported.
@@ -255,27 +312,24 @@ class MiriReport(ToolReport):
     warnings: list[str] = Field(default_factory=list)
     suggestions: list[str] = Field(default_factory=list)
 
+    @classmethod
+    def from_lint(cls, result: LinterReport) -> MiriReport:
+        """The old layered linter's result as a report entry.
 
-def report_for(outcome: ToolOutcome) -> ToolReport:
-    """One external tool's outcome as a report entry.
+        Args:
+            result: What `MIRILinter.lint_package` returned.
 
-    Lives here rather than on `ToolOutcome`: the integrations layer
-    knows how to run a tool, and should not also know the shape of a
-    CLI command's document.
-
-    Args:
-        outcome: What `run_tool` produced.
-
-    Returns:
-        The entry. A tool that did not run carries no score — reporting
-        zero would say it scored zero, which is a different claim.
-    """
-    return ToolReport(
-        status=outcome.status,
-        score=outcome.score if outcome.ran() else None,
-        issues=outcome.issues,
-        error=outcome.error,
-    )
+        Returns:
+            The entry.
+        """
+        return cls(
+            status=ToolStatus.COMPLETED,
+            score=result.overall_score,
+            is_valid=result.is_valid,
+            errors=result.errors,
+            warnings=result.warnings,
+            suggestions=result.suggestions,
+        )
 
 
 class AnalysisSummary(BaseModel):

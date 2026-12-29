@@ -16,6 +16,8 @@ Was one 1212-line module. Split by responsibility:
 
 - `steps`    — the Consumption Map as data, and what this consumer holds
 - `draft`    — the brief under construction, the only mutable object here
+- `published` — the publisher-authored documents, as models
+- `upgrades` — the changelog or migration guide, as one model
 - `readers`  — parsing publisher-authored JSON into typed facts
 - `builder`  — driving the surface, one read-step at a time
 
@@ -27,7 +29,6 @@ from __future__ import annotations
 from .builder import BriefBuilder, StepHandler
 from .draft import _Draft
 from .readers import (
-    _payload,
     _read_antipatterns,
     _read_lifecycle,
     _read_test_doubles,

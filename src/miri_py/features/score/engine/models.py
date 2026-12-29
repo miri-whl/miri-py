@@ -4,7 +4,6 @@ Existing dotted paths keep working; new code imports from
 miri_framework.engine.models directly.
 """
 
-from miri_framework.engine.models import CHECK_ID_FIELD as CHECK_ID_FIELD
 from miri_framework.engine.models import CHECK_ID_PATTERN as CHECK_ID_PATTERN
 from miri_framework.engine.models import CheckDefinition as CheckDefinition
 from miri_framework.engine.models import CheckExamples as CheckExamples

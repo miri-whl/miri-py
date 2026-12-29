@@ -30,6 +30,24 @@ class ComplexityVisitor(ast.NodeVisitor):
         self.max_depth = 0
         self._current_depth = 0
 
+    def counts(self, lines_of_code: int) -> SourceComplexityCounts:
+        """What the walk counted, under the names the metadata publishes.
+
+        Args:
+            lines_of_code: The file's length, which a tree doesn't hold.
+
+        Returns:
+            The counts.
+        """
+        return SourceComplexityCounts(
+            cyclomatic_complexity=self.complexity,
+            lines_of_code=lines_of_code,
+            functions_count=self.functions_count,
+            classes_count=self.classes_count,
+            max_nesting_depth=self.max_depth,
+            cognitive_complexity=self.cognitive_complexity,
+        )
+
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         """Visit function definition."""
         self.functions_count += 1
@@ -159,14 +177,7 @@ def calculate_complexity(tree: ast.AST, content: str) -> CodeComplexity:
     return CodeComplexity(
         level=level,
         score=score,
-        metrics=SourceComplexityCounts(
-            cyclomatic_complexity=cyclomatic,
-            lines_of_code=lines_of_code,
-            functions_count=complexity_visitor.functions_count,
-            classes_count=complexity_visitor.classes_count,
-            max_nesting_depth=complexity_visitor.max_depth,
-            cognitive_complexity=complexity_visitor.cognitive_complexity,
-        ),
+        metrics=complexity_visitor.counts(lines_of_code),
     )
 
 

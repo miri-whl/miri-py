@@ -49,6 +49,8 @@ INDEX_AT: Final[int] = 1
 #: The keys of a pydantic error this module reads.
 ERROR_LOCATION: Final[Literal["loc"]] = "loc"
 ERROR_MESSAGE: Final[Literal["msg"]] = "msg"
+ERROR_TYPE: Final = "type"
+ERROR_INPUT: Final = "input"
 
 Item = TypeVar("Item")
 

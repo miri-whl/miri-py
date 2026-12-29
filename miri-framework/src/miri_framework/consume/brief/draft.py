@@ -13,6 +13,7 @@ identity dispute is noted rather than resolved.
 
 from __future__ import annotations
 
+from ...mcp.provider import MetadataProvider
 from ..directives import DirectiveScanner
 from ..models import (
     Antipattern,
@@ -28,6 +29,7 @@ from ..models import (
 )
 from ..vocabulary import TaskId
 from .readers import NamedPatterns
+from .settling import reach_roots
 
 
 class _Draft:
@@ -89,6 +91,14 @@ class _Draft:
             outcome: The step's outcome, performed or skipped.
         """
         self.steps.append(outcome)
+
+    def settle_reach_roots(self, provider: MetadataProvider) -> None:
+        """Name the classes this draft's reach paths start from.
+
+        Args:
+            provider: The metadata surface, asked for each one's constructor.
+        """
+        self.reach_roots = reach_roots(provider, self.package, self.symbols)
 
     def record_test_patterns(
         self, doubles: list[TestDouble], patterns: list[TestPattern]

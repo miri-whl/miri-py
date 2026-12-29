@@ -33,9 +33,9 @@ from .builders.manifest_builder import ManifestBuilder
 from .builders.migration_builder import (
     ChangeSets,
     Deprecation,
+    GuideOnDisk,
     MigrationBuilder,
     previous_release_line,
-    with_derived_deprecations,
 )
 from .builders.patterns_builder import PatternsBuilder
 from .generation import (
@@ -440,10 +440,10 @@ class MetadataGenerator(DocumentGeneration):
         path = self.output_dir / "migration-guide.json"
         deprecations = self.derived_deprecations()
         if path.exists():
-            document = json.loads(path.read_text(encoding="utf-8"))
-            if not isinstance(document, dict):
+            shipped = GuideOnDisk.read(json.loads(path.read_text(encoding="utf-8")))
+            if shipped is None:
                 raise ValueError(f"{path.name} is not a JSON object")
-            atomic_write_json(path, with_derived_deprecations(document, deprecations))
+            atomic_write_json(path, shipped.with_deprecations(deprecations))
             return
         version = read_package_info(self.package_dir, self.project_path).version
         guide = MigrationBuilder().build_migration_guide(

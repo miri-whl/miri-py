@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from miri_framework.json_types import JsonObject
 from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, SkipReason
 from miri_py.features.score.engine.context import WheelContext
 from miri_py.features.score.engine.substance import measure_substance
@@ -393,3 +394,70 @@ class TestSbomChecks:
         assert outcome_025.status is OutcomeStatus.FAILED
         assert len(outcome_025.violations) == 1
         assert "not-a-purl" in outcome_025.violations[0].message
+
+    @pytest.mark.parametrize(
+        ("component", "covered"),
+        [
+            ({"name": "app", "components": [{"name": "_native"}]}, True),
+            (
+                {"components": [3, {"name": 5, "components": [{"name": "_native"}]}]},
+                True,
+            ),
+            ({"name": "app", "components": [{"name": "openssl"}]}, False),
+            ({"name": "app", "components": {"name": "_native"}}, False),
+            # What a component was built from isn't what the wheel carries.
+            (
+                {"name": "app", "pedigree": {"ancestors": [{"name": "_native"}]}},
+                False,
+            ),
+        ],
+    )
+    def test_a_component_inside_another_covers_its_library(
+        self,
+        tmp_path: Path,
+        registry: CheckRegistry,
+        component: JsonObject,
+        covered: bool,
+    ):
+        """024 reads the components a component is made of.
+
+        Args:
+            tmp_path: Where the wheel is built.
+            registry: The standard's checks.
+            component: The one component the SBOM lists.
+            covered: Whether it covers a wheel bundling `_native`.
+        """
+        wheel = build_wheel(
+            tmp_path,
+            {
+                "example_pkg/_native.so": "\x7fELF",
+                f"{DIST_INFO}/sboms/bom.cdx.json": json.dumps(
+                    {"components": [component]}
+                ),
+            },
+        )
+
+        outcome = outcome_map(wheel, registry)[CHECK_SBOM_PRESENT]
+
+        assert outcome.is_passed() is covered
+
+    def test_a_purl_is_found_wherever_the_document_puts_it(
+        self, tmp_path: Path, registry: CheckRegistry
+    ):
+        """025 reports each malformed purl, in the document's order."""
+        sbom = {
+            "components": [[{"purl": "first", "components": [{"purl": "second"}]}]],
+            "purl": {"purl": ["third is not a string", {"purl": "fourth"}]},
+            "metadata": {"purl": 5, "component": {"purl": "pkg:pypi/fine@1"}},
+            "last": {"purl": "fifth"},
+        }
+        wheel = build_wheel(
+            tmp_path, {f"{DIST_INFO}/sboms/bom.cdx.json": json.dumps(sbom)}
+        )
+
+        outcome = outcome_map(wheel, registry)[CHECK_SBOM_PURLS]
+
+        assert [found.message for found in outcome.violations] == [
+            f"malformed component purl {purl!r}"
+            for purl in ("first", "second", "fourth", "fifth")
+        ]

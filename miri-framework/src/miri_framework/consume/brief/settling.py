@@ -13,8 +13,9 @@ from __future__ import annotations
 
 from typing import Final, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 
+from ...foreign import Foreign
 from ...mcp.envelope import (
     ApiIndexEnvelope,
     DocumentEnvelope,
@@ -29,13 +30,41 @@ from ..models import ReachRoot, SymbolFinding
 from ..pointers import DeclaredPointer, PointerDisposition
 from ..vocabulary import SymbolStatus
 
-#: The manifest section describing raised exceptions, and the field
-#: in it that says when each is raised.
-ERROR_HANDLING_KEY: Final[str] = "error_handling"
-WHEN_KEY: Final[str] = "when"
 #: The manifest this consumer reads. Named here rather than imported
 #: from the provider package, which is a module in this distribution.
 DOC_SDK_MANIFEST: Final[str] = "sdk-manifest.json"
+
+
+class _RaisedError(Foreign):
+    """What the manifest says about one raised exception.
+
+    Attributes:
+        when: When it is raised, in the publisher's words.
+    """
+
+    when: StrictStr = ""
+
+
+class _ManifestErrors(Foreign):
+    """The slice of an sdk-manifest that describes raised exceptions.
+
+    Attributes:
+        error_handling: Each described exception, by name.
+    """
+
+    error_handling: dict[str, _RaisedError] = Field(default_factory=dict)
+
+    def raised_when(self, name: str) -> str:
+        """When one exception is raised.
+
+        Args:
+            name: The exception's name.
+
+        Returns:
+            The publisher's text, or "" when it says nothing.
+        """
+        described = self.error_handling.get(name)
+        return described.when if described is not None else ""
 
 
 class IndexClaim(BaseModel):
@@ -285,21 +314,10 @@ def _error_handling_entry(provider: MetadataProvider, package: str, name: str) -
     document = provider.document(package, DOC_SDK_MANIFEST)
     if not isinstance(document, DocumentEnvelope):
         return ""
-    # A served document is whatever the publisher wrote. It is typed
-    # `JsonValue`, so a manifest that is a list, a string or null
-    # reaches here and must read as "declares nothing" rather than
-    # raising on the first `.get`.
-    served = document.document
-    if not isinstance(served, dict):
-        return ""
-    declared = served.get(ERROR_HANDLING_KEY)
-    if not isinstance(declared, dict):
-        return ""
-    described = declared.get(name)
-    if not isinstance(described, dict):
-        return ""
-    when = described.get(WHEN_KEY)
-    return when if isinstance(when, str) else ""
+    # A served document is whatever the publisher wrote, so a manifest
+    # that is a list, a string or null must read as "declares nothing".
+    manifest = _ManifestErrors.read(document.document)
+    return manifest.raised_when(name) if manifest is not None else ""
 
 
 def verify_symbol(

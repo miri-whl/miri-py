@@ -362,6 +362,45 @@ RELEASES: Final[tuple[Release, ...]] = (
             "changelog --since refuses a value that is not a version with "
             "VALIDATION; it compared the value as text and answered ok: true",
             "a usage error under --json leaves only the error envelope on stdout",
+            "score reads the components inside an SBOM's components, so a "
+            "bundled library listed only there counts as covered; the "
+            "check that a wheel with binaries ships an SBOM failed it",
+            "score skips a TEMPLATES.json entry whose file isn't a string; "
+            "one such entry made the templates check ignore the whole index "
+            "and report every shipped template as missing from it",
+            "score reads a TEMPLATES.json whose templates are keyed by id, "
+            "the form the standard gives; it read only a list, and reported "
+            "every template of a conforming index as missing from it",
+            "consume passes over an advisory source whose url isn't text; it "
+            "stopped with a validation error",
+            "score reports a lifecycle.json that is valid JSON but not an "
+            "object as invalid; it stopped with an error",
+            "a [tool.miri] value of the wrong type is refused with the "
+            "table, the key and the type it must have. The message was the "
+            "validation library's own report, and init stopped with an error",
+            "validate prints the table's name in a message such as Missing "
+            "required field in [tool.miri]; the terminal dropped it",
+            "init refuses a project whose only MIRI table is one such as "
+            "[tool.miri.lifecycle], as it does [tool.miri], unless given "
+            "--force; it deleted that table. With --force it also replaces "
+            "[[tool.miri...]] arrays, and keeps a table such as "
+            "[tool.miriam]. validate reads such a project; it said it had "
+            "no MIRI configuration",
+            "MiriValidator.validate_schemas, and "
+            "validate_command(schemas_only=True), pass a project whose "
+            "documents match their schemas; they listed the result's own "
+            "fields as errors, so every project failed",
+            "consume reports metadata that isn't UTF-8 as "
+            "METADATA_UNREADABLE; it stopped with an error",
+            "consume, given the name a package is installed under, such as "
+            "miri-py, suggests the import name, miri_py; it said to confirm "
+            "that the package is installed",
+            "conformance reports an MCP answer that isn't an object, or tool "
+            "text that isn't a string, as a violation; it stopped with an "
+            "error",
+            "score and build warn that a change is between two builds of one "
+            "version, or runs backwards, when the previous release is not an "
+            "older one; the warning said the checks would report no change",
             "a gated serve tool called without a confirm token is refused "
             "with CONFIRMATION_REQUIRED, naming its plan tool; the call "
             "failed MCP's argument validation",
@@ -490,6 +529,36 @@ RELEASES: Final[tuple[Release, ...]] = (
             "EventKind.is_required, "
             "DocumentEnvelope.identity_is_disputed, Site.unplaced, "
             "SubstanceMetrics.headline and ScoringMethodInfo.as_document",
+            "miri_py also loses names its own code no longer needs: "
+            "DIR_EXAMPLES and DIR_TEMPLATES in constants.files (use "
+            "ProjectDirectory.EXAMPLES and ProjectDirectory.TEMPLATES), "
+            "EXAMPLES_DIR_NAME in features.build.engine, the DETAIL_ "
+            "constants of features.build.service (FailureDetails reads and "
+            "writes those keys), report_for in "
+            "features.analyze.service.report (use ToolReport.from_outcome), "
+            "FIELD_COMPLEXITY in features.analyze.service.code_quality, "
+            "with_derived_deprecations in the migration builder (use "
+            "GuideOnDisk.with_deprecations), the FIELD_ constants of "
+            "core.mcp.confirm, and VERSIONS_FIELD and NESTED_SHAPE_FIELDS in "
+            "the score checks",
+            "an outcome or a violation may carry the id of any check "
+            "family, as a check's definition may; the MCP and GEN families "
+            "were refused. miri_framework.engine loses CHECK_ID_FIELD, "
+            "SCHEMA_KEY_PATTERN and SCHEMA_KEY_PROPERTIES, which read a "
+            "schema it no longer ships, and the unused KEY_ARGUMENTS, "
+            "KEY_BINDING, KEY_CHECK, KEY_DOCUMENT, KEY_OPERATOR, "
+            "KEY_OPERATORS, KEY_REQUIRED, KEY_RULE and KEY_SCHEMA. "
+            "miri_framework.constants loses DATA_DIR_NAME and "
+            "SCHEMA_FILENAME, which only that schema's reader used",
+            "miri_framework also loses names its own code no longer needs: "
+            "the KEY_ constants of operators.cli and operators.mcp, seven "
+            "KEY_ constants of engine.rules (method, tool, argv, stdin, "
+            "expect, command and each), PRIMARY_CLASSES_KEY in mcp.documents, "
+            "and in consume.brief the _KEY constants, GUIDE_SECTIONS, "
+            "ITEM_TEXT_KEYS, TestDoublesDocument and declared_test_doubles "
+            "(use PublishedTestDocument.doubles). In consume.brief, "
+            "PATTERN_LEVELS and WARNING_MARKERS move from readers to "
+            "published, and CHANGE_SECTIONS and BREAKING_SECTIONS to upgrades",
         ],
     ),
 )

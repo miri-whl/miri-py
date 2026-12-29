@@ -141,12 +141,12 @@ def _show_plan(console: Console, payload: GeneratePayload) -> None:
     )
 
 
-def _results_table(written: list[str], failed: list[str]) -> Table:
+def _results_table(run: DocumentsOnDisk | GeneratePayload) -> Table:
     """One row per document the run touched.
 
     Args:
-        written: The documents written.
-        failed: The documents that failed.
+        run: What a failed run left on disk, or what a run that succeeded
+            wrote.
 
     Returns:
         The table.
@@ -154,9 +154,9 @@ def _results_table(written: list[str], failed: list[str]) -> Table:
     table = Table(title="Generation Results")
     table.add_column("File", style="bold")
     table.add_column("Status", justify="center")
-    for name in written:
+    for name in run.written:
         table.add_row(name, "[green]✅ Generated[/green]")
-    for name in failed:
+    for name in run.failed:
         table.add_row(name, "[red]❌ Failed[/red]")
     return table
 
@@ -168,7 +168,7 @@ def _show_written(console: Console, payload: GeneratePayload) -> None:
         console: Where to print.
         payload: What the run wrote.
     """
-    console.print(_results_table(payload.written, []))
+    console.print(_results_table(payload))
     console.print(
         f"\n[green]🎉 All {len(payload.written)} metadata files generated "
         "successfully![/green]"
@@ -187,7 +187,7 @@ def _show_failure(console: Console, documents: DocumentsOnDisk) -> None:
         console: Where to print.
         documents: What the run wrote and what it did not.
     """
-    console.print(_results_table(documents.written, documents.failed))
+    console.print(_results_table(documents))
     total = len(documents.written) + len(documents.failed)
     console.print(
         f"\n[yellow]⚠ {len(documents.written)}/{total} metadata files "

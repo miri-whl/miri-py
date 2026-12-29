@@ -20,8 +20,11 @@ import json
 import re
 from functools import cached_property
 from pathlib import Path, PurePosixPath
-from typing import Any, Final
+from typing import Final, NoReturn, cast
 
+from pydantic import JsonValue
+
+from miri_framework.engine.runner import LinterCapabilities
 from miri_framework.json_types import JsonObject
 
 from ....constants.mappings import FilesByName
@@ -99,6 +102,32 @@ class WheelContext(ImportPackages):
         self.network_allowed = network_allowed
         self.execution_allowed = execution_allowed
 
+    @classmethod
+    def from_capabilities(
+        cls,
+        wheel_path: Path,
+        capabilities: LinterCapabilities,
+        previous_wheel: WheelContext | None = None,
+    ) -> WheelContext:
+        """The context for a wheel judged with one run's capabilities.
+
+        Args:
+            wheel_path: The wheel archive to analyze.
+            capabilities: What the run may do; a check reads from the
+                context whether it may use the network or execute code.
+            previous_wheel: Context over the prior release's wheel, when the
+                run has one.
+
+        Returns:
+            The context, allowed what the run is allowed.
+        """
+        return cls(
+            wheel_path,
+            previous_wheel=previous_wheel,
+            network_allowed=capabilities.network,
+            execution_allowed=capabilities.execution,
+        )
+
     def document(self, basename: str) -> tuple[JsonObject | None, str | None]:
         """One agent-metadata document — the ArtifactContext protocol.
 
@@ -113,7 +142,11 @@ class WheelContext(ImportPackages):
             The (document, error) pair with absent and unreadable kept
             distinct.
         """
-        return self.agent_metadata_json(basename)
+        document, error = self.agent_metadata_json(basename)
+        # The protocol promises an object, and a wheel may ship any JSON
+        # value. It is handed on as written: the schema operator has to
+        # see a list to report that it isn't an object.
+        return cast("JsonObject | None", document), error
 
     def report_artifact(self) -> ReportArtifact:
         """What the wheel says it is, as the report's artifact block.
@@ -212,7 +245,7 @@ class WheelContext(ImportPackages):
         """
         return bool(self.agent_metadata_files)
 
-    def agent_metadata_json(self, basename: str) -> tuple:
+    def agent_metadata_json(self, basename: str) -> tuple[JsonValue, str | None]:
         """Parse one agent-metadata JSON document strictly (RFC 8259).
 
         NaN/Infinity constants are rejected.
@@ -231,7 +264,7 @@ class WheelContext(ImportPackages):
         if text is None:
             return None, "file is not valid UTF-8"
 
-        def _reject_constant(value: str) -> Any:
+        def _reject_constant(value: str) -> NoReturn:
             """Reject NaN/Infinity, which RFC 8259 forbids."""
             raise ValueError(f"non-RFC-8259 constant: {value}")
 

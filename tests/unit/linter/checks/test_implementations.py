@@ -7,7 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, SkipReason
+from miri_framework.engine.models import CheckDefinition
+from miri_framework.engine.rules import CheckImplementation, get_rules
+from miri_py.features.score.engine import (
+    CheckRegistry,
+    OutcomeStatus,
+    SkipReason,
+    get_registry,
+)
 from miri_py.features.score.engine.runner import run_checks
 
 WHEEL_NAME = "example_pkg-1.2.0-py3-none-any.whl"
@@ -117,6 +124,19 @@ def registry() -> CheckRegistry:
 def outcome_map(wheel_path: Path, registry: CheckRegistry) -> dict:
     """Run all checks and key the outcomes by check id."""
     return {outcome.check_id: outcome for outcome in run_checks(wheel_path, registry)}
+
+
+def definition_of(check: CheckImplementation) -> CheckDefinition:
+    """The standard's definition of the check one function implements.
+
+    Args:
+        check: The function its rule file binds.
+
+    Returns:
+        The definition, found by the binding rather than by a spelled id.
+    """
+    name = getattr(check, "__name__", "")
+    return get_registry().get(get_rules().native_bindings()[name])
 
 
 @pytest.mark.unit

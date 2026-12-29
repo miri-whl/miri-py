@@ -93,26 +93,35 @@ def previous_release_warning(wheel: Path, prior: Path) -> str:
     if current is None or earlier is None:
         return ""
     try:
-        if Version(earlier.version) < Version(current.version):
-            return ""
+        current_version = Version(current.version)
+        earlier_version = Version(earlier.version)
     except InvalidVersion:
         return ""
-    relation = (
-        "the same version as" if earlier.version == current.version else ("newer than")
-    )
+    if earlier_version < current_version:
+        return ""
     # The affected checks are read from the registry, not spelled here.
     # Naming them in a literal couples this message to the committee's
     # vocabulary and goes stale the moment the requirement moves, which
     # is why `src` carries a zero ceiling for check-id literals. It is
     # also more accurate: four checks declare `previous-release`, and
     # the first draft of this line named two.
-    affected = sorted(
-        check.id
-        for check in get_registry().active()
-        if Requirement.PREVIOUS_RELEASE in check.requirements
+    affected = ", ".join(
+        sorted(
+            check.id
+            for check in get_registry().active()
+            if Requirement.PREVIOUS_RELEASE in check.requirements
+        )
     )
+    # Only the names are compared here, so this can't say the wheels are
+    # identical: a build made before the version moves holds real changes.
+    if earlier_version == current_version:
+        return (
+            f"{prior.name} is the same version as {wheel.name} "
+            f"({current.version}). Any change that {affected} report is "
+            f"between these two builds, not since an earlier release."
+        )
     return (
-        f"{prior.name} is {relation} {wheel.name} ({current.version}). "
-        f"The measured delta is not a release delta, so "
-        f"{', '.join(affected)} will report no change."
+        f"{prior.name} is newer than {wheel.name} ({current.version}). "
+        f"Any change that {affected} report runs backwards: a name the newer "
+        f"wheel added counts as removed."
     )

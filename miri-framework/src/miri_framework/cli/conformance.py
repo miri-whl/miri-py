@@ -145,6 +145,25 @@ class ConformanceOutcome(BaseModel):
     violations: list[str] = Field(default_factory=list)
     skip_reason: SkipReason | None = None
 
+    @classmethod
+    def from_outcome(cls, outcome: CheckOutcome, level: Level) -> ConformanceOutcome:
+        """An engine outcome as the wire carries it.
+
+        Args:
+            outcome: The outcome.
+            level: The check's level, from its definition.
+
+        Returns:
+            The wire result.
+        """
+        return cls(
+            check_id=outcome.check_id,
+            level=level,
+            status=ConformanceStatus.of(outcome),
+            violations=[violation.message for violation in outcome.violations],
+            skip_reason=outcome.skip_reason,
+        )
+
     def failed(self) -> bool:
         """Whether this check's rule did not hold.
 
@@ -324,12 +343,8 @@ def build_report(
     definitions = checks_for(CheckTarget(family))
     judged = [o for o in outcomes if profile.includes(o.check_id)]
     rows = [
-        ConformanceOutcome(
-            check_id=outcome.check_id,
-            level=definitions.get(outcome.check_id).level,
-            status=ConformanceStatus.of(outcome),
-            violations=[violation.message for violation in outcome.violations],
-            skip_reason=outcome.skip_reason,
+        ConformanceOutcome.from_outcome(
+            outcome, definitions.get(outcome.check_id).level
         )
         for outcome in judged
     ]

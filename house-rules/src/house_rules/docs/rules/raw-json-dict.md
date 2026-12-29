@@ -9,7 +9,7 @@
 
 ast-grep prints this message beside each finding:
 
-> A raw str-keyed dict hides what the data is; use a model, or a named JSON alias imported from where it is declared.
+> A raw str-keyed dict hides what the data is; use a model, or a named JSON alias imported from where it is declared. If an alias is too wide, change its definition and keep its name at every use.
 
 ## Why it's a rule
 
@@ -137,7 +137,10 @@ These examples are the cases the rule is tested on.
 Read the data into a model where it enters. Where a mapping is the honest
 answer, as for serialised output, a foreign document or a protocol
 payload, declare a named alias in one module and import it everywhere
-else, so the choice shows in the diff. Exempt the declaring module in
+else, so the choice shows in the diff. When an alias is too wide, such as
+one that holds `Any`, narrow it where it is declared. Writing the dict out
+at each use loses the name, and adds a finding at every one. Exempt the
+declaring module in
 `house-rules.toml`:
 
 ```toml

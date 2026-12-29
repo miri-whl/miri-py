@@ -17,7 +17,6 @@ positionally against the raw list.
 from __future__ import annotations
 
 import unicodedata
-from typing import Final
 
 from pydantic import (
     BaseModel,
@@ -28,12 +27,10 @@ from pydantic import (
     computed_field,
 )
 
+from ..documents.manifest import ShippedQuickReference
 from ..json_types import JsonObject
 from .envelope import MAX_GRAPH_NODES, ApiIndexEntry
 from .lookup import answers
-
-#: Where `quick_reference` names the package's entry points.
-PRIMARY_CLASSES_KEY: Final[str] = "primary_classes"
 
 
 class _RawIndexEntry(BaseModel):
@@ -67,9 +64,15 @@ class _RawIndexEntry(BaseModel):
         Returns:
             The keys of `key_methods`, or empty when it declares none.
         """
-        if not isinstance(self.key_methods, dict):
-            return ()
-        return tuple(str(name).lower() for name in self.key_methods)
+        return tuple(name.lower() for name in self._declared_methods())
+
+    def _declared_methods(self) -> tuple[str, ...]:
+        """The method names as the producer wrote them.
+
+        Returns:
+            The keys of `key_methods`, or empty when it isn't a map.
+        """
+        return tuple(self.key_methods) if isinstance(self.key_methods, dict) else ()
 
     def matches(self, needle: str, symbol: str) -> bool:
         """Whether a search term finds this entry.
@@ -108,11 +111,9 @@ class _RawIndexEntry(BaseModel):
         """
         if not needle or answers(needle, (symbol,), self.purpose):
             return None
-        if not isinstance(self.key_methods, dict):
-            return None
-        for declared in self.key_methods:
-            if answers(needle, (str(declared),)):
-                return str(declared)
+        for declared in self._declared_methods():
+            if answers(needle, (declared,)):
+                return declared
         return None
 
     def routed(self, needle: str, symbol: str, disputed: bool | None) -> ApiIndexEntry:
@@ -201,12 +202,8 @@ class _ManifestSlice(BaseModel):
             The declared primary classes, or empty when none are
             declared or the declaration is not a list of names.
         """
-        if not isinstance(self.quick_reference, dict):
-            return ()
-        declared = self.quick_reference.get(PRIMARY_CLASSES_KEY)
-        if not isinstance(declared, list):
-            return ()
-        return tuple(name for name in declared if isinstance(name, str))
+        reference = ShippedQuickReference.read(self.quick_reference)
+        return reference.primary_classes if reference is not None else ()
 
     def entries(self) -> dict[str, _RawIndexEntry]:
         """Every entry that parses, keyed by symbol, in sorted order.

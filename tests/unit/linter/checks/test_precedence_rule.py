@@ -25,6 +25,7 @@ import pytest
 
 from miri_framework.documents import ShippedIdentity
 from miri_framework.engine.policy import get_policy
+from miri_framework.engine.runner import LinterCapabilities
 from miri_framework.http import FetchResult
 from miri_py.features.score.engine import (
     CheckRegistry,
@@ -38,6 +39,7 @@ from miri_py.features.score.engine.implementations.history import _absent_prior_
 from miri_py.features.score.engine.implementations.network import (
     check_publish_attestations,
 )
+from tests.unit.linter.checks.test_identity_security import lifecycle_wheel
 from tests.unit.linter.checks.test_library_only import LIBRARY_ONLY
 
 DUAL_FLAGGED = (
@@ -68,12 +70,19 @@ def registry() -> CheckRegistry:
 
 
 @pytest.fixture(scope="module")
-def wheel() -> Path:
-    """A built wheel of this project, or skip."""
-    built = sorted(Path("dist").glob("miri_py-*.whl"))
-    if not built:
-        pytest.skip("no wheel in dist/ — run `make build` first")
-    return built[-1]
+def wheel(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A wheel whose lifecycle document declares a public distribution.
+
+    It was whatever `miri_py` wheel `dist/` held. The tests skipped without
+    one, and failed on a current one, which declares a private distribution.
+
+    Args:
+        tmp_path_factory: Where the wheel is built.
+
+    Returns:
+        The wheel.
+    """
+    return lifecycle_wheel(tmp_path_factory.mktemp("public"))
 
 
 @pytest.mark.unit
@@ -250,3 +259,32 @@ class TestPriorReleasePrecedence:
         outcome = _absent_prior_release(context, registry.get("MIRI-PY-030"))
 
         assert outcome.skip_reason is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+
+
+class TestTheContextIsAllowedWhatTheRunIs:
+    """A check reads its permissions from the context, not from the run."""
+
+    @pytest.mark.parametrize(
+        ("network", "execution"),
+        [(True, False), (False, True), (False, False)],
+    )
+    def test_each_permission_reaches_its_own_flag(
+        self, network: bool, execution: bool
+    ) -> None:
+        """Neither permission is taken for the other.
+
+        Args:
+            network: Whether the run may use the network.
+            execution: Whether the run may execute wheel code.
+        """
+        prior = WheelContext(Path("prior.whl"))
+
+        context = WheelContext.from_capabilities(
+            Path("current.whl"),
+            LinterCapabilities(network=network, execution=execution),
+            previous_wheel=prior,
+        )
+
+        assert context.network_allowed is network
+        assert context.execution_allowed is execution
+        assert context.previous_wheel is prior

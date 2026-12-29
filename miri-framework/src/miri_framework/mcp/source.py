@@ -41,7 +41,6 @@ from .inheritance import (
 from .lookup import NEAR_MATCH_CAP, SEARCH_CAP, owners_of, search_names
 from .reachability import attribute_edges as read_attribute_edges
 from .reachability import reach_paths
-from .signatures import publishable_kind
 from .sites import Site
 from .tables import (
     DeclaredBases,
@@ -184,33 +183,8 @@ class _SourceScan(BaseModel):
         sites = self.definitions.get(symbol, ())
         hit = _preferred_site(sites, declared_file)
         if hit is not None:
-            return Resolution(
-                found=True,
-                evidence=ResolutionEvidence.STATIC_SOURCE,
-                # Split at the boundary: `kind` carries only what
-                # §3.6.1's closed vocabulary defines, and `member_kind`
-                # carries the real answer. Emitting `attribute` into a
-                # five-value enum made every resolve of a class
-                # attribute fail the standard's own schema.
-                kind=publishable_kind(hit.kind),
-                member_kind=hit.kind,
-                file=hit.file,
-                line=hit.line,
-                signature=hit.signature,
-                # Always present on a resolved symbol, never omitted
-                # as a shorthand for one. It was omitted below two,
-                # on the reasoning that saying "1" everywhere is
-                # noise; the standards maintainers pointed out that
-                # this reproduces the mistake §4.1 calls out for
-                # `truncated`. An absent count means either "exactly
-                # one" or "this surface does not count definitions",
-                # and those warrant different trust, which is the
-                # argument this field exists to make.
-                definitions=len(sites),
-                # On a FOUND symbol above all: a reader who has the
-                # signature still needs to know how to reach the
-                # object to call it on (reported as C3).
-                reached_by=self.reach_for(symbol) or None,
+            return hit.as_resolution(
+                definitions=len(sites), reached_by=self.reach_for(symbol)
             )
         if self.unreadable:
             return Resolution(

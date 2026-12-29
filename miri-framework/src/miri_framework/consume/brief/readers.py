@@ -20,9 +20,8 @@ from __future__ import annotations
 import json
 from typing import Final, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
+from pydantic import Field, JsonValue
 
-from ...json_types import JsonObject
 from ...mcp.envelope import DocumentEnvelope
 from ..directives import DirectiveScan, DirectiveScanner
 from ..models import (
@@ -32,13 +31,15 @@ from ..models import (
     TestDouble,
     TestPattern,
 )
-from ..urls import GuardedUrl, guard_all
 from .published import (
     PublishedLifecycle,
+    PublishedModel,
     PublishedPattern,
-    PublishedTestDouble,
+    PublishedPatternLabel,
+    PublishedTestDocument,
     PublishedTestPattern,
 )
+from .upgrades import PublishedUpgrade
 
 
 def _coordinates(purl: str) -> str:
@@ -67,90 +68,17 @@ def declared_patterns(envelope: DocumentEnvelope) -> list[JsonValue]:
         The declared entries, empty when the document declares none or
         declares something that is not a list.
     """
-    return PatternsDocument.model_validate(_payload(envelope)).patterns
+    return PatternsDocument.of(envelope.document).patterns
 
 
-def declared_test_doubles(envelope: DocumentEnvelope) -> list[JsonValue]:
-    """The `supported_test_doubles` array a served document declares.
-
-    Args:
-        envelope: The served test-patterns document.
-
-    Returns:
-        The declared entries, empty when the document declares none.
-        Only what the package named reaches a caller — nothing is added
-        to this list that the publisher did not write
-        (MIRI-CONSUMER-041).
-    """
-    return TestDoublesDocument.model_validate(_payload(envelope)).supported_test_doubles
-
-
-class TestDoublesDocument(BaseModel):
-    """The `supported_test_doubles` array of a test-patterns document.
-
-    Attributes:
-        supported_test_doubles: The declared entries, each either a bare
-            name or an object the entry model reads.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    supported_test_doubles: list[JsonValue] = Field(default_factory=list)
-
-    @field_validator("supported_test_doubles", mode="before")
-    @classmethod
-    def _absent_unless_a_list(cls, value: JsonValue) -> JsonValue:
-        """A declaration of the wrong type declares nothing.
-
-        Args:
-            value: The raw value.
-
-        Returns:
-            The value, or an empty list.
-        """
-        return value if isinstance(value, list) else []
-
-
-class PatternsDocument(BaseModel):
+class PatternsDocument(PublishedModel):
     """The `patterns` array of a publisher's document.
 
     Attributes:
         patterns: The declared entries, each read by its own model.
     """
 
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
     patterns: list[JsonValue] = Field(default_factory=list)
-
-    @field_validator("patterns", mode="before")
-    @classmethod
-    def _absent_unless_a_list(cls, value: JsonValue) -> JsonValue:
-        """A `patterns` of the wrong type declares nothing.
-
-        Args:
-            value: The raw value.
-
-        Returns:
-            The value, or an empty list — which is what the `or []`
-            this replaces did for null, and the type guard did for the
-            rest.
-        """
-        return value if isinstance(value, list) else []
-
-
-def _payload(envelope: DocumentEnvelope) -> JsonObject:
-    """The publisher's JSON body, at the one place it stays a dict.
-
-    Args:
-        envelope: A served document.
-
-    Returns:
-        The parsed body, or an empty mapping when the document is
-        markdown or otherwise not an object. This is the untrusted
-        boundary: everything downstream is a typed model.
-    """
-    document = envelope.document
-    return document if isinstance(document, dict) else {}
 
 
 def _read_lifecycle(envelope: DocumentEnvelope, purl: str) -> LifecycleFacts:
@@ -164,17 +92,11 @@ def _read_lifecycle(envelope: DocumentEnvelope, purl: str) -> LifecycleFacts:
         The facts as the package states them, with every URL through
         the guard before it can reach output (MIRI-CONSUMER-031).
     """
-    lifecycle = PublishedLifecycle.of(_payload(envelope))
-    support = lifecycle.support
-
-    return LifecycleFacts(
-        status=support.status,
-        eol_date=support.eol_date,
-        replacement=support.replacement,
-        replacement_namespace_differs=_namespace_differs(purl, support.replacement),
-        security_policy=GuardedUrl.guard(support.security_policy),
-        advisory_sources=guard_all(lifecycle.advisory_urls()),
-        update_check=guard_all(lifecycle.update_urls()),
+    lifecycle = PublishedLifecycle.of(envelope.document)
+    return lifecycle.as_facts(
+        replacement_namespace_differs=_namespace_differs(
+            purl, lifecycle.support.replacement
+        )
     )
 
 
@@ -204,13 +126,6 @@ def _namespace_differs(purl: str, replacement: str) -> bool:
     return _coordinates(purl) != _coordinates(replacement)
 
 
-#: Markers that a pattern's prose carries a warning the structured
-#: `antipatterns[]` key does not. Deliberately few: this count is
-#: reported to a reader, so a loose match would trade one false
-#: statement for another.
-WARNING_MARKERS: Final[tuple[str, ...]] = ("\u26a0", "warning", "caution")
-
-
 def warning_prose_count(patterns: list[JsonValue]) -> int:
     """How many patterns warn in prose rather than in `antipatterns[]`.
 
@@ -231,55 +146,7 @@ def warning_prose_count(patterns: list[JsonValue]) -> int:
     Returns:
         How many entries carry a warning marker in their prose.
     """
-    count = 0
-    for entry in patterns:
-        if not isinstance(entry, dict):
-            continue
-        prose = " ".join(
-            str(entry.get(field, "")) for field in ("description", "name")
-        ).lower()
-        if any(marker in prose for marker in WARNING_MARKERS):
-            count += 1
-    return count
-
-
-#: The changelog sections that describe a break for a caller, against
-#: those that describe an addition or a repair.
-BREAKING_SECTIONS: Final[tuple[str, ...]] = ("deprecated", "removed")
-
-
-#: Where a migration guide names what an upgrade breaks.
-GUIDE_SECTIONS: Final[tuple[str, ...]] = ("breaking_changes", "deprecations")
-#: The guide's own version span, and where a changelog lists its
-#: releases. Named because a literal in index position fails silently:
-#: the key is simply absent and the detail reads as "nothing to read".
-FROM_VERSION_KEY: Final[str] = "from_version"
-TO_VERSION_KEY: Final[str] = "to_version"
-RELEASES_KEY: Final[str] = "releases"
-
-
-def _guide_detail(document: JsonObject) -> str:
-    """What one migration guide says the upgrade costs.
-
-    Args:
-        document: The served migration guide.
-
-    Returns:
-        The versions it spans and how much it breaks.
-    """
-    span = ""
-    origin = document.get(FROM_VERSION_KEY)
-    target = document.get(TO_VERSION_KEY)
-    if isinstance(origin, str) and isinstance(target, str):
-        span = f"{origin} to {target}: "
-    counted = 0
-    for section in GUIDE_SECTIONS:
-        entries = document.get(section)
-        if isinstance(entries, list):
-            counted += len(entries)
-    if not counted:
-        return f"{span}no breaking changes or deprecations declared"
-    return f"{span}{counted} breaking change(s) or deprecation(s) to read"
+    return sum(PublishedPatternLabel.of(entry).warns_in_prose() for entry in patterns)
 
 
 def changes_detail(envelope: DocumentEnvelope) -> str:
@@ -297,33 +164,10 @@ def changes_detail(envelope: DocumentEnvelope) -> str:
         releases. Never empty: an empty detail on a performed step
         reads as "nothing changed".
     """
-    document = envelope.document
-    if not isinstance(document, dict):
+    upgrade = PublishedUpgrade.read(envelope.document)
+    if upgrade is None:
         return "document read; its shape is not one this consumer recognises"
-    releases = document.get(RELEASES_KEY)
-    if not isinstance(releases, list):
-        # A migration guide is shaped differently from a changelog: it
-        # describes ONE upgrade, with its breaks and deprecations at the
-        # top level. Reporting it as merely "read" told a caller nothing
-        # about whether the upgrade would break them.
-        return _guide_detail(document)
-    breaking = 0
-    for release in releases:
-        if not isinstance(release, dict):
-            continue
-        for section in BREAKING_SECTIONS:
-            entries = release.get(section)
-            if isinstance(entries, list):
-                breaking += len(entries)
-    if not releases:
-        return "document read; it declares no releases"
-    plural = "" if len(releases) == 1 else "s"
-    if not breaking:
-        return f"{len(releases)} release{plural}; no deprecations or removals"
-    return (
-        f"{len(releases)} release{plural}; {breaking} deprecation(s) or "
-        f"removal(s) to read before upgrading"
-    )
+    return upgrade.detail()
 
 
 #: How many of the newest releases task 3.3 relays, and how many
@@ -332,21 +176,6 @@ def changes_detail(envelope: DocumentEnvelope) -> str:
 #: a cut view says it was cut.
 RECENT_RELEASES: Final[int] = 3
 ITEMS_PER_RELEASE: Final[int] = 8
-
-#: A release's own version, and the keys an item may carry its text
-#: under. Named because a literal in index position fails silently:
-#: the key is absent, and the item reads as having no summary.
-RELEASE_VERSION_KEY: Final[str] = "version"
-ITEM_TEXT_KEYS: Final[tuple[str, ...]] = ("summary", "description", "title")
-
-#: The lists a release may carry, in the order a reader cares about.
-CHANGE_SECTIONS: Final[tuple[str, ...]] = (
-    "added",
-    "changed",
-    "deprecated",
-    "removed",
-    "fixed",
-)
 
 
 def recent_changes(envelope: DocumentEnvelope) -> list[ReleaseChanges]:
@@ -371,57 +200,14 @@ def recent_changes(envelope: DocumentEnvelope) -> list[ReleaseChanges]:
         Items from the newest releases, in document order, empty for
         anything that is not a changelog.
     """
-    document = envelope.document
-    if not isinstance(document, dict):
+    upgrade = PublishedUpgrade.read(envelope.document)
+    if upgrade is None:
         return []
-    releases = document.get(RELEASES_KEY)
-    if not isinstance(releases, list):
-        return []
-    found: list[ReleaseChanges] = []
-    for release in releases[:RECENT_RELEASES]:
-        if not isinstance(release, dict):
-            continue
-        version = release.get(RELEASE_VERSION_KEY)
-        taken = 0
-        for section in CHANGE_SECTIONS:
-            entries = release.get(section)
-            if not isinstance(entries, list):
-                continue
-            for entry in entries:
-                if taken >= ITEMS_PER_RELEASE:
-                    break
-                summary = _item_summary(entry)
-                if not summary:
-                    continue
-                found.append(
-                    ReleaseChanges(
-                        version=version if isinstance(version, str) else "",
-                        section=section,
-                        summary=summary,
-                    )
-                )
-                taken += 1
-    return found
-
-
-def _item_summary(entry: JsonValue) -> str:
-    """One change item's text, however the document shapes it.
-
-    Args:
-        entry: A changelog item.
-
-    Returns:
-        Its summary, or "" when it carries none.
-    """
-    if isinstance(entry, str):
-        return entry
-    if not isinstance(entry, dict):
-        return ""
-    for key in ITEM_TEXT_KEYS:
-        value = entry.get(key)
-        if isinstance(value, str) and value:
-            return value
-    return ""
+    return [
+        change
+        for release in upgrade.newest(RECENT_RELEASES)
+        for change in release.changes(ITEMS_PER_RELEASE)
+    ]
 
 
 def _read_antipatterns(patterns: list[JsonValue]) -> list[Antipattern]:
@@ -488,18 +274,7 @@ def _read_test_doubles(envelope: DocumentEnvelope) -> list[TestDouble]:
         Only declared entries. Nothing is added to this list that the
         package did not name (MIRI-CONSUMER-041).
     """
-    declared = declared_test_doubles(envelope)
-    doubles: list[TestDouble] = []
-
-    for entry in declared:
-        if isinstance(entry, str):
-            doubles.append(TestDouble(name=entry))
-            continue
-        if not isinstance(entry, dict):
-            continue
-        doubles.append(PublishedTestDouble.of(entry).as_double())
-
-    return doubles
+    return _test_document(envelope).doubles()
 
 
 def _read_test_patterns(envelope: DocumentEnvelope) -> list[TestPattern]:
@@ -513,27 +288,23 @@ def _read_test_patterns(envelope: DocumentEnvelope) -> list[TestPattern]:
         running it; this consumer executes none of them
         (MIRI-CONSUMER-020).
     """
-    declared = declared_patterns(envelope)
-
     return [
         PublishedTestPattern.of(entry).as_pattern()
-        for entry in declared
-        if isinstance(entry, dict)
+        for entry in _test_document(envelope).patterns
     ]
 
 
-#: Pattern fields that name what a pattern is, for a pointer line. The
-#: code and the explanation are searched but never reproduced: the
-#: author's suggested code is read at the source and reviewed first.
-PATTERN_ID_KEY: Final[str] = "id"
-PATTERN_NAME_KEY: Final[str] = "name"
+def _test_document(envelope: DocumentEnvelope) -> PublishedTestDocument:
+    """A served test-patterns document, read.
 
-#: The key a pattern declares its learner level under.
-PATTERN_COMPLEXITY_KEY: Final[str] = "complexity"
+    Args:
+        envelope: The served document.
 
-#: Learner levels, easiest first. A reader asking about a symbol wants
-#: the pattern that introduces it, not the one that stresses it.
-PATTERN_LEVELS: Final[tuple[str, ...]] = ("beginner", "intermediate", "advanced")
+    Returns:
+        The document; an empty one when it isn't an object.
+    """
+    return PublishedTestDocument.read(envelope.document) or PublishedTestDocument()
+
 
 #: The most patterns one line names. For `ModularClient`, every
 #: example in the package builds a client, so the line ran to about 70
@@ -590,15 +361,17 @@ def patterns_naming(patterns: list[JsonValue], symbol: str) -> NamedPatterns:
     found: list[tuple[int, int, str]] = []
     seen: set[str] = set()
     for position, entry in enumerate(patterns):
-        if not isinstance(entry, dict):
+        named = PublishedPatternLabel.of(entry)
+        label = named.label()
+        if not label or label in seen:
             continue
+        # The code and the explanation are searched but never reproduced:
+        # the author's suggested code is read at the source and reviewed
+        # first.
         if bare not in json.dumps(entry, default=str):
             continue
-        label = entry.get(PATTERN_NAME_KEY) or entry.get(PATTERN_ID_KEY)
-        if not isinstance(label, str) or not label or label in seen:
-            continue
         seen.add(label)
-        found.append((_pattern_level(entry), position, label))
+        found.append((named.level(), position, label))
     # Easiest first, then the order the author declared. Sorted rather
     # than truncated in place: capping an unsorted list keeps whichever
     # patterns the filesystem happened to walk first, which for one SDK
@@ -608,24 +381,3 @@ def patterns_naming(patterns: list[JsonValue], symbol: str) -> NamedPatterns:
         names=tuple(label for _, _, label in found[:MAX_NAMED_PATTERNS]),
         total=len(found),
     )
-
-
-def _pattern_level(entry: JsonObject) -> int:
-    """How advanced one pattern says it is.
-
-    Args:
-        entry: The pattern entry, as the document carries it.
-
-    Returns:
-        Its index in `PATTERN_LEVELS`, or one past the end when it
-        declares nothing we recognise. An undeclared level sorts last
-        rather than first: a pattern that says it is for beginners is
-        the only one we can offer as one.
-    """
-    declared = entry.get(PATTERN_COMPLEXITY_KEY)
-    if not isinstance(declared, str):
-        return len(PATTERN_LEVELS)
-    lowered = declared.lower()
-    if lowered not in PATTERN_LEVELS:
-        return len(PATTERN_LEVELS)
-    return PATTERN_LEVELS.index(lowered)

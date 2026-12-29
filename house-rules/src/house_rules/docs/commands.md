@@ -116,8 +116,8 @@ The two Claude Code hooks. See [Claude Code hooks](claude-code-hooks.md).
 
 ## `house-rules refactor`
 
-`refactor uses`, `refactor tree` and `refactor move` find what uses a name, list the classes built on a class, and
-move a file with its imports fixed. They need the `refactor` extra. See [Refactor with Pyrefly](refactor/index.md).
+`refactor uses`, `refactor unused`, `refactor tree` and `refactor move` find what uses a name, list the names nothing
+uses, list the classes built on a class, and move a file with its imports fixed. `refactor report` ranks the files to refactor first. They need the `refactor` extra. See [Refactor with Pyrefly](refactor/index.md).
 
 ## `house-rules serena`
 

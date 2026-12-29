@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass, field
-from typing import Final, NamedTuple
+from typing import Annotated, Final, NamedTuple, TypeAlias
+
+from pydantic import PlainSerializer
 
 from .imports import STAR_IMPORT, _module_body
 
@@ -30,6 +32,13 @@ DUNDER_ALL: Final[str] = "__all__"
 #: The two list methods a module uses to grow its `__all__`.
 ALL_EXTEND: Final[str] = "extend"
 ALL_APPEND: Final[str] = "append"
+
+#: Names in no order, written sorted: a set's own order changes from run to
+#: run, and a stored scan should not.
+ExportedNames: TypeAlias = Annotated[
+    frozenset[str],
+    PlainSerializer(sorted, return_type=list[str], when_used="json"),
+]
 
 
 class AliasChain(NamedTuple):
@@ -77,7 +86,7 @@ class StarExport(NamedTuple):
             it cannot settle.
     """
 
-    names: frozenset[str] | None = None
+    names: ExportedNames | None = None
     readable: bool = True
 
 
@@ -443,7 +452,8 @@ class AliasTable:
         imports = self.direct or self.names
         chain = self.chain_for(name, before)
         if chain is not None:
-            return imports.get(chain.local, chain.local)
+            local = chain.local
+            return imports.get(local, local)
         if name in self.chains:
             # Assigned in this module, but not above the reading line,
             # so no assignment applies and only an import can rename

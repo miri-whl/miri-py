@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict
 
 from ..constants import DEFAULT_HEALTH_PROFILE, HEALTH_METHOD_WEIGHTED_LINEAR
 from ..engine.findings import CheckOutcome
+from ..engine.models import CheckProvenance
 from ..engine.registry import CheckRegistry
 
 __all__ = [
@@ -79,6 +80,30 @@ class TwoScoreResult(BaseModel):
     checklist_version: str
     checks_commit_sha: str
 
+    @classmethod
+    def from_scores(
+        cls,
+        conformance: ConformanceScore,
+        health: HealthScore,
+        provenance: CheckProvenance,
+    ) -> TwoScoreResult:
+        """Both scores, with where the checks they judge came from.
+
+        Args:
+            conformance: The checklist's additive result.
+            health: The severity-graded result.
+            provenance: The registry's record of its definitions.
+
+        Returns:
+            The result.
+        """
+        return cls(
+            conformance=conformance,
+            health=health,
+            checklist_version=provenance.checklist_version,
+            checks_commit_sha=provenance.commit_sha,
+        )
+
 
 def score(
     outcomes: list[CheckOutcome],
@@ -97,9 +122,8 @@ def score(
     Returns:
         Both scores plus checklist version and pinned commit.
     """
-    return TwoScoreResult(
-        conformance=conformance_score(outcomes, registry),
-        health=health_score(outcomes, profile, method),
-        checklist_version=registry.provenance.checklist_version,
-        checks_commit_sha=registry.provenance.commit_sha,
+    return TwoScoreResult.from_scores(
+        conformance_score(outcomes, registry),
+        health_score(outcomes, profile, method),
+        registry.provenance,
     )

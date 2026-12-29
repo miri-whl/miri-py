@@ -150,6 +150,24 @@ class DescribeIdentity(BaseModel):
     distribution: Distribution = Field(default=Distribution.OPEN_SOURCE)
     sbom: str | None = Field(default=None)
 
+    @classmethod
+    def from_config(cls, config: DescribeConfig, version: str) -> DescribeIdentity:
+        """The identity a product declares, at one version.
+
+        Args:
+            config: The product's describe wiring.
+            version: The version to name.
+
+        Returns:
+            The identity, with no `sbom` when the product publishes none.
+        """
+        return cls(
+            purl=config.purl_template.format(version=version),
+            version=version,
+            distribution=config.distribution,
+            sbom=config.sbom_template.format(version=version) or None,
+        )
+
 
 class AdvisorySource(BaseModel):
     """One advisory source (schema definition advisory_source)."""
@@ -226,6 +244,29 @@ class DescribeDocument(BaseModel):
     update_check: UpdateCheckPointer = Field(default_factory=UpdateCheckPointer)
     commands: list[DescribeCommand] = Field(default_factory=list)
     command_line: CommandLine | None = Field(default=None)
+
+    @classmethod
+    def from_config(
+        cls, config: DescribeConfig, commands: list[DescribeCommand], version: str
+    ) -> DescribeDocument:
+        """The document for these commands, under the product's identity.
+
+        Args:
+            config: The product's describe wiring.
+            commands: What the artifact offers.
+            version: The version to name.
+
+        Returns:
+            The document, saying nothing about a command-line twin.
+        """
+        return cls(
+            identity=DescribeIdentity.from_config(config, version),
+            support=DescribeSupport(security_policy=config.security_policy),
+            update_check=config.update_check,
+            advisory_sources=list(config.advisory_sources),
+            advisory_coverage=config.advisory_coverage,
+            commands=commands,
+        )
 
     def as_document(self) -> JsonObject:
         """This document as `--describe` publishes it.
@@ -484,17 +525,6 @@ def describe_artifact(
     Returns:
         The document, saying nothing about a command-line twin.
     """
-    version = _version(config) if version is None else version
-    return DescribeDocument(
-        identity=DescribeIdentity(
-            purl=config.purl_template.format(version=version),
-            version=version,
-            distribution=config.distribution,
-            sbom=config.sbom_template.format(version=version) or None,
-        ),
-        support=DescribeSupport(security_policy=config.security_policy),
-        update_check=config.update_check,
-        advisory_sources=list(config.advisory_sources),
-        advisory_coverage=config.advisory_coverage,
-        commands=commands,
+    return DescribeDocument.from_config(
+        config, commands, _version(config) if version is None else version
     )

@@ -11,10 +11,14 @@ refuses to express.
 from __future__ import annotations
 
 import re
-from typing import Final
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Final, TypeAlias
+
+from pydantic import TypeAdapter
 
 from ..engine.findings import CheckDefinition, Violation
-from ..json_types import JsonValue
+from ..json_types import JsonObject, JsonValue
 
 OP_EQ: Final[str] = "eq"
 OP_NE: Final[str] = "ne"
@@ -33,6 +37,77 @@ class Absent:
 
 #: Marks a dotted path that resolved to nothing, distinct from None.
 ABSENT: Final[Absent] = Absent()
+
+#: A rule's field assertions as written: dotted path to `{op: wanted}`.
+FieldExpectations: TypeAlias = Mapping[str, JsonObject]
+
+#: What an `in` expectation lists.
+_OPTIONS: Final[TypeAdapter[list[JsonValue]]] = TypeAdapter(list[JsonValue])
+
+
+@dataclass(frozen=True)
+class Expectation:
+    """One `{op: wanted}` of a rule.
+
+    Attributes:
+        op: The operator.
+        wanted: The value it compares with.
+    """
+
+    op: str
+    wanted: JsonValue
+
+    @classmethod
+    def of(cls, written: JsonObject) -> Expectation:
+        """Read an expectation as a rule writes it.
+
+        Args:
+            written: A mapping of one operator to the value it wants.
+
+        Returns:
+            The expectation.
+
+        Raises:
+            ValueError: When the mapping doesn't hold exactly one operator.
+        """
+        ((op, wanted),) = written.items()
+        return cls(op=op, wanted=wanted)
+
+    def options(self) -> list[JsonValue]:
+        """The values an `in` expectation admits.
+
+        Returns:
+            The values.
+
+        Raises:
+            ValueError: When what is wanted isn't a list, which the
+                operator schema refuses at load.
+        """
+        return _OPTIONS.validate_python(self.wanted)
+
+    def holds(self, actual: JsonValue | Absent) -> bool:
+        """Whether a value meets this expectation.
+
+        Args:
+            actual: The value found, or the absent sentinel.
+
+        Returns:
+            True when it does. An operator this language doesn't have
+            never holds.
+        """
+        if self.op == OP_EXISTS:
+            return (actual is not ABSENT) is self.wanted
+        if self.op == OP_NE:
+            return actual != self.wanted
+        if self.op == OP_EQ:
+            return actual is not ABSENT and actual == self.wanted
+        if self.op == OP_IN:
+            return actual in self.options()
+        return (
+            self.op == OP_MATCHES
+            and isinstance(actual, str)
+            and re.search(str(self.wanted), actual) is not None
+        )
 
 
 def dig(document: JsonValue, dotted: str) -> JsonValue | Absent:
@@ -73,7 +148,7 @@ def scalar_at(document: JsonValue, dotted: str) -> str | None:
 def field_violations(
     definition: CheckDefinition,
     document: JsonValue,
-    expectations: dict,
+    expectations: FieldExpectations,
     location: str,
 ) -> list[Violation]:
     """One violation per dotted-path expectation that does not hold.
@@ -88,27 +163,18 @@ def field_violations(
         The violations; empty when every expectation holds.
     """
     violations = []
-    for dotted, expectation in expectations.items():
+    for dotted, written in expectations.items():
         actual = dig(document, dotted)
-        ((op, wanted),) = expectation.items()
-        holds = (
-            (op == OP_EQ and actual is not ABSENT and actual == wanted)
-            or (op == OP_NE and actual != wanted)
-            or (op == OP_IN and actual in wanted)
-            or (op == OP_EXISTS and (actual is not ABSENT) is wanted)
-            or (
-                op == OP_MATCHES
-                and isinstance(actual, str)
-                and re.search(wanted, actual) is not None
+        expectation = Expectation.of(written)
+        if expectation.holds(actual):
+            continue
+        shown = "<absent>" if actual is ABSENT else repr(actual)
+        violations.append(
+            Violation.for_check(
+                definition,
+                f"{dotted}: expected {expectation.op} {expectation.wanted!r}, "
+                f"got {shown}",
+                location=location,
             )
         )
-        if not holds:
-            shown = "<absent>" if actual is ABSENT else repr(actual)
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"{dotted}: expected {op} {wanted!r}, got {shown}",
-                    location=location,
-                )
-            )
     return violations

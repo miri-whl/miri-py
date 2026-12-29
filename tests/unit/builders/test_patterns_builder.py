@@ -2,7 +2,12 @@
 Unit tests for PatternsBuilder class.
 """
 
-from miri_py.features.generate.engine.builders.patterns_builder import PatternsBuilder
+from miri_py.features.generate.engine.builders.patterns_builder import (
+    ExtractedPattern,
+    LearningPath,
+    LearningPathKind,
+    PatternsBuilder,
+)
 
 
 class TestPatternsBuilder:
@@ -193,3 +198,26 @@ class TestPatternsBuilder:
         assert "learning_paths" in result
         learning_paths = result["learning_paths"]
         assert isinstance(learning_paths, dict)
+
+
+def test_a_learning_path_takes_its_copy_from_its_kind():
+    """The path keeps the order it is given and sums the declared times."""
+    included = [
+        ExtractedPattern(id="b", estimated_time="50 minutes"),
+        ExtractedPattern(id="a", estimated_time="25 minutes"),
+        ExtractedPattern(id="c"),
+    ]
+
+    path = LearningPath.from_kind(LearningPathKind.BEGINNER, included)
+
+    assert path.name == LearningPathKind.BEGINNER.title
+    assert path.description == LearningPathKind.BEGINNER.description
+    assert path.patterns == ["b", "a", "c"]
+    assert path.estimated_total_time == "1 hour 15 minutes"
+
+
+def test_a_learning_path_invents_no_time():
+    """No pattern declares an estimate, so the path has none."""
+    path = LearningPath.from_kind(LearningPathKind.COMPLETE, [ExtractedPattern(id="a")])
+
+    assert path.estimated_total_time is None

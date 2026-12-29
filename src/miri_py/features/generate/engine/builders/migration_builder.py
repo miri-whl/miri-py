@@ -19,6 +19,8 @@ from pydantic import (
     field_serializer,
 )
 
+from miri_framework.foreign import Foreign
+
 from .....core.json_types import JsonObject
 from .....core.timestamps import utc_stamp
 
@@ -324,34 +326,53 @@ def previous_release_line(version: str) -> str:
     return f"{major}.{minor}.{RELEASE_LINE_WILDCARD}"
 
 
-def with_derived_deprecations(
-    document: JsonObject, deprecations: list[JsonObject]
-) -> JsonObject:
-    """A shipped guide with its deprecations re-derived and its stamp moved.
+class GuideSummary(Foreign):
+    """The counts at the top of a shipped guide, kept as the producer wrote them."""
 
-    Lifecycle and Security Metadata §6 makes the PEP 702 markers the
-    source of truth and the guide's `deprecations` a list derived from
-    them, so the list and its summary count are replaced. Everything
-    else in the guide is the producer's and is kept, in its own key
-    order. A guide that carries no list and has nothing to derive keeps
-    having none.
+    def counting(self, deprecations: int) -> JsonObject:
+        """The summary with its deprecation count replaced.
 
-    Args:
-        document: The guide as it is on disk.
-        deprecations: The entries the markers derive.
+        Args:
+            deprecations: How many the guide lists now.
 
-    Returns:
-        The guide to write.
+        Returns:
+            The summary to write, every other key as it was.
+        """
+        return {**self.as_written(), FIELD_DEPRECATIONS: deprecations}
+
+
+class GuideOnDisk(Foreign):
+    """A migration guide the package already ships.
+
+    Attributes:
+        summary: Its counts, when it has them.
     """
-    updated = dict(document)
-    updated[FIELD_GENERATED_AT] = utc_stamp()
-    if not deprecations and FIELD_DEPRECATIONS not in document:
+
+    summary: GuideSummary | None = None
+
+    def with_deprecations(self, derived: list[JsonObject]) -> JsonObject:
+        """This guide with its deprecations re-derived and its stamp moved.
+
+        Lifecycle and Security Metadata §6 makes the PEP 702 markers the
+        source of truth and the guide's `deprecations` a list derived from
+        them, so the list and its summary count are replaced. Everything
+        else in the guide is the producer's and is kept, in its own key
+        order. A guide that carries no list and has nothing to derive
+        keeps having none.
+
+        Args:
+            derived: The entries the markers derive.
+
+        Returns:
+            The guide to write.
+        """
+        updated = {**self.as_written(), FIELD_GENERATED_AT: utc_stamp()}
+        if not derived and not self.gave(FIELD_DEPRECATIONS):
+            return updated
+        updated[FIELD_DEPRECATIONS] = list(derived)
+        if self.summary is not None:
+            updated[FIELD_SUMMARY] = self.summary.counting(len(derived))
         return updated
-    updated[FIELD_DEPRECATIONS] = list(deprecations)
-    summary = document.get(FIELD_SUMMARY)
-    if isinstance(summary, dict):
-        updated[FIELD_SUMMARY] = {**summary, FIELD_DEPRECATIONS: len(deprecations)}
-    return updated
 
 
 class MigrationBuilder:

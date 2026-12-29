@@ -26,6 +26,8 @@ if TYPE_CHECKING:
     # available to the type checker.
     from jsonschema.exceptions import ValidationError as SchemaValidationError
 
+from miri_framework.foreign import Foreign
+
 from ....constants.errors import ERROR_FILE_NOT_FOUND, ERROR_INVALID_JSON
 from ....constants.files import PACKAGE_IMPORT_NAME, ProjectDirectory
 from ....constants.metadata import (
@@ -103,7 +105,7 @@ class SchemaKeyword(Enum):
                 return member
         return None
 
-    def advise(self, value: object) -> str:
+    def advise(self, value: JsonValue) -> str:
         """What to tell the author about this failure.
 
         Args:
@@ -175,15 +177,13 @@ class SchemaInfo(BaseModel):
     filename: str = ""
 
 
-class JsonSchemaDocument(BaseModel):
+class JsonSchemaDocument(Foreign):
     """A JSON Schema document, as `get_schema_info` reads it.
 
-    Five keys of a foreign document, each read with its own guard: two
-    `str()` coercions with a stand-in default, an `isinstance(list)`, an
-    `isinstance(dict)` and a truthiness test. The fields are declared as
-    JSON rather than as their apparent types because that is what they
-    are — a schema is authored by hand and may carry anything under any
-    of them, and the guards here are the same ones, in one place.
+    A schema is authored by hand and may carry anything under any key. The
+    two collections have their real types, and one of another shape reads
+    as empty. The other four stay JSON, because a title that is a number is
+    still summarised by its text.
 
     One behaviour differs, on a document no vendored schema has: a
     schema declaring `"title": null` used to be summarised with the
@@ -199,18 +199,16 @@ class JsonSchemaDocument(BaseModel):
             rule-definition schemas carry instead of an `$id`.
         title: Its title.
         description: Its description.
-        required: The names it requires, when it declares a list.
-        properties: The fields it defines, when it declares an object.
+        required: The names it requires.
+        properties: The fields it defines, by name.
     """
-
-    model_config = ConfigDict(frozen=True, extra="ignore", populate_by_name=True)
 
     identifier: JsonValue = Field(default=None, alias="$id")
     version_keyword: JsonValue = Field(default=None, alias=SCHEMA_KEY_VERSION)
     title: JsonValue = Field(default=None)
     description: JsonValue = Field(default=None)
-    required: JsonValue = Field(default=None)
-    properties: JsonValue = Field(default=None)
+    required: tuple[JsonValue, ...] = Field(default=())
+    properties: JsonObject = Field(default_factory=dict)
 
     @classmethod
     def of(cls, schema: JsonObject) -> "JsonSchemaDocument":
@@ -242,8 +240,6 @@ class JsonSchemaDocument(BaseModel):
         Returns:
             The names, empty when `required` is absent or not a list.
         """
-        if not isinstance(self.required, list):
-            return ()
         return tuple(str(field) for field in self.required)
 
     def property_names(self) -> tuple[str, ...]:
@@ -253,9 +249,7 @@ class JsonSchemaDocument(BaseModel):
             The names, empty when `properties` is absent or not an
             object.
         """
-        if not isinstance(self.properties, dict):
-            return ()
-        return tuple(str(name) for name in self.properties)
+        return tuple(self.properties)
 
     def summary(self, filename: str = "") -> SchemaInfo:
         """What is known about this schema.
@@ -364,15 +358,14 @@ class SchemaLoader:
 
         try:
             with open(schema_path, encoding="utf-8") as f:
-                schema_data = json.load(f)
+                schema = JsonSchemaDocument.read(json.load(f))
 
-            # Ensure we have a dictionary
-            if not isinstance(schema_data, dict):
+            if schema is None:
                 logger.warning("Schema %s is not a valid JSON object", resolved_name)
                 return None
 
-            self._schema_cache[resolved_name] = schema_data
-            return schema_data
+            self._schema_cache[resolved_name] = schema.as_written()
+            return self._schema_cache[resolved_name]
 
         except json.JSONDecodeError as e:
             logger.warning("Invalid JSON in schema %s: %s", resolved_name, e)

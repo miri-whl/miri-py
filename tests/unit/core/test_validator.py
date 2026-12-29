@@ -2,12 +2,14 @@
 Unit tests for MiriValidator class.
 """
 
+import json
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 from miri_py.core.models import LabelledMessages
 from miri_py.features.validate.engine.validator import MiriValidator, ValidationResult
+from tests.unit.linter.checks.test_implementations import VALID_MANIFEST
 
 
 class TestMiriValidator:
@@ -526,3 +528,51 @@ class TestMiriValidatorAdvanced:
         # Test method exists and is callable
         assert hasattr(self.validator, "generate_validation_report")
         assert callable(self.validator.generate_validation_report)
+
+
+class TestValidateSchemas:
+    """`validate_schemas` reports what the schemas found, and nothing else."""
+
+    @staticmethod
+    def project(tmp_path: Path, manifest: str) -> Path:
+        """A project whose only metadata document is `sdk-manifest.json`.
+
+        Args:
+            tmp_path: Where to write it.
+            manifest: The document's text.
+
+        Returns:
+            The project directory.
+        """
+        metadata = tmp_path / "src" / "pkg" / "agent-metadata"
+        metadata.mkdir(parents=True)
+        (metadata.parent / "__init__.py").write_text("")
+        (metadata / "sdk-manifest.json").write_text(manifest)
+        return tmp_path
+
+    def test_a_valid_document_is_compliant(self, tmp_path: Path) -> None:
+        """The result object's own fields were reported as errors.
+
+        Args:
+            tmp_path: The project directory.
+        """
+        valid = json.dumps(VALID_MANIFEST)
+
+        result = MiriValidator().validate_schemas(self.project(tmp_path, valid))
+
+        assert result.errors == []
+        assert result.is_compliant
+
+    def test_an_invalid_document_says_what_is_wrong(self, tmp_path: Path) -> None:
+        """Each error is the schema's message, under the document's name.
+
+        Args:
+            tmp_path: The project directory.
+        """
+        result = MiriValidator().validate_schemas(self.project(tmp_path, "{}"))
+
+        assert not result.is_compliant
+        assert result.errors
+        for error in result.errors:
+            assert error.startswith("sdk-manifest.json: ")
+            assert "is_compliant" not in error

@@ -21,7 +21,11 @@ import pytest
 from miri_framework.engine.policy import get_policy
 from miri_py.features.score import get_registry
 from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, SkipReason
-from tests.unit.linter.checks.test_identity_security import lifecycle_wheel
+from tests.unit.linter.checks.test_identity_security import (
+    CHECK_LIFECYCLE_VALID,
+    LIFECYCLE_MEMBER,
+    lifecycle_wheel,
+)
 from tests.unit.linter.checks.test_implementations import build_wheel, outcome_map
 
 #: The clause the standard writes into each library-only check's
@@ -144,3 +148,27 @@ def test_the_policy_names_exactly_the_five() -> None:
     )
 
     assert named == LIBRARY_ONLY
+
+
+@pytest.mark.unit
+class TestADocumentThatIsNotAnObject:
+    """Valid JSON that isn't an object declares nothing."""
+
+    @pytest.mark.parametrize("text", ["[]", "5", '"tool"', "true"])
+    def test_the_run_finishes_and_nothing_is_excluded(
+        self, tmp_path: Path, registry: CheckRegistry, text: str
+    ) -> None:
+        """It stopped the whole run with an AttributeError.
+
+        Args:
+            tmp_path: Where the wheel is built.
+            registry: The check registry under test.
+            text: What `lifecycle.json` holds.
+        """
+        wheel = build_wheel(tmp_path, {LIFECYCLE_MEMBER: text})
+
+        outcomes = outcome_map(wheel, registry)
+
+        assert outcomes[CHECK_LIFECYCLE_VALID].status is OutcomeStatus.FAILED
+        for check_id in LIBRARY_ONLY:
+            assert not outcomes[check_id].exclusion, check_id

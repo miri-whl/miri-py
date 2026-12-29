@@ -40,19 +40,25 @@ isinstance-shape-test = [
 # CheckOutcome itself, which answers passed, failed and skipped.
 outcome-status-compare = ["miri-framework/src/miri_framework/engine/findings.py"]
 
+# Turns on the rule complex-function: a function with more than 10 paths
+# through it counts, as Ruff's C901 counts them.
+[complexity]
+threshold = 10
+
 # Written by `house-rules baseline <id>`. `check` says when a count falls
 # below its ceiling; lower the ceiling then, in the same PR.
 [ceilings]
 raw-json-dict = { count = 0, revision = 1 }
-any-in-annotation = { count = 10, revision = 1 }
-bare-container-annotation = { count = 34, revision = 1 }
-isinstance-shape-test = { count = 102, revision = 1 }
-enum-no-str-alias = { count = 7, revision = 1 }
-nested-if-in-loop = { count = 3, revision = 1 }
+any-in-annotation = { count = 6, revision = 1 }
+bare-container-annotation = { count = 1, revision = 1 }
+isinstance-shape-test = { count = 38, revision = 1 }
+enum-no-str-alias = { count = 4, revision = 1 }
+nested-if-in-loop = { count = 0, revision = 1 }
 outcome-status-compare = { count = 0, revision = 1 }
-record-spill = { count = 45, revision = 1 }
+record-spill = { count = 24, revision = 1 }
 state-compare = { count = 0, revision = 1 }
 state-write = { count = 0, revision = 1 }
+complex-function = { count = 19, revision = 1 }
 
 [serena]
 # A call Serena finds only when its analyser can resolve miri_framework.
@@ -68,5 +74,5 @@ caller = "src/miri_py/features/score/service/score.py"
 # when the two differ.
 stop-also = [
   "poetry run basedpyright",
-  "poetry run python scripts/isinstance_audit.py --ceiling 215",
+  "poetry run python scripts/isinstance_audit.py --ceiling 130",
 ]

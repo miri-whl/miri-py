@@ -9,7 +9,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from packaging.version import InvalidVersion, Version
-from pydantic import JsonValue
 
 from miri_framework.documents import ShippedDeprecation
 
@@ -28,7 +27,7 @@ from ..constants import (
 from ..context import DIST_INFO_SUFFIX, WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
-from ._shared import _single_violation
+from ._shared import _single_violation, fields_at_any_depth
 
 if TYPE_CHECKING:
     from miri_py.core.deprecation_scanner import DeprecationMarker
@@ -193,23 +192,14 @@ def _manifest_names(context: WheelContext) -> set[str]:
         Every string key and 'name' value found recursively.
     """
     manifest = context.shipped.manifest
+    if manifest is None:
+        return set()
     names: set[str] = set()
-
-    def collect(node: JsonValue) -> None:
-        """Gather keys and name values recursively."""
-        if isinstance(node, dict):
-            for key, value in node.items():
-                names.add(key)
-                if key == FIELD_NAME and isinstance(value, str):
-                    names.add(value)
-                collect(value)
-        elif isinstance(node, list):
-            for item in node:
-                collect(item)
-
-    if manifest is not None:
-        collect(manifest.written(FIELD_API_INDEX))
-        collect(manifest.written(FIELD_QUICK_REFERENCE))
+    for block in (FIELD_API_INDEX, FIELD_QUICK_REFERENCE):
+        for key, value in fields_at_any_depth(manifest.written(block)):
+            names.add(key)
+            if key == FIELD_NAME and isinstance(value, str):
+                names.add(value)
     return names
 
 

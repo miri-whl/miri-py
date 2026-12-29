@@ -9,6 +9,7 @@ derived purl every envelope is stamped with.
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import sys
 from importlib import metadata as importlib_metadata
@@ -27,6 +28,7 @@ from miri_framework.mcp.envelope import (
 )
 
 from .....core.lifecycle import DocumentIdentity
+from .....core.naming import normalize_name
 from .constants import VERSION_UNKNOWN, _purl_coordinates
 
 
@@ -268,6 +270,29 @@ class InstalledInventory(BaseModel):
             for distribution in self.candidates[package]
         ]
 
+    def import_names(self, distribution: str) -> tuple[str, ...]:
+        """The names to import, for someone who gave a distribution's name.
+
+        The fallback candidate `scan` guesses from a distribution's name
+        (`python-dateutil` → `python_dateutil`) need not exist, so each
+        name is looked up, without importing it.
+
+        Args:
+            distribution: The name as given, in any PEP 503 spelling.
+
+        Returns:
+            The importable names that distribution provides, sorted.
+            Empty when the given name can itself be imported, or when no
+            installed distribution has it.
+        """
+        wanted = normalize_name(distribution)
+        names = tuple(
+            package
+            for package, provider in self.pairs()
+            if normalize_name(provider) == wanted and _is_importable(package)
+        )
+        return () if distribution in names else names
+
 
 #: The inventory for the import path as last seen, by fingerprint.
 _INVENTORIES: dict[tuple[tuple[str, int], ...], InstalledInventory] = {}
@@ -290,3 +315,20 @@ def _import_path_fingerprint() -> tuple[tuple[str, int], ...]:
         except OSError:
             continue
     return tuple(seen)
+
+
+def _is_importable(package: str) -> bool:
+    """Whether a top-level name can be found, without importing it.
+
+    Args:
+        package: The name.
+
+    Returns:
+        False for a dotted name too: finding one imports its parent.
+    """
+    if not package.isidentifier():
+        return False
+    try:
+        return importlib.util.find_spec(package) is not None
+    except (ImportError, ValueError):
+        return False

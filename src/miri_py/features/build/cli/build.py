@@ -22,12 +22,10 @@ from miri_framework.cli.output import (
 from ....core.service import ServiceError
 from ....core.service_bridge import progress_sink, report_service_error
 from ..service import (
-    DETAIL_ERRORS,
-    DETAIL_MUST_FAILURES,
-    DETAIL_STDERR,
     BuildJob,
     BuildNote,
     BuildRun,
+    FailureDetails,
     NoteLevel,
 )
 from .reporting import (
@@ -278,21 +276,21 @@ def _show_aborted(console: Console, error: ServiceError, quiet: bool) -> None:
         error: Why it stopped.
         quiet: Whether to stay silent.
     """
-    if quiet or not error.details:
+    if quiet:
         return
-    errors = error.details.get(DETAIL_ERRORS)
-    if isinstance(errors, list):
+    details = FailureDetails.from_error(error)
+    if details.errors is not None:
         table = Table(title="❌ Validation Errors", show_header=True)
         table.add_column("Error", style="red")
-        for message in errors[:MAX_REPORTED_ERRORS]:
-            table.add_row(str(message))
-        if len(errors) > MAX_REPORTED_ERRORS:
-            table.add_row(f"... and {len(errors) - MAX_REPORTED_ERRORS} more errors")
+        for message in details.errors[:MAX_REPORTED_ERRORS]:
+            table.add_row(message)
+        unlisted = len(details.errors) - MAX_REPORTED_ERRORS
+        if unlisted > 0:
+            table.add_row(f"... and {unlisted} more errors")
         console.print(table)
         console.print(FAILURE_ADVICE[ErrorCode.VALIDATION_ERROR])
-    stderr = error.details.get(DETAIL_STDERR)
-    if isinstance(stderr, str):
-        console.print(stderr)
+    if details.stderr is not None:
+        console.print(details.stderr)
 
 
 def _show_failure(console: Console, error: ServiceError, quiet: bool) -> None:
@@ -305,8 +303,8 @@ def _show_failure(console: Console, error: ServiceError, quiet: bool) -> None:
     """
     if quiet:
         return
-    failures = (error.details or {}).get(DETAIL_MUST_FAILURES)
-    if isinstance(failures, list):
+    failures = FailureDetails.from_error(error).must_failures
+    if failures is not None:
         console.print(
             "\n[red]❌ Verification failed — these MUST checks did not pass:[/red]"
         )

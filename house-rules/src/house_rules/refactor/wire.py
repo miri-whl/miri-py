@@ -32,8 +32,10 @@ class Method(StrEnum):
     DID_OPEN = "textDocument/didOpen"
     FIND_SYMBOL = "workspace/symbol"
     REFERENCES = "textDocument/references"
+    DEFINITION = "textDocument/definition"
     PREPARE_TREE = "textDocument/prepareTypeHierarchy"
     SUBTYPES = "typeHierarchy/subtypes"
+    SUPERTYPES = "typeHierarchy/supertypes"
     WILL_RENAME = "workspace/willRenameFiles"
 
 
@@ -123,6 +125,44 @@ class Place:
         """
         start = Span.read(node.at("range")).start
         return cls(path_of(node.at("uri").text()), start.line + 1)
+
+
+@dataclass(frozen=True, order=True)
+class Spot:
+    """A place in a file, to the column.
+
+    Attributes:
+        path: The file.
+        position: The place in it.
+    """
+
+    path: Path
+    position: Position
+
+    @property
+    def line(self) -> int:
+        """The line, as a person counts it.
+
+        Returns:
+            The line, from 1.
+        """
+        return self.position.line + 1
+
+    @classmethod
+    def read_all(cls, node: Node) -> frozenset[Spot]:
+        """Read where each location in an answer starts.
+
+        Args:
+            node: A location, a list of them, or nothing.
+
+        Returns:
+            The places.
+        """
+        given = node.each() if node.at("uri").is_empty else (node,)
+        return frozenset(
+            cls(path_of(one.at("uri").text()), Span.read(one.at("range")).start)
+            for one in given
+        )
 
 
 @dataclass(frozen=True)

@@ -9,6 +9,7 @@ service (`consume_package`, `respond_to_event`) now; the commands parse, call an
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Final
 
 import pytest
@@ -56,6 +57,73 @@ class TestConsumePackage:
         assert MISSING_PACKAGE in raised.value.message
         assert raised.value.suggestions is not None
         assert any("--list" in hint for hint in raised.value.suggestions)
+
+
+def install(site: Path, distribution: str, package: str, lifecycle: bytes) -> None:
+    """Install a one-module package into a folder on the import path.
+
+    Args:
+        site: The folder.
+        distribution: The name the package is installed under.
+        package: The name it is imported by.
+        lifecycle: The bytes of its `lifecycle.json`.
+    """
+    metadata = site / package / "agent-metadata"
+    metadata.mkdir(parents=True)
+    (site / package / "__init__.py").write_text("")
+    (metadata / "lifecycle.json").write_bytes(lifecycle)
+    info = site / f"{distribution.replace('-', '_')}-1.0.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text(
+        f"Metadata-Version: 2.1\nName: {distribution}\nVersion: 1.0\n"
+    )
+    (info / "top_level.txt").write_text(f"{package}\n")
+
+
+@pytest.mark.unit
+class TestWhatARefusalSuggests:
+    """The suggestion names the actual problem."""
+
+    @pytest.mark.parametrize("given", ["miri-tests-dist", "Miri_Tests.Dist"])
+    def test_a_distribution_name_gets_the_import_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, given: str
+    ) -> None:
+        """It said to confirm that an installed package was installed.
+
+        Args:
+            tmp_path: The folder the package is installed in.
+            monkeypatch: pytest's patcher.
+            given: The distribution name, as someone might type it.
+        """
+        install(tmp_path, "miri-tests-dist", "miri_tests_imported", b"{}")
+        monkeypatch.syspath_prepend(str(tmp_path))
+
+        with pytest.raises(ServiceError) as raised:
+            consume_package(given)
+
+        hints = "\n".join(raised.value.suggestions or [])
+        assert "`miri consume miri_tests_imported`" in hints
+        assert "confirm" not in hints
+
+    def test_metadata_that_is_not_utf_8_is_unreadable(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """It stopped with a UnicodeDecodeError.
+
+        Args:
+            tmp_path: The folder the package is installed in.
+            monkeypatch: pytest's patcher.
+        """
+        install(tmp_path, "miri-tests-dist", "miri_tests_imported", b"\xff")
+        monkeypatch.syspath_prepend(str(tmp_path))
+
+        with pytest.raises(ServiceError) as raised:
+            consume_package("miri_tests_imported")
+
+        assert "METADATA_UNREADABLE" in raised.value.message
+        hints = "\n".join(raised.value.suggestions or [])
+        assert "UTF-8" in hints
+        assert "confirm" not in hints
 
 
 @pytest.mark.unit
