@@ -1,0 +1,144 @@
+# What `house-rules refactor outside` asks ast-grep for. These are no rules of
+# their own: nothing here is a finding until `outside.py` has asked Pyrefly which
+# class owns each field and dropped the places inside that class.
+#
+# `used` is the one that matters: a field read off another object that is an
+# operand of a calculation or a comparison. Asking a yes/no field (`if run.failed`),
+# looping over one and giving one a default (`row.note or ""`) work nothing out, so
+# they don't count. It also finds plain names, because code can copy a field into
+# a variable first; `assignment` and `copied-field` say which names are copies. The
+# others say where the classes and functions are, so a place can be named.
+id: class
+language: python
+severity: info
+message: A class.
+rule: { kind: class_definition }
+---
+id: dataclass
+language: python
+severity: info
+message: A class with the dataclass decorator.
+rule:
+  kind: class_definition
+  inside:
+    kind: decorated_definition
+    has: { kind: decorator, regex: '^@([\w.]+\.)?dataclass\b' }
+---
+id: base
+language: python
+severity: info
+message: A class another one is built on.
+rule:
+  any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
+  inside:
+    kind: argument_list
+    inside: { kind: class_definition, field: superclasses }
+---
+id: function
+language: python
+severity: info
+message: A function or method.
+rule: { kind: function_definition }
+---
+id: calculation
+language: python
+severity: info
+message: An expression that works something out.
+rule:
+  any:
+    - kind: binary_operator
+    - kind: comparison_operator
+    - kind: boolean_operator
+    - kind: call
+      has:
+        field: function
+        regex: '^(len|sum|any|all|min|max|sorted|round|abs|set|frozenset)$'
+    - kind: call
+      has:
+        field: function
+        kind: attribute
+        has: { field: attribute, regex: '^(startswith|endswith|removeprefix|removesuffix|split|rsplit|partition|rpartition|splitlines|lower|upper|casefold|strip|lstrip|rstrip|replace|count)$' }
+---
+id: assignment
+language: python
+severity: info
+message: A variable gets a value.
+rule: { kind: assignment, has: { field: left, kind: identifier } }
+---
+id: copied-field
+language: python
+severity: info
+message: A field copied into a variable.
+rule:
+  kind: attribute
+  not: { has: { field: object, regex: '^(self|cls)$' } }
+  inside: { kind: assignment, field: right, has: { field: left, kind: identifier } }
+---
+id: field
+language: python
+severity: info
+message: Any field read.
+rule: { kind: attribute }
+---
+id: printed
+language: python
+severity: info
+message: A value put into an f-string.
+rule: { kind: interpolation }
+---
+id: used
+language: python
+severity: info
+message: A field or a name, used to work something out.
+utils:
+  # `folder / place.path` joins a path. The syntax can't tell it from a division,
+  # so a division counts only when its shape says it is one.
+  path-join:
+    kind: binary_operator
+    all:
+      - has: { field: operator, regex: '^/$' }
+      - not:
+          any:
+            - pattern: $O.$A / $O.$B
+            - has: { field: right, any: [{ kind: integer }, { kind: float }] }
+            - has: { field: right, pattern: len($$$) }
+  # `row.note or ""` fills a gap and decides nothing.
+  default:
+    kind: boolean_operator
+    all:
+      - has: { field: operator, regex: '^or$' }
+      - has: { field: left, kind: attribute }
+      - has:
+          field: right
+          any:
+            - { kind: string }
+            - { kind: integer }
+            - { kind: float }
+            - { kind: none }
+            - { kind: 'false' }
+            - { pattern: () }
+            - { pattern: '[]' }
+            - { pattern: '{}' }
+  yes-or-no:
+    kind: boolean_operator
+    not: { matches: default }
+rule:
+  any:
+    - { kind: identifier }
+    - { kind: attribute, not: { has: { field: object, regex: '^(self|cls)$' } } }
+  inside:
+    any:
+      - all: [{ kind: binary_operator }, { not: { matches: path-join } }]
+      - kind: comparison_operator
+      - matches: yes-or-no
+      - all: [{ kind: not_operator }, { inside: { matches: yes-or-no } }]
+      # `row.name.lower()`: text worked out from the field.
+      - kind: attribute
+        has: { field: attribute, regex: '^(startswith|endswith|removeprefix|removesuffix|split|rsplit|partition|rpartition|splitlines|lower|upper|casefold|strip|lstrip|rstrip|replace|count)$' }
+        inside: { kind: call, field: function }
+      - kind: argument_list
+        inside:
+          kind: call
+          has:
+            field: function
+            regex: '^(len|sum|any|all|min|max|sorted|round|abs|set|frozenset)$'

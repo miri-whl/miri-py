@@ -223,9 +223,57 @@ def run_ast_grep(
             *(f"--globs=!{glob}" for glob in exclude),
             *targets,
         ]
-        ran = subprocess.run(  # noqa: S603 - our ast-grep, our arguments
-            command, cwd=cwd, capture_output=True, text=True, check=False
-        )
+        found, stderr = _matches(command, cwd)
+    if rule_set.complexity is not None:
+        found = _measured(cwd, found, rule_set.complexity)
+    return found, _scanned_files(stderr)
+
+
+def run_patterns(
+    patterns: Path, cwd: Path, targets: Sequence[str], exclude: Iterable[str] = ()
+) -> list[Finding]:
+    """Scan paths with one file of patterns, and none of the repo's rules.
+
+    Args:
+        patterns: The YAML file, which can hold several patterns.
+        cwd: The folder to run in; `targets` are relative to it.
+        targets: The files or folders to scan.
+        exclude: Globs whose files the scan skips.
+
+    Returns:
+        The matches, each with its pattern's id as the rule.
+
+    Raises:
+        ScanError: ast-grep failed, or its output didn't read.
+    """
+    if not targets:
+        return []
+    command = [
+        ast_grep_binary(),
+        *_SCAN_ARGS,
+        f"--rule={patterns}",
+        *(f"--globs=!{glob}" for glob in exclude),
+        *targets,
+    ]
+    return _matches(command, cwd)[0]
+
+
+def _matches(command: Sequence[str], cwd: Path) -> tuple[list[Finding], str]:
+    """Run an ast-grep scan.
+
+    Args:
+        command: The command line.
+        cwd: The folder to run in.
+
+    Returns:
+        The matches, and what it wrote to standard error.
+
+    Raises:
+        ScanError: ast-grep failed, or its output didn't read.
+    """
+    ran = subprocess.run(  # noqa: S603 - our ast-grep, our arguments
+        command, cwd=cwd, capture_output=True, text=True, check=False
+    )
     if ran.returncode not in SCAN_EXIT_CODES:
         tail = ran.stderr.strip().splitlines()[-_STDERR_TAIL:]
         raise ScanError(f"{AST_GREP} failed ({ran.returncode}):\n" + "\n".join(tail))
@@ -237,10 +285,7 @@ def run_ast_grep(
         ) from error
     if not isinstance(matches, list):
         raise ScanError(f"{AST_GREP} wrote JSON that is not a list")
-    found = [_finding(match) for match in matches]
-    if rule_set.complexity is not None:
-        found = _measured(cwd, found, rule_set.complexity)
-    return found, _scanned_files(ran.stderr)
+    return [_finding(match) for match in matches], ran.stderr
 
 
 def _measured(cwd: Path, findings: Iterable[Finding], limit: int) -> list[Finding]:

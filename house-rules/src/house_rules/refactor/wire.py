@@ -75,6 +75,15 @@ class Position:
         """
         return cls(node.at("line").number(), node.at("character").number())
 
+    @property
+    def line_number(self) -> int:
+        """The line, as a person counts it.
+
+        Returns:
+            The line, from 1.
+        """
+        return self.line + 1
+
 
 @dataclass(frozen=True, order=True)
 class Span:
@@ -124,7 +133,7 @@ class Place:
             The place.
         """
         start = Span.read(node.at("range")).start
-        return cls(path_of(node.at("uri").text()), start.line + 1)
+        return cls(path_of(node.at("uri").text()), start.line_number)
 
 
 @dataclass(frozen=True, order=True)
@@ -146,7 +155,7 @@ class Spot:
         Returns:
             The line, from 1.
         """
-        return self.position.line + 1
+        return self.position.line_number
 
     @classmethod
     def read_all(cls, node: Node) -> frozenset[Spot]:

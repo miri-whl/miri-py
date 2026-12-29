@@ -11,6 +11,8 @@ find refactoring work, and changes no rule that is on today.
   names as text are listed apart. It deletes nothing.
 - New command, `house-rules refactor report [--unused] [--json]`: rank the files to refactor first by their findings,
   their complex functions and their length, with the reasons under each.
+- New command, `house-rules refactor outside [--top N] [--json]`: list the dataclasses, models and enums whose logic is
+  written outside them, with each calculation and the functions that write it. It reports, and holds no ceiling.
 - New rule, `complex-function`, which is off unless a repo adds a `[complexity]` table with a `threshold` to
   `house-rules.toml`. It holds the number of functions above that complexity at a ceiling, as every other rule holds its
   count. Nothing changes for a repo without the table, and no other rule's revision moves.

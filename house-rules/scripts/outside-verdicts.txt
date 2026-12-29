@@ -1,0 +1,258 @@
+# Classes read by hand, to measure `house-rules refactor outside` with
+# scripts/measure_outside.py. One line each: a verdict, the class, and why.
+#
+# real: a method or property on the class would replace code outside it, because
+#       that code is written more than once, combines several of its fields, or
+#       does work for it.
+# fine: the code compares one field once, prints it, looks an entry up, checks for
+#       None before using the value, or decides something of the caller's own.
+real miri-framework/src/miri_framework/cli/describe.py:DescribeConfig which lists a command or a flag is on; one of the tests is a method already
+real miri-framework/src/miri_framework/cli/distribution.py:GitHubAsset does it need the token, asked in two functions
+real miri-framework/src/miri_framework/cli/distribution.py:OsvEvent its position, and what it does to a version
+real miri-framework/src/miri_framework/cli_checks/surfaces.py:Marked safe to run bare, from the command and the flag
+real miri-framework/src/miri_framework/consume/models.py:ConsumptionBrief how its identity reads, from two fields
+real miri-framework/src/miri_framework/consume/models.py:LifecycleFacts does it raise a concern, from several fields
+real miri-framework/src/miri_framework/consume/models.py:ReachRoot its label, from two fields
+real miri-framework/src/miri_framework/consume/models.py:StepOutcome has a detail to show, from a field and a method
+real miri-framework/src/miri_framework/consume/models.py:SymbolFinding what was established is worded outside
+real miri-framework/src/miri_framework/consume/pointers.py:DeclaredPointer is it confined, asked in two functions
+real miri-framework/src/miri_framework/consume/testing_models.py:TestPattern its label, from two fields
+real miri-framework/src/miri_framework/documents/lifecycle.py:ShippedAdvisorySource is it the public OSV, from two fields
+real miri-framework/src/miri_framework/documents/lifecycle.py:ShippedIdentity is it private, asked in two functions
+real miri-framework/src/miri_framework/documents/lifecycle.py:ShippedSupport needs a replacement and has none, from two fields
+real miri-framework/src/miri_framework/documents/manifest.py:ShippedManifest is the surface fully declared, asked in two functions
+real miri-framework/src/miri_framework/documents/manifest.py:ShippedQuickReference the headline symbols, from two fields
+real miri-framework/src/miri_framework/engine/findings.py:CheckOutcome the points it earns, in two functions
+real miri-framework/src/miri_framework/engine/findings.py:ScoreDisposition two tallies branch on it the same way
+real miri-framework/src/miri_framework/engine/findings.py:SkipReason is it out of scope, asked in three places
+real miri-framework/src/miri_framework/engine/models.py:Requirement the skip reason for each member is a table in the runner
+real miri-framework/src/miri_framework/engine/models.py:SeveritySpec does it count a population, in six functions
+real miri-framework/src/miri_framework/engine/policy.py:CheckPolicy is a check in the core profile, in several functions
+real miri-framework/src/miri_framework/engine/policy.py:DeclaredExclusion does it cover this check here, from a field and a method
+real miri-framework/src/miri_framework/engine/rules.py:Rule the name of a native binding, from two fields
+real miri-framework/src/miri_framework/mcp/construction.py:_Definition constructor lookups repeat a three-part condition
+real miri-framework/src/miri_framework/mcp/documents.py:_GraphEdge is it complete, from two fields
+real miri-framework/src/miri_framework/mcp/imports.py:Binding is it bound before a line, in two functions
+real miri-framework/src/miri_framework/mcp/resolution.py:Resolution does it hold a signature, from two fields, twice
+real miri-framework/src/miri_framework/operators/cli_subject.py:CliSubject previous.document with its None check, in two functions
+real miri-framework/src/miri_framework/operators/cli_subject.py:DescribeReading the same guard on the document, in eleven functions
+real miri-framework/src/miri_framework/operators/cli_subject.py:Ran did it succeed, in several functions
+real miri-framework/src/miri_framework/operators/described.py:AdvisorySource which entries cover the tool, from several fields
+real miri-framework/src/miri_framework/operators/described.py:Described the support block or an empty one, twice
+real miri-framework/src/miri_framework/reporting/lint_report.py:ReportArtifact its name, version and purl are cleaned outside
+real miri-framework/src/miri_framework/reporting/lint_report.py:ReportComparison did anything move, from three fields
+real miri-framework/src/miri_framework/reporting/lint_report.py:RowDelta its size, direction and percent are worked out outside
+real miri-framework/src/miri_framework/reporting/lint_report.py:RunRecord are two runs comparable, from two fields
+real miri-framework/src/miri_framework/reporting/substance_models.py:SubstanceDocument owed, unscored and percent are worked out by readers
+real miri-framework/src/miri_framework/reporting/substance_models.py:SubstanceMetrics the documented share and the targets, in two renderers
+real miri-framework/src/miri_framework/scoring/base.py:ScoreExplanation the recommendations are built in the result
+real miri-framework/src/miri_framework/scoring/base.py:ScoringConfig the clamp to its range, in four methods
+real miri-framework/src/miri_framework/scoring/conformance.py:_ConformanceTally a function works its score out
+real src/miri_py/app/mcp/tools.py:ToolEffects read-only, in two places
+real src/miri_py/core/pyproject.py:PyprojectDocument the miri table with its None check, in six functions
+real src/miri_py/features/analyze/engine/integrations/protocol.py:ExternalToolResult its message, from two fields
+real src/miri_py/features/analyze/service/report.py:AnalysisSummary the grade or its stand-in, in two functions
+real src/miri_py/features/generate/engine/generation/entries.py:AnalyzedDefinition the return type or its stand-in, in two functions
+real src/miri_py/features/generate/engine/generator.py:PlannedDocument is it a removal, asked in two functions
+real src/miri_py/features/generate/engine/parsers/analysis/nodes.py:AnalyzedParameter its rendering and its map entry are built outside
+real src/miri_py/features/generate/engine/parsers/docstring_models.py:CodeBlock is it Python, asked in two functions
+real src/miri_py/features/generate/engine/parsers/example_annotations.py:ValueShape turning text into the value is an if chain elsewhere
+real src/miri_py/features/generate/service.py:DocumentsOnDisk the total, from two fields
+real src/miri_py/features/init/service.py:InitPlan was an existing file kept, from three fields
+real src/miri_py/features/score/engine/substance_lenses.py:DocsLens its row is worked out from many fields
+real src/miri_py/features/score/engine/substance_lenses.py:DocstringAudit the documented share
+real src/miri_py/features/score/engine/substance_lenses.py:ExamplesLens its row is worked out from many fields
+real src/miri_py/features/score/engine/substance_lenses.py:PatternsLens enough patterns, asked twice
+real src/miri_py/features/score/engine/substance_lenses.py:SurfaceLens size and overlap, in several functions
+real src/miri_py/features/score/engine/substance_scan.py:LayoutLens is anything out of place, from three fields
+real src/miri_py/features/validate/engine/reporting.py:SuggestionTrigger does it match a message, from two fields
+fine miri-framework/src/miri_framework/cli/conformance.py:ConformanceProfile each caller picks its own path
+fine miri-framework/src/miri_framework/cli/conformance.py:ConformanceStatus asked by the record that holds it
+fine miri-framework/src/miri_framework/cli/deprecations.py:DeprecatedSurface a lookup
+fine miri-framework/src/miri_framework/cli/deprecations.py:LifecycleStatus asked by the record that holds it
+fine miri-framework/src/miri_framework/cli/deprecations.py:RemovedSurface a lookup by release
+fine miri-framework/src/miri_framework/cli/deprecations.py:SurfaceKind asked by the record that holds it
+fine miri-framework/src/miri_framework/cli/describe.py:AdvisorySource one function picks its path
+fine miri-framework/src/miri_framework/cli/describe.py:Distribution one comparison, once
+fine miri-framework/src/miri_framework/cli/distribution.py:UpdateUrgency one comparison, once
+fine miri-framework/src/miri_framework/cli/doctor.py:DiagnosticCheck formatting for a table
+fine miri-framework/src/miri_framework/cli/output.py:ErrorCode one comparison, once
+fine miri-framework/src/miri_framework/cli/output.py:OutputFormat each command picks its own path
+fine miri-framework/src/miri_framework/cli_checks/changelog.py:Changelog a None check before the value is used
+fine miri-framework/src/miri_framework/cli_checks/changelog.py:ChangelogRelease a lookup by version
+fine miri-framework/src/miri_framework/cli_checks/changelog.py:DeprecationNote one field, once
+fine miri-framework/src/miri_framework/cli_checks/interaction.py:Planned a count for a message
+fine miri-framework/src/miri_framework/cli_checks/lifecycle.py:RemovalError a None check before the value is used
+fine miri-framework/src/miri_framework/cli_checks/remote.py:Found each caller picks its own path
+fine miri-framework/src/miri_framework/cli_checks/remote.py:Lookup each caller picks its own path
+fine miri-framework/src/miri_framework/cli_checks/remote.py:ReleaseLink one fallback, once
+fine miri-framework/src/miri_framework/cli_checks/sbom.py:CycloneDxMetadata a None check before the value is used
+fine miri-framework/src/miri_framework/cli_checks/updates.py:UpdateAnswer each field checked against the caller's data
+fine miri-framework/src/miri_framework/config.py:FrameworkConfig compared with the caller's own data
+fine miri-framework/src/miri_framework/constants.py:SupportStatus asked by the record that holds it
+fine miri-framework/src/miri_framework/consume/brief/published.py:PublishedIdentity one field, once
+fine miri-framework/src/miri_framework/consume/brief/steps.py:StepSpec a lookup by task
+fine miri-framework/src/miri_framework/consume/models.py:ReleaseChanges the caller tracks what it printed
+fine miri-framework/src/miri_framework/consume/pointers.py:PointerDisposition the question belongs to DeclaredPointer
+fine miri-framework/src/miri_framework/consume/urls.py:GuardedUrl two different questions, once each
+fine miri-framework/src/miri_framework/consume/urls.py:UrlDisposition the question belongs to GuardedUrl
+fine miri-framework/src/miri_framework/consume/vocabulary.py:StepStatus asked by the record that holds it
+fine miri-framework/src/miri_framework/documents/examples.py:ShippedExample a copy as a set
+fine miri-framework/src/miri_framework/documents/lifecycle.py:ShippedLifecycle an empty check for the caller's report
+fine miri-framework/src/miri_framework/documents/lifecycle.py:ShippedUpdateCheck one function checks one value
+fine miri-framework/src/miri_framework/documents/manifest.py:CodeIndexPointer compared with the caller's own data
+fine miri-framework/src/miri_framework/engine/families.py:CheckFamily a loop
+fine miri-framework/src/miri_framework/engine/findings.py:OutcomeStatus asked by the record that holds it
+fine miri-framework/src/miri_framework/engine/models.py:CheckDefinition the repeated product belongs to CheckOutcome
+fine miri-framework/src/miri_framework/engine/models.py:CheckReference one comparison, once
+fine miri-framework/src/miri_framework/engine/models.py:CheckScoring asked by the record that holds it
+fine miri-framework/src/miri_framework/engine/models.py:CheckStatus asked by the record that holds it
+fine miri-framework/src/miri_framework/engine/models.py:Level one comparison, once
+fine miri-framework/src/miri_framework/engine/models.py:Tier one comparison, once
+fine miri-framework/src/miri_framework/engine/policy.py:VacuousPassNote one field against the caller's data
+fine miri-framework/src/miri_framework/engine/rules.py:_RuleFile compared with the caller's own data
+fine miri-framework/src/miri_framework/engine/rules.py:_RuleHead one function picks its path
+fine miri-framework/src/miri_framework/engine/rules.py:_Vocabulary printing
+fine miri-framework/src/miri_framework/engine/runner.py:LinterCapabilities one condition of the caller's
+fine miri-framework/src/miri_framework/foreign.py:Unread a lookup by field
+fine miri-framework/src/miri_framework/foreign.py:_Failures membership of the caller's key
+fine miri-framework/src/miri_framework/http.py:FetchResult one comparison, once
+fine miri-framework/src/miri_framework/integration/events.py:AgentEvent each caller picks its own path
+fine miri-framework/src/miri_framework/integration/events.py:EventKind each caller picks its own path
+fine miri-framework/src/miri_framework/integration/events.py:EventPhase asked by the record that holds it
+fine miri-framework/src/miri_framework/integration/events.py:PackageKind asked by the record that holds it
+fine miri-framework/src/miri_framework/mcp/aliases.py:AliasChain two single uses
+fine miri-framework/src/miri_framework/mcp/aliases.py:StarExport membership of the caller's name
+fine miri-framework/src/miri_framework/mcp/construction.py:_FieldConstruction mixed with the caller's own facts
+fine miri-framework/src/miri_framework/mcp/documents.py:_ManifestSlice a None check before the value is used
+fine miri-framework/src/miri_framework/mcp/envelope.py:ApiIndexEnvelope the caller's own cap and order
+fine miri-framework/src/miri_framework/mcp/envelope.py:DiscoveryErrorCode one comparison, once
+fine miri-framework/src/miri_framework/mcp/envelope.py:DocumentEnvelope printing
+fine miri-framework/src/miri_framework/mcp/envelope.py:PackageRow printing
+fine miri-framework/src/miri_framework/mcp/fields.py:FieldStyle one function picks its path
+fine miri-framework/src/miri_framework/mcp/placement.py:PackageTables the caller's own lookups
+fine miri-framework/src/miri_framework/mcp/server.py:JsonRpcRequest one comparison, once
+fine miri-framework/src/miri_framework/mcp/signatures.py:DefinitionKind the question belongs to _Definition
+fine miri-framework/src/miri_framework/mcp/sites.py:Site text of a name, once
+fine miri-framework/src/miri_framework/operators/cli.py:Case the caller's own condition
+fine miri-framework/src/miri_framework/operators/cli.py:ExpectedRun a None check before the value is used
+fine miri-framework/src/miri_framework/operators/cli_subject.py:Attempt a None check before the value is used
+fine miri-framework/src/miri_framework/operators/described.py:BuildInfo one field, once
+fine miri-framework/src/miri_framework/operators/described.py:Coverage one comparison, once
+fine miri-framework/src/miri_framework/operators/described.py:DescribedCommand one field against the caller's data
+fine miri-framework/src/miri_framework/operators/described.py:DescribedFlag lookups by name
+fine miri-framework/src/miri_framework/operators/described.py:Identity two different fallbacks
+fine miri-framework/src/miri_framework/operators/described.py:Lifecycle None checks before the value is used
+fine miri-framework/src/miri_framework/operators/described.py:SourceType asked by the record that holds it
+fine miri-framework/src/miri_framework/operators/described.py:Support two different questions, once each
+fine miri-framework/src/miri_framework/operators/mcp.py:ExpectedAnswer a None check before the value is used
+fine miri-framework/src/miri_framework/purl.py:Purl compared with the caller's own data
+fine miri-framework/src/miri_framework/reporting/lint_report.py:FirstMove printing
+fine miri-framework/src/miri_framework/reporting/lint_report.py:LintReport one fallback, once
+fine miri-framework/src/miri_framework/reporting/lint_report.py:ReportOutcome single conditions of three callers
+fine miri-framework/src/miri_framework/reporting/lint_report.py:WireStatus asked by the record that holds it
+fine miri-framework/src/miri_framework/reporting/report_scores.py:ConformanceDetail one length for a message
+fine miri-framework/src/miri_framework/reporting/report_scores.py:ReportScores single conditions of two callers
+fine miri-framework/src/miri_framework/reporting/substance_models.py:WheelLayout rows of a table
+fine miri-framework/src/miri_framework/scoring/conformance.py:ConformanceScore lengths copied into a payload
+fine miri-framework/src/miri_framework/scoring/health.py:RiskWeightedParameters one factor, once
+fine miri-framework/src/miri_framework/scoring/health.py:TieredPenaltyParameters one factor, once
+fine src/miri_py/app/mcp/http.py:HttpSettings compared with the request
+fine src/miri_py/app/mcp/outputs.py:_SchemaIdentity one field, once
+fine src/miri_py/app/mcp/sandbox_runtimes.py:SandboxConfig a None check before the value is used
+fine src/miri_py/app/mcp/sandbox_runtimes.py:SandboxRuntime one comparison, once
+fine src/miri_py/app/mcp/tools.py:Access asked by the record that holds it
+fine src/miri_py/constants/files.py:ProjectDirectory a path test
+fine src/miri_py/constants/metadata.py:SurfaceCoverage the question belongs to ShippedManifest
+fine src/miri_py/core/deprecation_scanner.py:DeprecationMarker each field checked for the caller's report
+fine src/miri_py/core/lifecycle.py:AdvisorySourceKind one function picks its path
+fine src/miri_py/core/mcp/confirm.py:Claims each field checked against the caller's data
+fine src/miri_py/core/mcp/origin.py:Author asked by the record that holds it
+fine src/miri_py/core/pyproject.py:LifecycleTable one comparison, once
+fine src/miri_py/core/pyproject.py:MiriTable a None check before the value is used
+fine src/miri_py/core/pyproject.py:ProjectTable a None check before the value is used
+fine src/miri_py/core/validation_models.py:ValidationResult printing
+fine src/miri_py/core/version_manager.py:VersionInfo compared with the caller's own data
+fine src/miri_py/examples/read_a_package.py:ManifestSlice printing
+fine src/miri_py/features/analyze/cli.py:AnalysisFormat one comparison, once
+fine src/miri_py/features/analyze/engine/bandit.py:BanditIssue a count by the caller's severity
+fine src/miri_py/features/analyze/engine/bandit.py:BanditOutput one length for a payload
+fine src/miri_py/features/analyze/engine/integrations/protocol.py:ToolStatus asked by the record that holds it
+fine src/miri_py/features/analyze/engine/integrations/pyroma.py:PyromaReading one field, once
+fine src/miri_py/features/build/service/models.py:BuildNote each front end draws its own
+fine src/miri_py/features/build/service/models.py:BuildPlan three single uses
+fine src/miri_py/features/build/service/models.py:FailureDetails printing
+fine src/miri_py/features/build/service/models.py:NoteLevel each front end draws its own
+fine src/miri_py/features/generate/engine/api_index.py:ApiComponentType asked by the record that holds it
+fine src/miri_py/features/generate/engine/builders/api_graph_builder.py:ApiGraph printing
+fine src/miri_py/features/generate/engine/builders/manifest_builder.py:SourceEvidence two different fields, once each
+fine src/miri_py/features/generate/engine/builders/migration_builder.py:ChangeSets lengths copied into a payload
+fine src/miri_py/features/generate/engine/builders/patterns_builder.py:ExtractedPattern one comparison, once
+fine src/miri_py/features/generate/engine/generation/index_assembly.py:ModuleContribution compared with the caller's own data
+fine src/miri_py/features/generate/engine/generator.py:PlannedAction the question belongs to PlannedDocument
+fine src/miri_py/features/generate/engine/parsers/analysis/imports.py:ImportKind asked by the record that holds it
+fine src/miri_py/features/generate/engine/parsers/analysis/nodes.py:OpaqueValue one field, once
+fine src/miri_py/features/generate/engine/parsers/analysis/nodes.py:ParameterKind the order of a signature, in one function
+fine src/miri_py/features/generate/engine/parsers/analysis/nodes.py:SequenceValue two different questions, once each
+fine src/miri_py/features/generate/engine/parsers/analysis/results.py:ClassAnalysis one length, once
+fine src/miri_py/features/generate/engine/parsers/analysis/results.py:FileAnalysis adding up lengths
+fine src/miri_py/features/generate/engine/parsers/analysis/results.py:FunctionAnalysis compared with the caller's own data
+fine src/miri_py/features/generate/engine/parsers/docstring_models.py:ParsedDocstring two single uses
+fine src/miri_py/features/generate/engine/parsers/docstring_parser.py:DocstringFormat one choice, once
+fine src/miri_py/features/generate/engine/parsers/example_annotations.py:ExampleAnnotations one default, once
+fine src/miri_py/features/generate/service.py:GeneratePayload printing
+fine src/miri_py/features/init/service.py:InitAction the question belongs to the plan's entry
+fine src/miri_py/features/init/service.py:InitEntryKind the question belongs to the plan's entry
+fine src/miri_py/features/init/service.py:InitPayload printing
+fine src/miri_py/features/meta/service/conformance.py:DrivableFamily each caller picks its own path
+fine src/miri_py/features/score/engine/constants.py:AdvisorySourceType a None check beside a method
+fine src/miri_py/features/score/engine/constants.py:DocumentCondition each reader words its own answer
+fine src/miri_py/features/score/engine/constants.py:GateLevel one comparison, once
+fine src/miri_py/features/score/engine/implementations/_index_documents.py:MigrationVersions one condition of the caller's
+fine src/miri_py/features/score/engine/implementations/_ladder.py:Problem one fallback, once
+fine src/miri_py/features/score/engine/implementations/_shared.py:TemplatesById an empty check, once
+fine src/miri_py/features/score/engine/receipt.py:ReceiptBinding compared with the caller's own data
+fine src/miri_py/features/score/service/execution.py:ExecutionPlan printing
+fine src/miri_py/features/score/service/score.py:GateResult one condition of the caller's
+fine src/miri_py/features/validate/engine/reporting.py:ReportFormat one function picks its path
+real house-rules/src/house_rules/refactor/names.py:Definition the class a method is on, worked out in two functions
+real house-rules/src/house_rules/check.py:RuleRow is it under its ceiling, from three fields
+real house-rules/src/house_rules/refactor/mentions.py:ImportedName does it bring this word in, from three fields
+real house-rules/src/house_rules/refactor/unused.py:Listed is it dead, asked in two functions
+real house-rules/src/house_rules/refactor/mentions.py:WordIndex is a file live code, from two fields
+real house-rules/src/house_rules/hooks.py:HookInput the file's full path, from two fields
+real house-rules/src/house_rules/refactor/unused.py:_Evidence every place, from two fields
+real house-rules/src/house_rules/complexity.py:FunctionSize is it over a limit, asked in two functions
+fine house-rules/src/house_rules/scan.py:Finding another class is built from it, and a lookup by rule
+fine house-rules/src/house_rules/refactor/names.py:Kind the question belongs to Definition
+fine house-rules/src/house_rules/refactor/mentions.py:Mention each condition is the caller's
+fine house-rules/src/house_rules/constants.py:Command one function picks its path
+fine house-rules/src/house_rules/catalog.py:Rule lookups by id
+fine house-rules/src/house_rules/refactor/wire.py:Spot compared with the caller's own place
+fine house-rules/src/house_rules/config.py:Ceiling single conditions of two callers
+fine house-rules/src/house_rules/constants.py:ConfigKey a lookup
+fine house-rules/src/house_rules/refactor/spill.py:DataClass one condition
+fine house-rules/src/house_rules/refactor/wire.py:FileEdits a lookup by path
+fine house-rules/src/house_rules/refactor/ranking.py:FilePlace one count
+fine house-rules/src/house_rules/refactor/mentions.py:Form each caller picks its own path
+fine house-rules/src/house_rules/refactor/source.py:FromImport single conditions of one caller
+fine house-rules/src/house_rules/constants.py:HookMode one function picks its path
+fine house-rules/src/house_rules/config.py:KnownCall one condition
+fine house-rules/src/house_rules/refactor/ranking.py:Limits the caller's own sums
+fine house-rules/src/house_rules/refactor/listing.py:NameEntry lookups
+fine house-rules/src/house_rules/jsonio.py:Node one comparison
+fine house-rules/src/house_rules/constants.py:Origin one function picks its path
+fine house-rules/src/house_rules/refactor/wire.py:Place lookups by path
+fine house-rules/src/house_rules/refactor/regions.py:Region lookups, and one comparison
+fine house-rules/src/house_rules/check.py:Report None checks and one count
+fine house-rules/src/house_rules/catalog.py:RuleSet single conditions of two callers
+fine house-rules/src/house_rules/refactor/unused.py:Scan lookups
+fine house-rules/src/house_rules/scan.py:ScanResult one condition of the caller's
+fine house-rules/src/house_rules/config.py:Settings single conditions of several callers
+fine house-rules/src/house_rules/refactor/unused.py:Standing one condition
+fine house-rules/src/house_rules/refactor/wire.py:TextEdit one use of its text
+fine house-rules/src/house_rules/refactor/wire.py:TypeItem a lookup by name
+fine house-rules/src/house_rules/constants.py:Verdict each caller picks its own path
+fine house-rules/src/house_rules/refactor/lineage.py:_Chain one count
+fine house-rules/src/house_rules/refactor/actions.py:_Kin lookups
+fine house-rules/src/house_rules/refactor/wire.py:Position single comparisons of several callers
