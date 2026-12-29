@@ -208,6 +208,30 @@ def import_aliases(tree: ast.Module) -> AliasTable:
         Local name to the name it stands for, for the names this
         module binds through an import or a module-level alias.
     """
+    renames = _imported_names(tree)
+    assigned = _assigned_names(tree)
+    imported_as = AliasTable(renames)
+    # The import-only renames, kept apart before the assignment
+    # chains are folded in. A caller that knows WHICH LINE is asking
+    # follows the chain itself and then needs this map and not the
+    # folded one, because the folded one already chose a write
+    # (reported as AD7).
+    direct = dict(renames)
+    last = {name: writes[-1][1] for name, writes in assigned.items()}
+    for name in assigned:
+        renames.setdefault(name, _chased(name, last, imported_as))
+    return AliasTable(renames, assigned, direct)
+
+
+def _imported_names(tree: ast.Module) -> dict[str, str]:
+    """What each import in one module renames.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        Local name to the name at its source.
+    """
     renames: dict[str, str] = {}
     # Module level only, through the same reader `import_sources`
     # uses. This half of the function kept the full `ast.walk` when
@@ -242,6 +266,18 @@ def import_aliases(tree: ast.Module) -> AliasTable:
         for imported in node.names:
             if imported.asname:
                 rename(imported.asname, imported.name.rpartition(".")[2], line)
+    return renames
+
+
+def _assigned_names(tree: ast.Module) -> dict[str, list[tuple[int, str]]]:
+    """Every module-level assignment that names something else.
+
+    Args:
+        tree: The parsed module.
+
+    Returns:
+        Local name to each (line, name it was given), in source order.
+    """
     # A module-level `Alias = Base` renames a class exactly as `as`
     # does, and a class extending the alias had no signature at all
     # (reported as Z3). Read from the module body rather than the
@@ -273,17 +309,7 @@ def import_aliases(tree: ast.Module) -> AliasTable:
             # line (reported as AC1). Same rule, one statement kind
             # late.
             assigned.setdefault(target.id, []).append((statement.lineno, named))
-    imported_as = AliasTable(renames)
-    # The import-only renames, kept apart before the assignment
-    # chains are folded in. A caller that knows WHICH LINE is asking
-    # follows the chain itself and then needs this map and not the
-    # folded one, because the folded one already chose a write
-    # (reported as AD7).
-    direct = dict(renames)
-    last = {name: writes[-1][1] for name, writes in assigned.items()}
-    for name in assigned:
-        renames.setdefault(name, _chased(name, last, imported_as))
-    return AliasTable(renames, assigned, direct)
+    return assigned
 
 
 def _assigned_target(statement: ast.stmt) -> tuple[ast.Name | None, ast.expr | None]:

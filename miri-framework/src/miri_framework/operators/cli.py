@@ -287,43 +287,114 @@ def _judge(
     Returns:
         The violations; empty when every expectation holds.
     """
-    violations: list[Violation] = []
 
-    def violation(message: str) -> None:
-        violations.append(Violation.for_check(definition, message, location=location))
+    def violations(problems: list[str]) -> list[Violation]:
+        """The problems as violations of this check.
 
-    if expect.exit_code is not None:
-        status = Expectation.of(expect.exit_code)
-        if not status.holds(ran.returncode):
-            violation(
-                f"exit code: expected {status.op} {status.wanted}, "
-                f"got {ran.returncode}"
-            )
-    if expect.stdout_json is not None:
-        try:
-            document: JsonValue = json.loads(ran.stdout)
-        except ValueError:
-            violation(
-                "stdout is not JSON, but the rule asserts envelope "
-                f"fields (stdout starts: {ran.stdout[:60]!r})"
-            )
-        else:
-            violations.extend(
-                field_violations(definition, document, expect.stdout_json, location)
-            )
-    for pattern in expect.stdout_matches:
-        if re.search(pattern, ran.stdout) is None:
-            violation(f"stdout does not match {pattern!r}")
-    for pattern in expect.stderr_matches:
-        if re.search(pattern, ran.stderr) is None:
-            violation(f"stderr does not match {pattern!r}")
-    for pattern in expect.stderr_not_matches:
-        if re.search(pattern, ran.stderr) is not None:
-            violation(f"stderr matches forbidden {pattern!r}")
-    for pattern in expect.stdout_not_matches:
-        if re.search(pattern, ran.stdout) is not None:
-            violation(f"stdout matches forbidden {pattern!r}")
-    return violations
+        Args:
+            problems: What was wrong, one message each.
+
+        Returns:
+            One violation per problem.
+        """
+        return [
+            Violation.for_check(definition, problem, location=location)
+            for problem in problems
+        ]
+
+    return [
+        *violations(_exit_code_problems(ran, expect)),
+        *_envelope_violations(definition, ran, expect, location),
+        *violations(
+            [
+                *_unmatched("stdout", ran.stdout, expect.stdout_matches),
+                *_unmatched("stderr", ran.stderr, expect.stderr_matches),
+                *_forbidden("stderr", ran.stderr, expect.stderr_not_matches),
+                *_forbidden("stdout", ran.stdout, expect.stdout_not_matches),
+            ]
+        ),
+    ]
+
+
+def _exit_code_problems(ran: Ran, expect: ExpectedRun) -> list[str]:
+    """What is wrong with the exit status.
+
+    Args:
+        ran: What the subject did.
+        expect: The bound expectations.
+
+    Returns:
+        The problem, or nothing when the status is as expected.
+    """
+    if expect.exit_code is None:
+        return []
+    status = Expectation.of(expect.exit_code)
+    if status.holds(ran.returncode):
+        return []
+    return [f"exit code: expected {status.op} {status.wanted}, got {ran.returncode}"]
+
+
+def _envelope_violations(
+    definition: CheckDefinition, ran: Ran, expect: ExpectedRun, location: str
+) -> list[Violation]:
+    """What is wrong with the JSON on stdout.
+
+    Args:
+        definition: The check being evaluated.
+        ran: What the subject did.
+        expect: The bound expectations.
+        location: Where a violation points.
+
+    Returns:
+        The violations; empty when the rule asserts no field.
+    """
+    if expect.stdout_json is None:
+        return []
+    try:
+        document: JsonValue = json.loads(ran.stdout)
+    except ValueError:
+        message = (
+            "stdout is not JSON, but the rule asserts envelope "
+            f"fields (stdout starts: {ran.stdout[:60]!r})"
+        )
+        return [Violation.for_check(definition, message, location=location)]
+    return field_violations(definition, document, expect.stdout_json, location)
+
+
+def _unmatched(stream: str, text: str, patterns: tuple[str, ...]) -> list[str]:
+    """The expressions a stream had to match and did not.
+
+    Args:
+        stream: The stream's name.
+        text: What the subject wrote there.
+        patterns: The expressions.
+
+    Returns:
+        One problem per expression not found.
+    """
+    return [
+        f"{stream} does not match {pattern!r}"
+        for pattern in patterns
+        if re.search(pattern, text) is None
+    ]
+
+
+def _forbidden(stream: str, text: str, patterns: tuple[str, ...]) -> list[str]:
+    """The expressions a stream had to leave out and did not.
+
+    Args:
+        stream: The stream's name.
+        text: What the subject wrote there.
+        patterns: The expressions.
+
+    Returns:
+        One problem per expression found.
+    """
+    return [
+        f"{stream} matches forbidden {pattern!r}"
+        for pattern in patterns
+        if re.search(pattern, text) is not None
+    ]
 
 
 def _run_case(
