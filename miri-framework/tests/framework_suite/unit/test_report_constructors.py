@@ -28,6 +28,7 @@ from miri_framework.reporting.lint_report import (
     ReportOutcome,
     ReportScores,
     ReportSection,
+    RowDelta,
     RunRecord,
     SubstanceDocument,
     SubstanceMetrics,
@@ -399,6 +400,68 @@ class TestComparison:
 
         assert comparison.comparable is False
         assert comparison.rows == []
+        assert not comparison.moved_anything()
+
+    def test_the_biggest_rise_is_first(self) -> None:
+        """Rows are listed from the biggest rise to the biggest fall."""
+        earlier = _report(
+            60,
+            [
+                SubstanceDocument(name="fell", score=0.9),
+                SubstanceDocument(name="same", score=0.5),
+                SubstanceDocument(name="rose", score=0.1),
+            ],
+            RunRecord(),
+        )
+        now = SubstanceMetrics(
+            documents=[
+                SubstanceDocument(name="fell", score=0.4),
+                SubstanceDocument(name="same", score=0.5),
+                SubstanceDocument(name="rose", score=0.8),
+            ]
+        )
+
+        rows = ReportComparison.from_earlier(earlier, now, RunRecord()).rows
+
+        assert [(row.name, row.rose()) for row in rows] == [
+            ("rose", True),
+            ("fell", False),
+        ]
+
+
+@pytest.mark.unit
+class TestSubstanceAnswers:
+    """What the terminal, the HTML and the PDF all ask the lenses."""
+
+    def test_a_row_without_a_score_prints_as_such(self) -> None:
+        """An unscored row is not a row that scored zero."""
+        missing = SubstanceDocument(name="docs")
+        scored = SubstanceDocument(name="docs", score=0.0)
+
+        moved = RowDelta.between(missing, scored)
+
+        assert (missing.printed_score(), scored.printed_score()) == ("n/a", "0")
+        assert (moved.printed_before(), moved.printed_after()) == ("n/a", "0")
+        assert moved.rose()
+
+    def test_no_public_definitions_is_not_a_division(self) -> None:
+        """A wheel with nothing to document covers nothing, and prints a dash."""
+        empty = SubstanceMetrics()
+        half = SubstanceMetrics(docstrings_documented=1, docstrings_total=2)
+
+        assert (empty.docstring_coverage(), empty.printed_docstrings()) == (0.0, "-")
+        assert (half.docstring_coverage(), half.printed_docstrings()) == (0.5, "1/2")
+
+    def test_patterns_stop_counting_at_the_target(self) -> None:
+        """Extra patterns don't push the bar past full."""
+        assert SubstanceMetrics(patterns_naming_real=9).patterns_progress() == 1.0
+        assert SubstanceMetrics().patterns_progress() == 0.0
+
+    def test_detached_package_data_is_drift_on_its_own(self) -> None:
+        """Either kind of misplaced file is enough."""
+        assert SubstanceMetrics(layout_orphaned_payload=1).layout_drifted()
+        assert SubstanceMetrics(layout_misplaced_files=1).layout_drifted()
+        assert not SubstanceMetrics().layout_drifted()
 
 
 @pytest.mark.unit

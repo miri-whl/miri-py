@@ -12,7 +12,11 @@ from __future__ import annotations
 
 from typing import Final
 
-from miri_framework.reporting.lint_report import SubstanceDocument
+from miri_framework.reporting.substance_models import (
+    TARGET_DOCS_COVERAGE,
+    TARGET_EXAMPLE_COVERAGE,
+    SubstanceDocument,
+)
 
 from .substance_lenses import DocsLens, ExamplesLens, SurfaceLens
 
@@ -42,11 +46,6 @@ MODULES_NAMED: Final[int] = 4
 #: rather than a next step — the floors are provisional until T2
 #: calibration, and a number nobody can reach reads as noise.
 LONG_HAUL_EXAMPLES: Final[int] = 6
-#: Provisional targets each row is scored against (T2 calibration
-#: replaces them with committee numbers; until then they are printed
-#: on every row so the aim is explicit, not implied).
-TARGET_EXAMPLE_COVERAGE: Final[float] = 0.30
-TARGET_DOCS_COVERAGE: Final[float] = 0.30
 
 
 def examples_owed(examples: ExamplesLens, surface: SurfaceLens) -> int:

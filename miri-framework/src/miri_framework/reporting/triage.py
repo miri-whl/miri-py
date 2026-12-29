@@ -216,7 +216,7 @@ def first_move(
     substance = report.scores.substance
     layout_note = ""
     orphaned = substance.layout_orphaned_payload if substance is not None else 0
-    if substance is not None and (substance.layout_misplaced_files or orphaned):
+    if substance is not None and substance.layout_drifted():
         # Both counts, named. This said "2 teaching file(s)" while the
         # work order two sections later said "3 file(s) to move", and a
         # reader comparing them concluded the report could not count.

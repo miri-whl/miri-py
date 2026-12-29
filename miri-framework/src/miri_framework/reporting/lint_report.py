@@ -42,6 +42,7 @@ from .report_scores import HealthDetail as HealthDetail
 from .report_scores import ReportScores as ReportScores
 from .report_scores import ReportSection as ReportSection
 from .substance_models import LayoutNode as LayoutNode
+from .substance_models import RowDelta as RowDelta
 from .substance_models import SubstanceDocument as SubstanceDocument
 from .substance_models import SubstanceMetrics as SubstanceMetrics
 from .substance_models import WheelLayout as WheelLayout
@@ -427,6 +428,18 @@ class RunRecord(ReportModel):
     profile: str = ""
     method: str = ""
 
+    def comparable_with(self, other: RunRecord) -> bool:
+        """Whether two runs could assess the same checks.
+
+        Args:
+            other: The other run.
+
+        Returns:
+            True when both ran, or neither ran, with execution and with
+            the network.
+        """
+        return self.execution == other.execution and self.network == other.network
+
     def describe(self) -> str:
         """The capability line a reader needs to compare two reports.
 
@@ -444,20 +457,6 @@ class RunRecord(ReportModel):
         if self.previous_releases:
             enabled.append(f"--previous-release x{self.previous_releases}")
         return ", ".join(enabled) if enabled else "offline defaults, nothing executed"
-
-
-class RowDelta(ReportModel):
-    """One substance row's movement between two runs.
-
-    Attributes:
-        name: The row.
-        before: Its score then, -1 when the row carried none.
-        after: Its score now, -1 when it carries none.
-    """
-
-    name: str = ""
-    before: float = -1.0
-    after: float = -1.0
 
 
 class ReportComparison(ReportModel):
@@ -488,6 +487,14 @@ class ReportComparison(ReportModel):
     cleared: list[str] = Field(default_factory=list)
     newly_owed: list[str] = Field(default_factory=list)
 
+    def moved_anything(self) -> bool:
+        """Whether any row moved, was cleared or became owed.
+
+        Returns:
+            True when there is a movement to list.
+        """
+        return bool(self.rows or self.cleared or self.newly_owed)
+
     @classmethod
     def from_earlier(
         cls,
@@ -514,35 +521,23 @@ class ReportComparison(ReportModel):
                 earlier.scores.substance.documents if earlier.scores.substance else []
             )
         }
-        rows: list[RowDelta] = []
-        for name, row in now.items():
-            prior = before.get(name)
-            if prior is None or prior.score == row.score:
-                continue
-            if prior.score is None and row.score is None:
-                continue
-            rows.append(
-                RowDelta(
-                    name=name,
-                    before=-1.0 if prior.score is None else prior.score,
-                    after=-1.0 if row.score is None else row.score,
-                )
-            )
-        owed_now = {name for name, row in now.items() if row.fix}
-        owed_before = {name for name, row in before.items() if row.fix}
+        rows = [
+            RowDelta.between(before[name], row)
+            for name, row in now.items()
+            if name in before and before[name].score != row.score
+        ]
+        owed_now = {name for name, row in now.items() if row.owes_a_fix()}
+        owed_before = {name for name, row in before.items() if row.owes_a_fix()}
         return cls(
             against=earlier.generated_at,
             against_run=earlier.run,
             # Capability drift makes the numbers incomparable: a run with
             # execution assesses checks the other forfeited. Say so rather
             # than presenting a delta that reads as progress.
-            comparable=(
-                earlier.run.execution == record.execution
-                and earlier.run.network == record.network
-            ),
+            comparable=earlier.run.comparable_with(record),
             conformance_before=earlier.scores.conformance,
             denominator_before=earlier.scores.effective_denominator,
-            rows=sorted(rows, key=lambda item: item.before - item.after),
+            rows=sorted(rows, key=RowDelta.gain, reverse=True),
             cleared=sorted(owed_before - owed_now),
             newly_owed=sorted(owed_now - owed_before),
         )

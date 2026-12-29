@@ -20,6 +20,8 @@ from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
+from miri_framework.reporting.substance_models import TARGET_PATTERNS
+
 from ..engine import CheckOutcome, CheckRegistry, OutcomeStatus
 from ..engine.lint_report import LintReport, SubstanceMetrics
 from ..engine.presentation import SectionTier
@@ -232,15 +234,15 @@ def render_movement(console: Console, report: LintReport) -> None:
             f"{report.scores.effective_denominator}"
         )
     for row in moved.rows:
-        was = "n/a" if row.before < 0 else f"{row.before * 100:.0f}"
-        now = "n/a" if row.after < 0 else f"{row.after * 100:.0f}"
-        arrow = "[green]▲[/green]" if row.after > row.before else "[red]▼[/red]"
-        console.print(f"  {arrow} {row.name}: {was} → {now}")
+        arrow = "[green]▲[/green]" if row.rose() else "[red]▼[/red]"
+        console.print(
+            f"  {arrow} {row.name}: {row.printed_before()} → {row.printed_after()}"
+        )
     if moved.cleared:
         console.print(f"  [green]no longer owed:[/green] {', '.join(moved.cleared)}")
     if moved.newly_owed:
         console.print(f"  [red]newly owed:[/red] {', '.join(moved.newly_owed)}")
-    if not (moved.rows or moved.cleared or moved.newly_owed):
+    if not moved.moved_anything():
         console.print("  nothing moved")
 
 
@@ -331,16 +333,6 @@ def _substance_bars(
     Returns:
         (label, printed value, 0..1 fraction) per bar.
     """
-    docstring_fraction = (
-        substance.docstrings_documented / substance.docstrings_total
-        if substance.docstrings_total
-        else 0.0
-    )
-    docstring_value = (
-        f"{substance.docstrings_documented}/{substance.docstrings_total}"
-        if substance.docstrings_total
-        else "-"
-    )
     purpose_fraction = substance.purposes_fraction
     return [
         (
@@ -360,13 +352,13 @@ def _substance_bars(
         ),
         (
             "Source docstrings",
-            docstring_value,
-            docstring_fraction,
+            substance.printed_docstrings(),
+            substance.docstring_coverage(),
         ),
         (
-            "Usage patterns (vs 3)",
+            f"Usage patterns (vs {TARGET_PATTERNS})",
             str(substance.patterns_naming_real),
-            min(substance.patterns_naming_real / 3, 1.0),
+            substance.patterns_progress(),
         ),
     ]
 
@@ -442,14 +434,11 @@ def render_work_order(console: Console, substance: SubstanceMetrics) -> None:
         console: The Rich console to print to.
         substance: The measured lenses.
     """
-    owed = [row for row in substance.documents if row.fix and row.effort]
+    owed = substance.work_order()
     if not owed:
         return
-    blocked = any(row.blocking for row in owed)
-    heading = "blockers first, then cheapest" if blocked else "cheapest first"
-    console.print(f"\n[bold]Work order — {heading}[/bold]")
-    ordered = sorted(owed, key=lambda item: (not item.blocking, item.effort))
-    for position, row in enumerate(ordered, 1):
+    console.print(f"\n[bold]Work order — {substance.work_order_rule()}[/bold]")
+    for position, row in enumerate(owed, 1):
         prefix = "[bold]unblocks the rest —[/bold] " if row.blocking else ""
         console.print(
             f"  {position}. {prefix}{row.name} — {row.effort} {row.effort_unit}"
@@ -470,12 +459,11 @@ def render_substance(console: Console, report: LintReport) -> None:
     substance = report.scores.substance
     if substance is None:
         return
-    shipped = sum(1 for row in substance.documents if row.present)
     render_work_order(console, substance)
     _render_layout_drift(console, substance)
     bars = Table(
         title=(
-            f"Substance Scores — {shipped}/{len(substance.documents)} "
+            f"Substance Scores — {substance.shipped()}/{len(substance.documents)} "
             "artifacts shipped (report data, not score)"
         ),
         show_header=True,
@@ -505,11 +493,10 @@ def render_substance(console: Console, report: LintReport) -> None:
         evidence = f"{row.measured}  [dim]({row.tool})[/dim]"
         if row.details:
             evidence += "".join(f"\n[dim]{line}[/dim]" for line in row.details)
-        if row.score is None:
-            printed = "n/a"
-        else:
+        printed = row.printed_score()
+        if row.score is not None:
             style = SectionTier.for_percent(row.score * _FULL_BAR).color
-            printed = f"[{style}]{row.score * 100:.0f}[/{style}]"
+            printed = f"[{style}]{printed}[/{style}]"
         table.add_row(
             row.name,
             printed,

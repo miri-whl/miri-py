@@ -3,7 +3,7 @@
 Split from `pdf_report` when it crossed the 700-line cap. This is what
 the reader sees before any table — the two verdict sentences, the
 section bars, and the substance lenses — and it is where a number has to
-agree with the table further down. The lens targets below are the same
+agree with the table further down. The lens targets are the same
 ones the substance rows are scored against, deliberately: a bar and a
 row disagreeing about one artifact is two answers to one question.
 """
@@ -17,22 +17,19 @@ from ..engine.registry import CheckRegistry
 from .lint_report import LintReport
 from .presentation import BAR_PRECISION as BAR_PRECISION
 from .presentation import SectionBar, SectionTier, SubstanceBar
+from .substance_models import (
+    TARGET_DOCS_COVERAGE,
+    TARGET_DOCSTRING_COVERAGE,
+    TARGET_EXAMPLE_COVERAGE,
+    TARGET_PATTERNS,
+)
 
 #: A fraction as a percentage.
 _FULL_BAR: Final[float] = 100.0
 #: `CheckLevel.initial` for a MUST check.
 LEVEL_MUST_INITIAL: Final[str] = "M"
 
-TARGET_EXAMPLE_COVERAGE: Final[float] = 0.30
-TARGET_DOCS_COVERAGE: Final[float] = 0.30
-TARGET_DOCSTRING_COVERAGE: Final[float] = 0.90
-#: Usage patterns are counted, not shared: three naming real symbols.
-TARGET_PATTERNS: Final[int] = 3
 
-
-#: The shares each coverage lens is scored against, matching the
-#: substance rows exactly — a bar and a row that disagree about the same
-#: artifact are two answers to one question.
 def _against(measured: float, target: float) -> float:
     """How far a measurement got toward its target, capped at full.
 
@@ -60,11 +57,6 @@ def _substance_bars(report: LintReport) -> list[SubstanceBar]:
     substance = report.scores.substance
     if substance is None:
         return []
-    docstring_fraction = (
-        substance.docstrings_documented / substance.docstrings_total
-        if substance.docstrings_total
-        else 0.0
-    )
     # Each bar is read against the target its own row is scored against,
     # not against a scale invented here. Coverage of 34.6% filled a
     # bronze bar on a 0.9/0.5/0.25 ladder while the table two inches
@@ -92,15 +84,13 @@ def _substance_bars(report: LintReport) -> list[SubstanceBar]:
         ),
         (
             "Source docstrings",
-            f"{substance.docstrings_documented}/{substance.docstrings_total}"
-            if substance.docstrings_total
-            else "-",
-            _against(docstring_fraction, TARGET_DOCSTRING_COVERAGE),
+            substance.printed_docstrings(),
+            _against(substance.docstring_coverage(), TARGET_DOCSTRING_COVERAGE),
         ),
         (
             f"Usage patterns (target {TARGET_PATTERNS})",
             str(substance.patterns_naming_real),
-            min(substance.patterns_naming_real / TARGET_PATTERNS, 1.0),
+            substance.patterns_progress(),
         ),
     ]
 
