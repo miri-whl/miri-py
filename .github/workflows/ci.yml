@@ -336,7 +336,7 @@ jobs:
       # trains the wrong reflex. Adding a fourth such annotation is what
       # broke the build; removing the class of them is the fix.
       - name: Index-position literals — at or below their pinned ceiling
-        run: poetry run python scripts/index_literal_audit.py --ceiling 31
+        run: poetry run python scripts/index_literal_audit.py --ceiling 30
 
       # The two gates below came from the type sweep
       # (docs/project/type-sweep/plan.md), as did the bare-container
@@ -353,7 +353,7 @@ jobs:
       # Ceilings that only fall. Each sweep step lowers them; 336 and 39
       # at T0 on 2026-12-23.
       - name: isinstance on Any or JsonValue — at or below the ceiling
-        run: poetry run python scripts/isinstance_audit.py --ceiling 118
+        run: poetry run python scripts/isinstance_audit.py --ceiling 117
 
       # CLAUDE.md states the ~700-line cap and says to split by
       # responsibility before crossing it. Nothing enforced it, so two

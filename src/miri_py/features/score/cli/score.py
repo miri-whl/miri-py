@@ -49,7 +49,7 @@ from ..service.execution import (
     execution_warning,
     plan_execution,
 )
-from ..service.score import require_wheels, score_wheel
+from ..service.score import ScoreRun, require_wheels, score_wheel
 from .render import (
     render_checks_table,
     render_first_move,
@@ -261,10 +261,7 @@ def score(
     miri_ctx = MIRIContext.of(ctx)
     console: Console = miri_ctx.console
 
-    # The standard `--json` flag (MIRI-CLI-009) selects the JSON format.
-    selected = resolve_output_format(output_format, miri_ctx.json_output)
-    if miri_ctx.json_output and selected is OutputFormat.RICH:
-        selected = OutputFormat.JSON
+    selected = _selected_format(miri_ctx, output_format)
 
     # Argument validation happens here, not in click's Path(exists=True),
     # so machine callers get the MIRI-CLI-013 error envelope instead of
@@ -293,13 +290,73 @@ def score(
         )
     except ServiceError as error:
         _fail(ctx, console, error, machine=selected.is_machine())
-    # On the machine channel warnings go to stderr: a warning is not part
-    # of the envelope, and stdout stays pure JSON (MIRI-CLI-008/009).
+    _show_warnings(console, run, selected)
+    _write_report(ctx, miri_ctx, run, selected, output)
+
+    try:
+        gate = run.gate(
+            fail_on=GateLevel(fail_on),
+            fail_under=fail_under,
+            allow_undetermined=allow_undetermined,
+        )
+    except ServiceError as error:
+        _fail(ctx, console, error, machine=miri_ctx.json_output)
+    if gate.message and not miri_ctx.quiet and not miri_ctx.json_output:
+        console.print(f"[red]✗ {gate.message}[/red]")
+    if gate.exit_code:
+        ctx.exit(gate.exit_code)
+
+
+def _selected_format(miri_ctx: MIRIContext, output_format: str) -> OutputFormat:
+    """The format to report in.
+
+    Args:
+        miri_ctx: The shared CLI context.
+        output_format: The `--format` value.
+
+    Returns:
+        The format; the standard `--json` flag (MIRI-CLI-009) selects JSON.
+    """
+    selected = resolve_output_format(output_format, miri_ctx.json_output)
+    if miri_ctx.json_output and selected is OutputFormat.RICH:
+        return OutputFormat.JSON
+    return selected
+
+
+def _show_warnings(console: Console, run: ScoreRun, selected: OutputFormat) -> None:
+    """Print what the run wants a person to know beside the report.
+
+    On the machine channel warnings go to stderr: a warning is not part
+    of the envelope, and stdout stays pure JSON (MIRI-CLI-008/009).
+
+    Args:
+        console: Where to print for a person.
+        run: The finished run.
+        selected: The format the report is in.
+    """
     warn_to = Console(stderr=True) if selected.is_machine() else console
     for text in run.warnings():
         warn_to.print(f"[yellow]⚠️ {text}[/yellow]")
-    report, registry, artifact = run.report, run.registry, run.artifact
 
+
+def _write_report(
+    ctx: click.Context,
+    miri_ctx: MIRIContext,
+    run: ScoreRun,
+    selected: OutputFormat,
+    output: Path | None,
+) -> None:
+    """Write the report in the selected format.
+
+    Args:
+        ctx: The click context, for exiting on a render failure.
+        miri_ctx: The shared CLI context.
+        run: The finished run.
+        selected: The format.
+        output: Where to write, when the caller named a path.
+    """
+    console: Console = miri_ctx.console
+    report, registry, artifact = run.report, run.registry, run.artifact
     if selected is OutputFormat.PDF:
         _write_pdf(ctx, miri_ctx, console, report, registry, output, artifact)
     elif selected is OutputFormat.HTML:
@@ -315,19 +372,6 @@ def score(
         render_checks_table(console, registry, run.outcomes)
         render_substance(console, report)
         render_footer(console, report)
-
-    try:
-        gate = run.gate(
-            fail_on=GateLevel(fail_on),
-            fail_under=fail_under,
-            allow_undetermined=allow_undetermined,
-        )
-    except ServiceError as error:
-        _fail(ctx, console, error, machine=miri_ctx.json_output)
-    if gate.message and not miri_ctx.quiet and not miri_ctx.json_output:
-        console.print(f"[red]✗ {gate.message}[/red]")
-    if gate.exit_code:
-        ctx.exit(gate.exit_code)
 
 
 def _fail(

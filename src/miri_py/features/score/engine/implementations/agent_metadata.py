@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import datetime
+
 from miri_framework.documents import CodeIndexPointer
 
 from ..constants import (
@@ -384,6 +386,81 @@ def check_json_hygiene(
     )
 
 
+def _naive_stamp(raw: str | None) -> datetime.datetime | None:
+    """A `generated_at` as naive UTC, which archive timestamps compare with.
+
+    Args:
+        raw: The value as written, or None when it is absent.
+
+    Returns:
+        The moment, or None when there is no ISO timestamp to read.
+    """
+    if raw is None:
+        return None
+    try:
+        stamp = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        return stamp
+    return stamp.astimezone(datetime.UTC).replace(tzinfo=None)
+
+
+def _stamp_problem(
+    raw: str | None,
+    stamp: datetime.datetime | None,
+    packaged: datetime.datetime | None,
+) -> str:
+    """What is wrong with one document's `generated_at`.
+
+    Args:
+        raw: The value as written, or None when it is absent.
+        stamp: The same value read, or None when it can't be.
+        packaged: When the wheel was built; None for a reproducible build,
+            whose archive timestamps are fixed. The build moment is then
+            unknowable, and the sanity bound is "not in the future".
+
+    Returns:
+        The problem, or "" when the stamp sits in the build window.
+    """
+    if raw is None:
+        return "generated_at is absent"
+    if stamp is None:
+        return f"generated_at {raw!r} is not an ISO timestamp"
+    reference = packaged or datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+    skew = (stamp - reference).total_seconds()
+    if skew > BUILD_WINDOW_TOLERANCE_SECONDS:
+        return f"generated_at {raw!r} postdates packaging by {skew:.0f}s"
+    if packaged is not None and -skew > BUILD_WINDOW_TOLERANCE_SECONDS:
+        return (
+            f"generated_at {raw!r} predates packaging by {-skew:.0f}s "
+            "(stale metadata copied into this build)"
+        )
+    return ""
+
+
+def _spread_problem(stamps: dict[str, datetime.datetime]) -> str:
+    """What is wrong with the stamps taken together.
+
+    Args:
+        stamps: Each document's name and its stamp.
+
+    Returns:
+        The problem, or "" when one build run could have written them all.
+    """
+    if not stamps:
+        return ""
+    oldest = min(stamps, key=lambda name: stamps[name])
+    newest = max(stamps, key=lambda name: stamps[name])
+    spread = (stamps[newest] - stamps[oldest]).total_seconds()
+    if spread <= BUILD_WINDOW_TOLERANCE_SECONDS:
+        return ""
+    return (
+        f"generated_at stamps spread {spread:.0f}s across files "
+        f"({oldest} … {newest}) — wider than one build run"
+    )
+
+
 def check_build_time_generation(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -404,26 +481,11 @@ def check_build_time_generation(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    import datetime as _datetime
-
-    def _to_naive_utc(stamp: _datetime.datetime) -> _datetime.datetime:
-        if stamp.tzinfo is not None:
-            return stamp.astimezone(_datetime.UTC).replace(tzinfo=None)
-        return stamp
-
     if context.archive is None:
         return _single_violation(definition, context, ["unreadable archive"])
-    newest = context.newest_member_timestamp
-    reproducible = newest is None
-    # Reproducible build: archive timestamps are fixed, so the build
-    # moment is unknowable — sanity bound is "not in the future".
-    build_reference = (
-        newest
-        if newest is not None
-        else _datetime.datetime.now(_datetime.UTC).replace(tzinfo=None)
-    )
+    packaged = context.newest_member_timestamp
     violations: list[Violation] = []
-    parsed_stamps: dict[str, _datetime.datetime] = {}
+    stamps: dict[str, datetime.datetime] = {}
     for basename in sorted(context.agent_metadata_files):
         if not basename.endswith(FILE_EXT_JSON):
             continue
@@ -431,59 +493,19 @@ def check_build_time_generation(
         if document is None:
             continue
         raw = document.generated_at()
-        if raw is None:
+        stamp = _naive_stamp(raw)
+        if stamp is not None:
+            stamps[basename] = stamp
+        problem = _stamp_problem(raw, stamp, packaged)
+        if problem:
             violations.append(
-                Violation.for_check(
-                    definition,
-                    "generated_at is absent",
-                    location=basename,
-                )
+                Violation.for_check(definition, problem, location=basename)
             )
-            continue
-        try:
-            stamp = _datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        except ValueError:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"generated_at {raw!r} is not an ISO timestamp",
-                    location=basename,
-                )
-            )
-            continue
-        naive = _to_naive_utc(stamp)
-        parsed_stamps[basename] = naive
-        skew = (naive - build_reference).total_seconds()
-        if skew > BUILD_WINDOW_TOLERANCE_SECONDS:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"generated_at {raw!r} postdates packaging by {skew:.0f}s",
-                    location=basename,
-                )
-            )
-        elif not reproducible and -skew > BUILD_WINDOW_TOLERANCE_SECONDS:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"generated_at {raw!r} predates packaging by {-skew:.0f}s "
-                    "(stale metadata copied into this build)",
-                    location=basename,
-                )
-            )
-    if len(parsed_stamps) > 1:
-        oldest = min(parsed_stamps, key=parsed_stamps.get)  # type: ignore[arg-type]
-        newest_doc = max(parsed_stamps, key=parsed_stamps.get)  # type: ignore[arg-type]
-        spread = (parsed_stamps[newest_doc] - parsed_stamps[oldest]).total_seconds()
-        if spread > BUILD_WINDOW_TOLERANCE_SECONDS:
-            violations.append(
-                Violation.for_check(
-                    definition,
-                    f"generated_at stamps spread {spread:.0f}s across files "
-                    f"({oldest} … {newest_doc}) — wider than one build run",
-                    location=context.wheel_path.name,
-                )
-            )
+    spread = _spread_problem(stamps)
+    if spread:
+        violations.append(
+            Violation.for_check(definition, spread, location=context.wheel_path.name)
+        )
     if violations:
         return CheckOutcome.failed(definition, violations)
     return CheckOutcome.passed(definition)

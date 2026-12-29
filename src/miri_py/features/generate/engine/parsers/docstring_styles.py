@@ -87,6 +87,27 @@ def _opens_a_parameter(line: str) -> bool:
     return bool(_PARAMETER_NAME.match(line))
 
 
+def _summary_of(lines: list[str]) -> tuple[str, int]:
+    """The summary a docstring opens with, and where the rest begins.
+
+    Args:
+        lines: The docstring's lines.
+
+    Returns:
+        The summary on one line, and the index of the line after it.
+    """
+    summary: list[str] = []
+    for index, line in enumerate(lines):
+        text = line.strip()
+        if text:
+            summary.append(text)
+            if text.endswith(".") or index == len(lines) - 1:
+                return " ".join(summary), index + 1
+        elif summary:
+            return " ".join(summary), index
+    return "", 0
+
+
 class DocstringStyleParsing(ABC):
     """The per-style parsers, and what they need from the parser proper.
 
@@ -110,21 +131,7 @@ class DocstringStyleParsing(ABC):
         if not lines:
             return result
 
-        # Extract summary (first non-empty line)
-        summary_lines: list[str] = []
-        desc_start = 0
-
-        for i, line in enumerate(lines):
-            if line.strip():
-                summary_lines.append(line.strip())
-                if line.strip().endswith(".") or i == len(lines) - 1:
-                    desc_start = i + 1
-                    break
-            elif summary_lines:
-                desc_start = i
-                break
-
-        result.summary = " ".join(summary_lines)
+        result.summary, desc_start = _summary_of(lines)
 
         # Parse sections
         sections = self._parse_google_sections(lines[desc_start:])

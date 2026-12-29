@@ -58,7 +58,7 @@ outcome-status-compare = { count = 0, revision = 1 }
 record-spill = { count = 15, revision = 1 }
 state-compare = { count = 0, revision = 1 }
 state-write = { count = 0, revision = 1 }
-complex-function = { count = 11, revision = 1 }
+complex-function = { count = 0, revision = 1 }
 
 [serena]
 # A call Serena finds only when its analyser can resolve miri_framework.
@@ -74,5 +74,5 @@ caller = "src/miri_py/features/score/service/score.py"
 # when the two differ.
 stop-also = [
   "poetry run basedpyright",
-  "poetry run python scripts/isinstance_audit.py --ceiling 118",
+  "poetry run python scripts/isinstance_audit.py --ceiling 117",
 ]

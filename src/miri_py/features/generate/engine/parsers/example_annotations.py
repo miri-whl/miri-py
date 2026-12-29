@@ -336,10 +336,64 @@ class DeclaredAntipattern(BaseModel):
         }
 
 
-#: The keys an antipattern entry may declare, and nothing else. A line
-#: naming anything outside this ends the block, so one heading's list
-#: cannot run into the next heading's.
-_ANTIPATTERN_KEYS: Final[frozenset[str]] = frozenset(DeclaredAntipattern.model_fields)
+def _antipattern_lines(docstring: str) -> list[str]:
+    """The lines of the `Antipatterns:` block, stripped, blank ones left out.
+
+    Args:
+        docstring: The module docstring.
+
+    Returns:
+        The lines after the heading, up to the end of the block.
+    """
+    lines: list[str] = []
+    started = False
+    for raw_line in docstring.split("\n"):
+        line = raw_line.strip()
+        if line.lower().startswith(ANTIPATTERNS_HEADING):
+            started = True
+            continue
+        if not started or not line:
+            continue
+        # INDENTATION says where the block ends, and the KEY says
+        # whether the entry is well formed. Reading the key for both
+        # answered them with one fact: a misspelled field inside an
+        # entry was indistinguishable from the next heading, so the
+        # entry published with the typo silently dropped.
+        if not line.startswith(BULLET) and raw_line[:1] not in INDENTS:
+            break
+        lines.append(line)
+    return lines
+
+
+def _antipattern_entries(lines: list[str]) -> list[dict[str, str]]:
+    """The entries an `Antipatterns:` block declares, not yet validated.
+
+    Args:
+        lines: The block's lines.
+
+    Returns:
+        One mapping of field to text per entry, in declaration order.
+    """
+    collected: list[dict[str, str]] = []
+    last_field = ""
+    for line in lines:
+        text = line.removeprefix(BULLET).strip()
+        key, separator, value = text.partition(LABEL_SEPARATOR)
+        if line.startswith(BULLET) or not collected:
+            collected.append({})
+        if separator:
+            # An unknown field is kept rather than skipped, so `extra=
+            # "forbid"` refuses the whole entry. A key the schema does
+            # not define is a typo in a warning a reader will be shown
+            # verbatim.
+            last_field = key.strip().lower().replace(" ", "_")
+            collected[-1][last_field] = value.strip()
+        elif last_field:
+            # A wrapped line continues the field it follows. A `why`
+            # worth reading is longer than one docstring line, and
+            # truncating it at the wrap would publish half a warning.
+            collected[-1][last_field] = f"{collected[-1][last_field]} {text}"
+    return collected
 
 
 def antipatterns_in(docstring: str) -> list[JsonObject]:
@@ -362,54 +416,8 @@ def antipatterns_in(docstring: str) -> list[JsonObject]:
         entry missing `name` or `why`, or naming a key the schema does
         not define, is dropped rather than published.
     """
-    collected: list[dict[str, str]] = []
-    started = False
-    last_field = ""
-
-    for raw_line in docstring.split("\n"):
-        line = raw_line.strip()
-
-        if line.lower().startswith(ANTIPATTERNS_HEADING):
-            started = True
-            continue
-        if not started:
-            continue
-        if not line:
-            continue
-
-        # INDENTATION says where the block ends, and the KEY says
-        # whether the entry is well formed. Reading the key for both
-        # answered them with one fact: a misspelled field inside an
-        # entry was indistinguishable from the next heading, so the
-        # entry published with the typo silently dropped. The first
-        # version of this function did exactly that, and the test
-        # below is what found it.
-        opens_entry = line.startswith(BULLET)
-        if not opens_entry and raw_line[:1] not in INDENTS:
-            break
-
-        text = line.removeprefix(BULLET).strip() if opens_entry else line
-        key, separator, value = text.partition(LABEL_SEPARATOR)
-        field = key.strip().lower().replace(" ", "_")
-
-        if opens_entry or not collected:
-            collected.append({})
-        if not separator:
-            # A wrapped line continues the field it follows. A `why`
-            # worth reading is longer than one docstring line, and
-            # truncating it at the wrap would publish half a warning.
-            if last_field:
-                collected[-1][last_field] = f"{collected[-1][last_field]} {text}"
-            continue
-        # An unknown field is kept rather than skipped, so `extra=
-        # "forbid"` below refuses the whole entry. A key the schema
-        # does not define is a typo in a warning a reader will be
-        # shown verbatim.
-        collected[-1][field] = value.strip()
-        last_field = field
-
     found: list[JsonObject] = []
-    for entry in collected:
+    for entry in _antipattern_entries(_antipattern_lines(docstring)):
         try:
             declared = DeclaredAntipattern.model_validate(entry)
         except ValidationError:

@@ -180,6 +180,23 @@ def digest(value: JsonValue) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+def _refusal(gated: GatedTool, template: str, **values: str) -> ServiceError:
+    """A refused token, with the way forward.
+
+    Args:
+        gated: The gated tool being called.
+        template: Which refusal.
+        **values: Its blanks.
+
+    Returns:
+        The error to raise.
+    """
+    again = AGAIN.format(plan_tool=gated.plan_tool())
+    return ServiceError(
+        ErrorCode.CONFIRMATION_REQUIRED, template.format(again=again, **values)
+    )
+
+
 @dataclass(frozen=True)
 class Confirmer:
     """Issues and checks plan tokens with one in-memory key, each good once.
@@ -241,6 +258,32 @@ class Confirmer:
             reads=list(reads),
         )
 
+    def _signed_claims(self, token: str, tool: GatedTool) -> tuple[Claims, str]:
+        """The claims a token carries, once its signature checks out.
+
+        Args:
+            token: What the caller passed as `confirm`.
+            tool: The gated tool being called.
+
+        Returns:
+            The claims, and the signature that identifies the token.
+
+        Raises:
+            ServiceError: CONFIRMATION_REQUIRED when this server did not
+                issue the token.
+        """
+        try:
+            encoded, signature = token.split(TOKEN_SEPARATOR)
+            body = _decode(encoded)
+            claims = Claims.read(json.loads(body))
+        except (ValueError, binascii.Error) as error:
+            raise _refusal(tool, ERROR_MALFORMED) from error
+        if claims is None:
+            raise _refusal(tool, ERROR_MALFORMED)
+        if not hmac.compare_digest(signature, self._sign(body)):
+            raise _refusal(tool, ERROR_FOREIGN)
+        return claims, signature
+
     def check(
         self,
         token: str,
@@ -262,54 +305,32 @@ class Confirmer:
             ServiceError: CONFIRMATION_REQUIRED naming what is wrong and the
                 plan tool that gives a fresh token.
         """
-        again = AGAIN.format(plan_tool=tool.plan_tool())
-
-        def refuse(template: str, **values: str) -> ServiceError:
-            """The refusal, with the way forward.
-
-            Args:
-                template: Which refusal.
-                **values: Its blanks.
-
-            Returns:
-                The error to raise.
-            """
-            return ServiceError(
-                ErrorCode.CONFIRMATION_REQUIRED,
-                template.format(again=again, **values),
-            )
-
         if not token:
-            raise refuse(ERROR_MISSING, tool=tool.value, plan_tool=tool.plan_tool())
-        try:
-            encoded, signature = token.split(TOKEN_SEPARATOR)
-            body = _decode(encoded)
-            claims = Claims.read(json.loads(body))
-        except (ValueError, binascii.Error) as error:
-            raise refuse(ERROR_MALFORMED) from error
-        if claims is None:
-            raise refuse(ERROR_MALFORMED)
-        if not hmac.compare_digest(signature, self._sign(body)):
-            raise refuse(ERROR_FOREIGN)
+            raise _refusal(
+                tool, ERROR_MISSING, tool=tool.value, plan_tool=tool.plan_tool()
+            )
+        claims, signature = self._signed_claims(token, tool)
         if claims.tool is not tool:
-            raise refuse(ERROR_OTHER_TOOL, other=str(claims.tool), tool=tool.value)
+            raise _refusal(
+                tool, ERROR_OTHER_TOOL, other=str(claims.tool), tool=tool.value
+            )
         if time.time() > claims.expires:
-            raise refuse(ERROR_LAPSED)
+            raise _refusal(tool, ERROR_LAPSED)
         # Before the plan comparison: a run that used this token changed the
         # project, so a retry would otherwise be told the plan moved, which
         # hides the real reason.
         with self._lock:
             if signature in self._spent:
-                raise refuse(ERROR_SPENT)
+                raise _refusal(tool, ERROR_SPENT)
         if claims.arguments != digest(arguments):
-            raise refuse(ERROR_OTHER_ARGUMENTS)
+            raise _refusal(tool, ERROR_OTHER_ARGUMENTS)
         if claims.plan != digest(plan):
-            raise refuse(ERROR_PLAN_CHANGED)
+            raise _refusal(tool, ERROR_PLAN_CHANGED)
         if claims.inputs != inputs:
-            raise refuse(ERROR_INPUTS_CHANGED)
+            raise _refusal(tool, ERROR_INPUTS_CHANGED)
         with self._lock:
             if signature in self._spent:
-                raise refuse(ERROR_SPENT)
+                raise _refusal(tool, ERROR_SPENT)
             self._spent.add(signature)
 
 

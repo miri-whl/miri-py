@@ -190,6 +190,39 @@ def _package_aliases(tree: ast.AST, package: str) -> set[str]:
     return aliases
 
 
+def _undeclared_attributes(
+    tree: ast.AST, member: str, package: str, api_index: set[str]
+) -> list[str]:
+    """Attributes one example takes on the package that no key names.
+
+    Args:
+        tree: The parsed example.
+        member: The example's path in the wheel.
+        package: The wheel's import package name.
+        api_index: Every api_index key.
+
+    Returns:
+        Problems; empty when every attribute on the package resolves.
+    """
+    aliases = _package_aliases(tree, package)
+    problems: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Attribute):
+            continue
+        value = node.value
+        if not isinstance(value, ast.Name) or value.id not in aliases:
+            continue
+        # `__version__`, `__all__` and any `_private` are module
+        # attributes no api_index documents: the index describes a
+        # published surface, and flagging a dunder as an absent
+        # symbol reports a lie where none was told. The arm this
+        # clause exists for calls a plain public name.
+        if node.attr.startswith("_") or node.attr in api_index:
+            continue
+        problems.append(f"{member}: {value.id}.{node.attr} names no api_index entry")
+    return problems
+
+
 def _example_attribute_problems(context: WheelContext) -> list[str]:
     """Attributes taken on the package that no api_index key names.
 
@@ -222,31 +255,11 @@ def _example_attribute_problems(context: WheelContext) -> list[str]:
 
     problems: list[str] = []
     for member in context.discoverable_example_files:
-        source = context.read_text(member) or ""
         try:
-            tree = ast.parse(source)
+            tree = ast.parse(context.read_text(member) or "")
         except SyntaxError:
             continue  # T0 already reported this
-        aliases = _package_aliases(tree, package)
-        if not aliases:
-            continue
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Attribute):
-                continue
-            value = node.value
-            if not isinstance(value, ast.Name) or value.id not in aliases:
-                continue
-            # `__version__`, `__all__` and any `_private` are module
-            # attributes no api_index documents: the index describes a
-            # published surface, and flagging a dunder as an absent
-            # symbol reports a lie where none was told. The arm this
-            # clause exists for calls a plain public name.
-            if node.attr.startswith("_"):
-                continue
-            if node.attr not in api_index:
-                problems.append(
-                    f"{member}: {value.id}.{node.attr} names no api_index entry"
-                )
+        problems.extend(_undeclared_attributes(tree, member, package, api_index))
     return problems
 
 
@@ -493,6 +506,87 @@ def _package_imported_names(tree: ast.AST, package: str) -> set[str]:
     return names
 
 
+def _rooted_references(text: str, package: str) -> list[str]:
+    """Every backticked dotted name a doc roots in the package.
+
+    Args:
+        text: The document.
+        package: The wheel's import package name.
+
+    Returns:
+        The names, sorted, each once.
+    """
+    rooted = re.compile(rf"`({re.escape(package)}(?:\.[A-Za-z_][A-Za-z0-9_]*)+)`")
+    return sorted(set(rooted.findall(text)))
+
+
+def _untrue_doc_problems(
+    context: WheelContext, member: str, text: str, surface: frozenset[str]
+) -> list[str]:
+    """What one doc says that the wheel does not bear out.
+
+    Args:
+        context: The wheel under analysis.
+        member: The doc's path in the wheel.
+        text: The document.
+        surface: The top-level names the manifest declares.
+
+    Returns:
+        Problems; empty when every block parses and every name resolves.
+    """
+    problems: list[str] = []
+    for block in _FENCED_PYTHON.findall(text):
+        try:
+            ast.parse(block)
+        except SyntaxError as error:
+            problems.append(
+                f"{member}: fenced python block does not parse ({error.msg})"
+            )
+    # Parsing is not running. A block naming a DECLARED symbol
+    # that no block imports is the "teaches importing nothing"
+    # failure this check's own remediation warns about, and the
+    # manifest proves it: the symbol is real, the block is not
+    # runnable. Undeclared locals (`client`, an id variable) are
+    # a self-containment measure the substance report carries,
+    # not a false claim about the API.
+    problems.extend(
+        f"{member}: fenced python block {ordinal} uses {name!r}, "
+        "a declared api_index symbol no block imports"
+        for ordinal, name in unresolved_surface_names(text, surface)
+    )
+    for reference in _rooted_references(text, context.package_import_name):
+        problems.extend(_reference_problems(context, member, reference))
+    return problems
+
+
+def _outdated_doc_problems(context: WheelContext, member: str, text: str) -> list[str]:
+    """What one doc says about another version of the package.
+
+    Args:
+        context: The wheel under analysis.
+        member: The doc's path in the wheel.
+        text: The document.
+
+    Returns:
+        Problems; empty when the doc names this version's API and number.
+    """
+    index = set(_index_names(context))
+    package = context.package_import_name
+    version = context.declared_version or ""
+    stamp = re.compile(rf"{re.escape(package)}" rf"[=<>~ v]*([0-9][0-9A-Za-z.\-]*)")
+    problems: list[str] = []
+    for reference in _rooted_references(text, package):
+        terminal = reference.split(".")[-1]
+        if terminal[:1].isupper() and terminal not in index:
+            problems.append(f"{member}: documents {reference!r}, absent from api_index")
+    problems.extend(
+        f"{member}: names version {found!r}, wheel is {version}"
+        for found in stamp.findall(text)
+        if version and found != version
+    )
+    return problems
+
+
 def check_docs_tiered(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -505,16 +599,14 @@ def check_docs_tiered(
     Returns:
         The graded outcome.
     """
-    package = context.package_import_name
     surface = frozenset(
         key.split(".")[0] for key in _index_names(context) if not key.startswith("_")
     )
-    rooted = re.compile(rf"`({re.escape(package)}(?:\.[A-Za-z_][A-Za-z0-9_]*)+)`")
-    doc_members = [
-        name
+    docs = {
+        name: context.read_text(name) or ""
         for name in context.names
         if name.endswith(("docs/api_reference.md", "docs/troubleshooting.md"))
-    ]
+    }
 
     def exists() -> Rung:
         outcome = check_embedded_docs(context, definition)
@@ -523,51 +615,19 @@ def check_docs_tiered(
         return Rung.held()
 
     def true() -> Rung:
-        problems: list[str] = []
-        for member in doc_members:
-            text = context.read_text(member) or ""
-            for block in _FENCED_PYTHON.findall(text):
-                try:
-                    ast.parse(block)
-                except SyntaxError as error:
-                    problems.append(
-                        f"{member}: fenced python block does not parse "
-                        f"({error.msg})"
-                    )
-            # Parsing is not running. A block naming a DECLARED symbol
-            # that no block imports is the "teaches importing nothing"
-            # failure this check's own remediation warns about, and the
-            # manifest proves it: the symbol is real, the block is not
-            # runnable. Undeclared locals (`client`, an id variable) are
-            # a self-containment measure the substance report carries,
-            # not a false claim about the API.
-            problems.extend(
-                f"{member}: fenced python block {ordinal} uses {name!r}, "
-                "a declared api_index symbol no block imports"
-                for ordinal, name in unresolved_surface_names(text, surface)
-            )
-            for reference in sorted(set(rooted.findall(text))):
-                problems.extend(_reference_problems(context, member, reference))
+        problems = [
+            problem
+            for member, text in docs.items()
+            for problem in _untrue_doc_problems(context, member, text, surface)
+        ]
         return Rung(problems=tuple(problems)) if problems else Rung.held()
 
     def current() -> Rung:
-        index = set(_index_names(context))
-        version = context.declared_version or ""
-        stamp = re.compile(rf"{re.escape(package)}" rf"[=<>~ v]*([0-9][0-9A-Za-z.\-]*)")
-        problems: list[str] = []
-        for member in doc_members:
-            text = context.read_text(member) or ""
-            for reference in sorted(set(rooted.findall(text))):
-                terminal = reference.split(".")[-1]
-                if terminal[:1].isupper() and terminal not in index:
-                    problems.append(
-                        f"{member}: documents {reference!r}, absent from api_index"
-                    )
-            problems.extend(
-                f"{member}: names version {found!r}, wheel is {version}"
-                for found in stamp.findall(text)
-                if version and found != version
-            )
+        problems = [
+            problem
+            for member, text in docs.items()
+            for problem in _outdated_doc_problems(context, member, text)
+        ]
         return Rung(problems=tuple(problems)) if problems else Rung.held()
 
     return climb(
