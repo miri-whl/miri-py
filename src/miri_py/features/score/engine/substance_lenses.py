@@ -410,6 +410,7 @@ class DocsLens:
     Attributes:
         files: How many markdown doc members the wheel carries.
         total_bytes: Their combined size.
+        words: Every identifier the docs name.
         mentioned: Surface symbols the docs name.
         code_blocks: Fenced python blocks across all of them.
         teaching_total: docs/ files — the denominator the
@@ -428,6 +429,7 @@ class DocsLens:
 
     files: int
     total_bytes: int
+    words: frozenset[str]
     mentioned: int
     code_blocks: int
     teaching_total: int
@@ -502,6 +504,7 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
     return DocsLens(
         files=files,
         total_bytes=total_bytes,
+        words=frozenset(doc_words),
         mentioned=len(surface.names & doc_words),
         code_blocks=blocks_total,
         teaching_total=teaching_total,
@@ -553,7 +556,7 @@ def suggest_symbols(surface: SurfaceLens, used: frozenset[str]) -> str:
 
     Args:
         surface: The surface with its headline symbols.
-        used: Identifiers the examples exercise.
+        used: Identifiers the examples exercise, or the docs name.
 
     Returns:
         A comma-joined shortlist, or "(surface covered)".

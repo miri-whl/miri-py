@@ -19,7 +19,7 @@ from miri_framework.reporting.substance_models import (
     symbols_to_reach,
 )
 
-from .substance_lenses import DocsLens, ExamplesLens, SurfaceLens
+from .substance_lenses import DocsLens, ExamplesLens, SurfaceLens, suggest_symbols
 
 #: Policy keys in policy/substance.yaml — one per situation.
 FIX_EXAMPLES_THIN: Final[str] = "examples_thin"
@@ -254,12 +254,20 @@ def docs_row(
             total=total,
             label=surface.label,
             floor=f"{DOCS_MENTION_FLOOR:.0%}",
-            symbols=suggestions,
+            symbols=suggest_symbols(surface, docs.words),
         )
     elif orphaned:
         fix = ORPHANED_CONTENT_POINTER
     else:
         fix = ""
+    # The layout row prices moving orphaned docs. Any other fix touches at
+    # least one file, and a row priced at nothing is left out of the work
+    # order.
+    effort = (
+        max(len(set(docs.teaching_without_code)), 1)
+        if fix and fix != ORPHANED_CONTENT_POINTER
+        else 0
+    )
     return SubstanceDocument(
         name="docs/",
         present=docs.files > 0,
@@ -287,8 +295,8 @@ def docs_row(
             if docs.files
             else "absent"
         ),
-        effort=len(set(docs.teaching_without_code)) if fix else 0,
-        effort_unit="doc file(s) to edit",
+        effort=effort,
+        effort_unit=("doc file(s) to edit" if docs.files else "doc file(s) to write"),
         fix=fix,
         details=list(docs.details),
     )

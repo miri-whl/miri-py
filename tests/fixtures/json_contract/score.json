@@ -202,8 +202,8 @@
             "tool": "identifier join + fenced-block count",
             "measured": "absent",
             "fix": "add teaching code: fenced python blocks that import and use the package (MIRI-PY-037 parses them at score time; prose that names no runnable code teaches importing nothing)",
-            "effort": 0,
-            "effort_unit": "doc file(s) to edit",
+            "effort": 1,
+            "effort_unit": "doc file(s) to write",
             "blocking": false,
             "details": []
           },
