@@ -381,6 +381,9 @@ def _antipattern_entries(lines: list[str]) -> list[dict[str, str]]:
         key, separator, value = text.partition(LABEL_SEPARATOR)
         if line.startswith(BULLET) or not collected:
             collected.append({})
+            # A bullet with no key has no field for its text to join, and
+            # the last one read belongs to the entry before it.
+            last_field = ""
         if separator:
             # An unknown field is kept rather than skipped, so `extra=
             # "forbid"` refuses the whole entry. A key the schema does

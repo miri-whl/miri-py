@@ -127,6 +127,24 @@ class TestWhatIsRefused:
         """
         assert antipatterns_in(f"x\n\nAntipatterns:\n{block}") == [], reason
 
+    def test_a_bullet_naming_no_field_costs_only_its_own_entry(self) -> None:
+        """A bullet without a `key:` opens an entry that has no fields.
+
+        Its text was joined to the last field of the entry BEFORE it, looked
+        up in the new, empty one, so the lookup raised KeyError and every
+        pattern in that example file was left out of usage-patterns.json.
+        """
+        found = antipatterns_in(
+            "x\n\nAntipatterns:\n"
+            "- name: A\n  why: b\n"
+            "- just a sentence\n  and its second line\n"
+            "- name: C\n  why: d\n"
+        )
+        assert [(entry["name"], entry["why"]) for entry in found] == [
+            ("A", "b"),
+            ("C", "d"),
+        ]
+
     def test_a_following_heading_ends_the_block_without_losing_an_entry(
         self,
     ) -> None:
