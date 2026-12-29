@@ -16,6 +16,7 @@ from miri_framework.reporting.substance_models import (
     TARGET_DOCS_COVERAGE,
     TARGET_EXAMPLE_COVERAGE,
     SubstanceDocument,
+    symbols_to_reach,
 )
 
 from .substance_lenses import DocsLens, ExamplesLens, SurfaceLens
@@ -60,7 +61,8 @@ def examples_owed(examples: ExamplesLens, surface: SurfaceLens) -> int:
         nothing ships yet (something must be written before a median
         exists to divide by).
     """
-    owed = round(TARGET_EXAMPLE_COVERAGE * len(surface.names)) - examples.exercised
+    needed = symbols_to_reach(TARGET_EXAMPLE_COVERAGE, len(surface.names))
+    owed = needed - examples.exercised
     if owed <= 0:
         return 0
     density = examples.median_new()
@@ -82,7 +84,7 @@ def examples_gap(examples: ExamplesLens, surface: SurfaceLens) -> str:
         One sentence stating the gap, the density, and the cost.
     """
     total = len(surface.names)
-    owed = round(TARGET_EXAMPLE_COVERAGE * total) - examples.exercised
+    owed = symbols_to_reach(TARGET_EXAMPLE_COVERAGE, total) - examples.exercised
     if owed <= 0:
         return ""
     density = examples.median_new()
@@ -163,7 +165,7 @@ def examples_row(
         target=(
             f"exercise ≥{TARGET_EXAMPLE_COVERAGE:.0%} of the "
             f"{surface.label} surface "
-            f"({round(TARGET_EXAMPLE_COVERAGE * total)} of {total} symbols) "
+            f"({symbols_to_reach(TARGET_EXAMPLE_COVERAGE, total)} of {total} symbols) "
             "— teaching value only; placement is the layout row's score"
         ),
         tool=(
@@ -265,7 +267,7 @@ def docs_row(
         target=(
             f"mention ≥{TARGET_DOCS_COVERAGE:.0%} of the "
             f"{surface.label} surface "
-            f"({round(TARGET_DOCS_COVERAGE * total)} of {total}) AND "
+            f"({symbols_to_reach(TARGET_DOCS_COVERAGE, total)} of {total}) AND "
             "≥1 runnable block per teaching doc (60/40 split) — teaching "
             "value only; placement is the layout row's score"
         ),

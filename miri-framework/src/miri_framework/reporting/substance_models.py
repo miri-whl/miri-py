@@ -18,6 +18,7 @@ the shim at `miri_py.features.score.engine.lint_report` — keeps resolving.
 
 from __future__ import annotations
 
+import math
 from typing import Final
 
 from pydantic import Field
@@ -41,6 +42,22 @@ NO_COUNT: Final[str] = "-"
 #: How the work order says what it is sorted by.
 ORDER_BLOCKED: Final[str] = "blockers first, then cheapest"
 ORDER_CHEAPEST: Final[str] = "cheapest first"
+
+
+def symbols_to_reach(target: float, total: int) -> int:
+    """How many symbols it takes to reach a coverage target.
+
+    Rounded up. The nearest whole number can fall short: 4 of 14 is the
+    nearest to 30%, and it is 28.6%.
+
+    Args:
+        target: The share to reach, 0..1.
+        total: How many symbols the surface has.
+
+    Returns:
+        The smallest count whose share is at least the target.
+    """
+    return math.ceil(target * total)
 
 
 def _percent(score: float) -> str:

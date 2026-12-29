@@ -22,6 +22,7 @@ from .substance_models import (
     TARGET_DOCSTRING_COVERAGE,
     TARGET_EXAMPLE_COVERAGE,
     TARGET_PATTERNS,
+    symbols_to_reach,
 )
 
 #: A fraction as a percentage.
@@ -62,8 +63,8 @@ def _substance_bars(report: LintReport) -> list[SubstanceBar]:
     # bronze bar on a 0.9/0.5/0.25 ladder while the table two inches
     # below scored the same artifact 100 for clearing its 30% target —
     # two readings of one measurement, in one section, disagreeing.
-    example_target = int(substance.api_symbols * TARGET_EXAMPLE_COVERAGE + 0.5)
-    docs_target = int(substance.api_symbols * TARGET_DOCS_COVERAGE + 0.5)
+    example_target = symbols_to_reach(TARGET_EXAMPLE_COVERAGE, substance.api_symbols)
+    docs_target = symbols_to_reach(TARGET_DOCS_COVERAGE, substance.api_symbols)
     rows = [
         (
             "Examples exercise surface",
