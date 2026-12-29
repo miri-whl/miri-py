@@ -457,6 +457,11 @@ advisory_sources = [
     { type = "osv", ecosystem = "PyPI", url = "https://api.osv.dev/v1/query", authoritative = false },
 ]
 
+# The changelog the wheel ships. `make changelog` writes it; the build adds
+# the stamp and leaves out any release newer than the version it builds.
+[tool.miri.changelog]
+source = "changelog.json"
+
 [tool.miri.agent-metadata]
 generate = true
 output-dir = "agent-metadata"

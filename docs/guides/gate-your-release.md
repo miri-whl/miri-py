@@ -46,9 +46,40 @@ wheel never runs 030, 041 or 043. They report `previous_release_unavailable`, th
 stays UNDETERMINED. If you read only the number, that looks like success. A wheel you did supply that cannot answer
 the comparison reports `comparison_not_possible` instead, which the adoption section below covers.
 
-`miri build` does not write `changelog.json`. You write it yourself in `<package>/agent-metadata/changelog.json`, in
-the [changelog-v1](https://miri-whl.github.io/schemas/changelog-v1.json) shape, newest release first. Give it a
-current `generated_at` stamp. A hand-written changelog without one fails MIRI-PY-011 (Build-time generation).
+## Ship a changelog.json
+
+You write `changelog.json`, because only you know what a release changed. Keep it in your repository, in the
+[changelog-v1](https://miri-whl.github.io/schemas/changelog-v1.json) shape, newest release first:
+
+```json
+{
+  "$schema": "https://miri-whl.github.io/schemas/changelog-v1.json",
+  "schema_version": "1",
+  "releases": [
+    {
+      "version": "1.1.0",
+      "added": [{"summary": "Client.shout sends a message in capitals", "symbols": ["Client.shout"]}]
+    },
+    {"version": "1.0.0", "added": [{"summary": "first release"}]}
+  ]
+}
+```
+
+List each public name the release added, changed or removed under `symbols`, spelled as `sdk-manifest.json` spells it.
+Then name the file in `pyproject.toml`, relative to the project root:
+
+```toml
+[tool.miri.changelog]
+source = "changelog.json"
+```
+
+`miri generate` and `miri build` check the file against the schema, add the `generated_at` stamp that MIRI-PY-011
+(Build-time generation) asks for, and write it to `<package>/agent-metadata/changelog.json`. You can write the next
+release's entry before you raise the version: releases newer than the version being built stay out of the wheel, and
+`miri generate --dry-run` lists them. A version with no entry stops the run before anything is written.
+
+The setting needs miri 0.14.0. Without it, miri leaves `<package>/agent-metadata/changelog.json` alone, so you keep
+the file there yourself and give it a new `generated_at` before each build.
 
 ## The gate on a test SDK
 

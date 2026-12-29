@@ -37,6 +37,7 @@ MIRI_MANIFEST_FILE: Final[str] = "sdk-manifest.json"
 MIRI_PATTERNS_FILE: Final[str] = "usage-patterns.json"
 MIRI_MIGRATION_FILE: Final[str] = "migration-guide.json"
 MIRI_API_GRAPH_FILE: Final[str] = "api-graph.json"
+MIRI_CHANGELOG_FILE: Final[str] = "changelog.json"
 
 
 class MetadataDocument(Enum):

@@ -133,7 +133,10 @@ jobs:
           # @deprecated marker the wheel ships no guide, so the same six
           # MUSTs have nothing to examine. The --execute arm reads 98
           # because the one point is again one of 58.
-          PINS = {"report-default.json": (98, 48), "report-execute.json": (98, 58)}
+          # 48 -> 53 and 58 -> 63, still in 0.14.0: the wheel ships a
+          # changelog.json, so the two checks that read one with no
+          # previous release, 042 and 044, are assessed and pass.
+          PINS = {"report-default.json": (98, 53), "report-execute.json": (98, 63)}
           for path, (conformance, denominator) in PINS.items():
               with open(path, encoding="utf-8") as handle:
                   report = json.load(handle)

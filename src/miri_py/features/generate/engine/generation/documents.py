@@ -22,7 +22,11 @@ from typing import TYPE_CHECKING, Final
 from miri_framework.foreign import Foreign
 
 from .....constants.files import FILE_EXT_PY, FILE_PACKAGE_INIT, ProjectDirectory
-from .....constants.metadata import FIELD_PATTERNS, MIRI_MANIFEST_FILE
+from .....constants.metadata import (
+    FIELD_PATTERNS,
+    MIRI_CHANGELOG_FILE,
+    MIRI_MANIFEST_FILE,
+)
 from .....core.json_types import JsonObject
 from .....core.lifecycle import SupportBlock
 from .....core.pyproject import LifecycleTable, PyprojectDocument
@@ -641,6 +645,7 @@ class DocumentGeneration:
         for basename, description in (
             ("lifecycle.json", "Support status, advisory sources, update check"),
             ("migration-guide.json", "Changes from the prior release line"),
+            (MIRI_CHANGELOG_FILE, "What each release changed, newest first"),
             # Only rendered when the file is present, which after 0.7.3
             # means someone asked for it explicitly: the document is
             # withdrawn and the row should not read as current.

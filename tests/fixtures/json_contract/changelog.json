@@ -193,7 +193,9 @@
           "conformance --fail-on-undetermined exits 1 when the grade is undetermined, so the exit code alone can carry a gate",
           "the conformance report's accepted_codes: the subject's own error codes the run accepted, read from a describe-v2 document or from miri-cli.json, with that file's path",
           "conformance judges the history checks with --previous: changelog --since the previous release names each surface added, removed or deprecated since and any schema_version bump; a removed surface was deprecated in the previous release, at least one minor release before, and in an earlier changelog entry; and each deprecated surface is in the deprecated list of the release its deprecated_since names. It also judges that no command waits for input with stdin closed, running each command --describe declares safe bare and each that declares --dry-run with it. A command --describe says calls a model never runs, not even with --dry-run",
-          "changelog --json gives each release schema_version_change (from and to, or null) and exit_code_changes, the two categories of the standard's five it lacked"
+          "changelog --json gives each release schema_version_change (from and to, or null) and exit_code_changes, the two categories of the standard's five it lacked",
+          "[tool.miri.changelog] source names the changelog a project keeps in its repository, in the changelog-v1 shape. generate and build check it, add the build's generated_at and write it to the wheel's agent-metadata/changelog.json. Releases newer than the version being built are left out, and a version with no entry stops the run before anything is written",
+          "miri's own wheel ships changelog.json"
         ],
         "changed": [
           "errors use the standard's code where one of its five covers the failure: USAGE_ERROR and INVALID_PACKAGE_PATH are published as VALIDATION, EXECUTE_NOT_CONFIRMED as CONFIRMATION_REQUIRED, SURFACE_REMOVED as FLAG_REMOVED, and BUSY and UPDATE_CHECK_UNAVAILABLE as TRANSIENT. Each envelope carries the old name as legacy_code, which the next minor release drops",

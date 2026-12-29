@@ -345,6 +345,13 @@ RELEASES: Final[tuple[Release, ...]] = (
             "changelog --json gives each release schema_version_change "
             "(from and to, or null) and exit_code_changes, the two categories "
             "of the standard's five it lacked",
+            "[tool.miri.changelog] source names the changelog a project keeps "
+            "in its repository, in the changelog-v1 shape. generate and build "
+            "check it, add the build's generated_at and write it to the "
+            "wheel's agent-metadata/changelog.json. Releases newer than the "
+            "version being built are left out, and a version with no entry "
+            "stops the run before anything is written",
+            "miri's own wheel ships changelog.json",
         ],
         schema_version_change=SchemaVersionChange(before="1", after="2"),
         changed=[

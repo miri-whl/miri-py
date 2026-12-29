@@ -25,7 +25,7 @@ numbers:
 
 | Family | Checks | What miri-py is here | Current state | What the claim rests on |
 | --- | --- | --- | --- | --- |
-| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **98% of 48** by default, grade **undetermined** (health 99.8, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
+| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **98% of 53** by default, grade **undetermined** (health 99.8, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
 | `MIRI-CLI-*` cli | 43 | the **subject** | 43/43 pinned | our own tests |
 | `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 | `MIRI-CONSUMER-*` consumer | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
@@ -83,12 +83,12 @@ Three further honesties:
 
   | Run | Score | Grade | Excluded | Forfeited |
   | --- | --- | --- | --- | --- |
-  | `miri score` (default, offline) | 98% of 48 | undetermined | 12 | 9 |
-  | `--network` | 96% of 50 | undetermined | 16 | 3 |
-  | `--execute` | 98% of 58 | undetermined | 12 | 6 |
-  | `--execute --network` | **97% of 60** | **gold** | 16 | 0 |
+  | `miri score` (default, offline) | 98% of 53 | undetermined | 10 | 9 |
+  | `--network` | 96% of 55 | undetermined | 14 | 3 |
+  | `--execute` | 98% of 63 | undetermined | 10 | 6 |
+  | `--execute --network` | **97% of 65** | **gold** | 14 | 0 |
 
-  Read the denominator with the percentage: 98% of 48 and 98% of 58 are the same
+  Read the denominator with the percentage: 98% of 53 and 98% of 63 are the same
   score over different amounts of evidence, and the number alone does not say
   that. **`--network` lowers the score**, which is the model working: more
   evidence means more that can be found wanting. It reveals one SHOULD
@@ -455,13 +455,21 @@ your_package/
     ├── usage-patterns.json  # generated: code patterns
     ├── lifecycle.json       # generated: identity, advisories, update check
     ├── migration-guide.json # deprecations derived from @deprecated; the rest is yours
-    └── changelog.json       # YOURS to write; `miri generate` does not
+    └── changelog.json       # YOURS to write; copied in from the file you name
 ```
 
-`miri generate` writes the first four every run. **`changelog.json` is not
-generated** and `MIRI-PY-041` is a MUST that fires once a previous release
-exists, so a second release with no `changelog.json` fails conformance and no
-amount of regenerating fixes it.
+`miri generate` writes the first four every run. **You write
+`changelog.json`**: `MIRI-PY-041` is a MUST that fires once a previous release
+exists, so a second release without one fails conformance. Keep the file in
+your repository and name it in `pyproject.toml`:
+
+```toml
+[tool.miri.changelog]
+source = "changelog.json"
+```
+
+`miri generate` and `miri build` then check it, stamp it and put it in the
+wheel. [Gate your release](docs/guides/gate-your-release.md) shows the format.
 
 `examples/` and `docs/` need no `__init__.py`. Earlier versions of this
 listing showed one as required, and the validator reported a missing
