@@ -4,8 +4,14 @@ What each release of house-rules changed, newest first. [Upgrading](src/house_ru
 release can change what `check` counts.
 
 **Next release**, not tagged yet. It fixes what the first refactor in another repo found, adds commands that
-find refactoring work, and changes no rule that is on today.
+find refactoring work, and adds a rule, `tuple-record`, so `check` fails until a repo runs
+`house-rules baseline tuple-record` and commits the ceiling. No other rule finds more, so every other revision stays
+the same.
 
+- New rule, `tuple-record`, a warning at revision 1: a tuple type with two or more places, such as `tuple[int, str]`.
+  It leaves alone a sequence such as `tuple[Path, ...]` and a tuple that is the key of a mapping.
+- `check` and `hook edit` no longer count an ignore comment that a Python string only quotes, such as a docstring that
+  explains the comment.
 - New command, `house-rules refactor unused [PATHS] [--json]`: list the functions, methods, classes and constants that
   nothing uses. Names that only tests use, that are exported but never called, or that a template or a settings file
   names as text are listed apart. It deletes nothing.

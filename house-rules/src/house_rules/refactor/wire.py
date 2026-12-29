@@ -14,7 +14,7 @@ from typing import Final
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
-from house_rules.jsonio import Node, NoFields, ToolError
+from house_rules.jsonio import Message, Node, NoFields, ToolError
 
 JSONRPC_VERSION: Final[str] = "2.0"
 PYTHON: Final[str] = "python"
@@ -52,7 +52,7 @@ def path_of(uri: str) -> Path:
 
 
 @dataclass(frozen=True, order=True)
-class Position:
+class Position(Message):
     """A place in a file, as the protocol counts it.
 
     Attributes:
@@ -134,6 +134,19 @@ class Place:
         """
         start = Span.read(node.at("range")).start
         return cls(path_of(node.at("uri").text()), start.line_number)
+
+
+@dataclass(frozen=True)
+class Landmark:
+    """A name a file defines, which a finished index must hold.
+
+    Attributes:
+        path: The file.
+        name: The name, without its class.
+    """
+
+    path: Path
+    name: str
 
 
 @dataclass(frozen=True, order=True)
@@ -253,7 +266,7 @@ class FileEdits:
             RefactorError: It creates, renames or deletes a file, which this
                 reader would otherwise drop without a word.
         """
-        pairs = list(node.at("changes").named())
+        pairs = list(node.at("changes").named().items())
         for change in node.at("documentChanges").each():
             if not change.at("kind").is_empty:
                 raise RefactorError(
@@ -270,7 +283,7 @@ class FileEdits:
 
 
 @dataclass(frozen=True)
-class Request:
+class Request(Message):
     """A question.
 
     Attributes:
@@ -282,12 +295,12 @@ class Request:
 
     id: int
     method: Method
-    params: object
+    params: Message
     jsonrpc: str = JSONRPC_VERSION
 
 
 @dataclass(frozen=True)
-class Notification:
+class Notification(Message):
     """A message that gets no answer.
 
     Attributes:
@@ -297,12 +310,12 @@ class Notification:
     """
 
     method: Method
-    params: object
+    params: Message
     jsonrpc: str = JSONRPC_VERSION
 
 
 @dataclass(frozen=True)
-class Answer:
+class Answer(Message):
     """Our answer to a question Pyrefly asks.
 
     Attributes:
@@ -312,26 +325,26 @@ class Answer:
     """
 
     id: Node
-    result: object = None
+    result: tuple[Message, ...] | None = None
     jsonrpc: str = JSONRPC_VERSION
 
 
 @dataclass(frozen=True)
-class WorkspaceEditAbility:
+class WorkspaceEditAbility(Message):
     """How we take edits: as a list of documents."""
 
     document_changes: bool = True
 
 
 @dataclass(frozen=True)
-class FileOperationAbility:
+class FileOperationAbility(Message):
     """That we ask before a file is renamed."""
 
     will_rename: bool = True
 
 
 @dataclass(frozen=True)
-class WorkspaceAbilities:
+class WorkspaceAbilities(Message):
     """What we can do with the repo as a whole."""
 
     configuration: bool = True
@@ -341,7 +354,7 @@ class WorkspaceAbilities:
 
 
 @dataclass(frozen=True)
-class DocumentAbilities:
+class DocumentAbilities(Message):
     """What we ask about one file."""
 
     references: NoFields = NoFields()
@@ -349,7 +362,7 @@ class DocumentAbilities:
 
 
 @dataclass(frozen=True)
-class Abilities:
+class Abilities(Message):
     """What we tell Pyrefly we can handle."""
 
     workspace: WorkspaceAbilities = WorkspaceAbilities()
@@ -357,7 +370,7 @@ class Abilities:
 
 
 @dataclass(frozen=True)
-class Folder:
+class Folder(Message):
     """The repo.
 
     Attributes:
@@ -370,7 +383,7 @@ class Folder:
 
 
 @dataclass(frozen=True)
-class Introduction:
+class Introduction(Message):
     """The first question: who we are and which repo this is about.
 
     Attributes:
@@ -387,7 +400,7 @@ class Introduction:
 
 
 @dataclass(frozen=True)
-class Document:
+class Document(Message):
     """A file's identity.
 
     Attributes:
@@ -398,7 +411,7 @@ class Document:
 
 
 @dataclass(frozen=True)
-class OpenDocument:
+class OpenDocument(Message):
     """A file and its text.
 
     Attributes:
@@ -415,7 +428,7 @@ class OpenDocument:
 
 
 @dataclass(frozen=True)
-class Opened:
+class Opened(Message):
     """The news that a file is open.
 
     Attributes:
@@ -426,7 +439,7 @@ class Opened:
 
 
 @dataclass(frozen=True)
-class SymbolSearch:
+class SymbolSearch(Message):
     """A search for a name in the whole repo.
 
     Attributes:
@@ -437,7 +450,7 @@ class SymbolSearch:
 
 
 @dataclass(frozen=True)
-class AtPosition:
+class AtPosition(Message):
     """A question about what stands at one place.
 
     Attributes:
@@ -450,7 +463,7 @@ class AtPosition:
 
 
 @dataclass(frozen=True)
-class ReferenceContext:
+class ReferenceContext(Message):
     """Whether a search for uses counts the definition; ours doesn't."""
 
     include_declaration: bool = False
@@ -468,7 +481,7 @@ class UsesOf(AtPosition):
 
 
 @dataclass(frozen=True)
-class Below:
+class Below(Message):
     """A question about the classes built on one class.
 
     Attributes:
@@ -479,7 +492,7 @@ class Below:
 
 
 @dataclass(frozen=True)
-class Rename:
+class Rename(Message):
     """One file's old and new names.
 
     Attributes:
@@ -492,7 +505,7 @@ class Rename:
 
 
 @dataclass(frozen=True)
-class Renames:
+class Renames(Message):
     """A question about what moving files would change.
 
     Attributes:

@@ -13,8 +13,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from house_rules.jsonio import decode
-from house_rules.serena.shell import PYTHON_SUFFIX, invocations
+from house_rules.constants import PYTHON_SUFFIX
+from house_rules.jsonio import Message, decode
+from house_rules.serena.shell import invocations
 
 ENABLED_FILE: Final[str] = ".serena/enabled"
 PROJECT_VARIABLE: Final[str] = "CLAUDE_PROJECT_DIR"
@@ -132,7 +133,7 @@ class ToolCall:
 
 
 @dataclass(frozen=True)
-class Refusal:
+class Refusal(Message):
     """The hook's answer when it blocks a call.
 
     Attributes:
@@ -147,7 +148,7 @@ class Refusal:
 
 
 @dataclass(frozen=True)
-class HookAnswer:
+class HookAnswer(Message):
     """What the hook prints.
 
     Attributes:

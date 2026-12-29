@@ -22,13 +22,12 @@ from pathlib import Path
 from typing import Final
 
 from house_rules.config import Settings
-from house_rules.constants import TEXT_ENCODING
+from house_rules.constants import PYTHON_SUFFIX, TEXT_ENCODING
 from house_rules.refactor.git import repo_files
 from house_rules.refactor.names import is_test
 from house_rules.refactor.source import MODULE_SEPARATOR, lines, utf16_units
 from house_rules.refactor.wire import Position, Spot
 
-PYTHON_SUFFIX: Final[str] = ".py"
 _WORD: Final[re.Pattern[str]] = re.compile(r"[^\W\d]\w*")
 _EXPORTS: Final[str] = "__all__"
 #: Files people read. A name in one is not a use of it.
@@ -66,6 +65,56 @@ class Mention:
 
 
 @dataclass(frozen=True)
+class WordPlace:
+    """One place in a file that writes a word.
+
+    Attributes:
+        offset: Where it starts in the file's text.
+        spot: The same place, by file and line.
+    """
+
+    offset: int
+    spot: Spot
+
+
+@dataclass(frozen=True)
+class Stretch:
+    """A piece of one file.
+
+    Attributes:
+        start: Where it starts.
+        end: The place after it.
+    """
+
+    start: Position
+    end: Position
+
+    @classmethod
+    def from_token(cls, rows: list[str], token: tokenize.TokenInfo) -> Stretch:
+        """The piece a token covers.
+
+        Args:
+            rows: The file's lines.
+            token: The token.
+
+        Returns:
+            The piece.
+        """
+        return cls(_place(rows, *token.start), _place(rows, *token.end))
+
+    def holds(self, place: Position) -> bool:
+        """Whether a place lies inside.
+
+        Args:
+            place: The place.
+
+        Returns:
+            True from the start up to, and not including, the end.
+        """
+        return self.start <= place < self.end
+
+
+@dataclass(frozen=True)
 class ImportedName:
     """One name in an import statement.
 
@@ -92,6 +141,30 @@ class ImportedName:
         """
         return self.used and self.bound != self.name
 
+    def brings_in(self, word: str, row: int) -> bool:
+        """Whether the statement on a line imports a name.
+
+        Args:
+            word: The name.
+            row: The line, from 0.
+
+        Returns:
+            True when it does.
+        """
+        return row in self.rows and self.name == word
+
+    def is_use_of(self, word: str, package: str) -> bool:
+        """Whether the file imports a name from a package and goes on to use it.
+
+        Args:
+            word: The name.
+            package: The top package that defines it.
+
+        Returns:
+            True when it does; a relative import can only mean its own package.
+        """
+        return self.name == word and self.used and self.package in ("", package)
+
 
 @dataclass(frozen=True)
 class CodeFile:
@@ -99,14 +172,14 @@ class CodeFile:
 
     Attributes:
         identifiers: Where a name stands in the code itself.
-        strings: Where a string on one line, with no space in it, starts and
-            ends; each may name code.
+        strings: The strings on one line with no space in them; each may name
+            code.
         exports: The lines of `__all__`, from 0.
         imports: The names it imports.
     """
 
     identifiers: frozenset[Position] = frozenset()
-    strings: tuple[tuple[Position, Position], ...] = ()
+    strings: tuple[Stretch, ...] = ()
     exports: frozenset[int] = frozenset()
     imports: tuple[ImportedName, ...] = ()
 
@@ -129,9 +202,9 @@ class CodeFile:
         names = [one for one in tokens if one.type == tokenize.NAME]
         strings = [one for one in tokens if one.type == tokenize.STRING]
         return cls(
-            identifiers=frozenset(_place(rows, one.start) for one in names),
+            identifiers=frozenset(_place(rows, *one.start) for one in names),
             strings=tuple(
-                (_place(rows, one.start), _place(rows, one.end))
+                Stretch.from_token(rows, one)
                 for one in strings
                 if not re.search(r"\s", one.string)
             ),
@@ -152,7 +225,7 @@ class CodeFile:
             return Form.CODE
         if place.line in self.exports:
             return Form.EXPORT
-        if any(start <= place < end for start, end in self.strings):
+        if any(one.holds(place) for one in self.strings):
             return Form.BINDING
         return Form.PROSE
 
@@ -167,12 +240,7 @@ class CodeFile:
             The import that brings it in, or None anywhere else.
         """
         return next(
-            (
-                one
-                for one in self.imports
-                if place.line in one.rows and one.name == word
-            ),
-            None,
+            (one for one in self.imports if one.brings_in(word, place.line)), None
         )
 
 
@@ -257,9 +325,9 @@ class WordIndex:
         """
         return tuple(
             sorted(
-                Mention(self._form(path, place), Spot(path, place))
+                Mention(self.form_of(place.spot), place.spot)
                 for path in self.offsets.get(word, {})
-                for _, place in self.placed(path, word)
+                for place in self.placed(path, word)
             )
         )
 
@@ -276,23 +344,56 @@ class WordIndex:
             self._code[path] = CodeFile.read(self.texts.get(path, ""))
         return self._code[path]
 
-    def _form(self, path: Path, place: Position) -> Form:
+    def form_of(self, spot: Spot) -> Form:
         """How one place writes a name.
 
         Args:
-            path: Its file.
-            place: The place.
+            spot: The place.
 
         Returns:
             The form.
         """
-        if path in self.excluded:
+        if spot.path in self.excluded:
             return Form.EXCLUDED
-        if path.suffix == PYTHON_SUFFIX:
-            return self.code(path).form_of(place)
-        return Form.PROSE if path.suffix in _PROSE_SUFFIXES else Form.BINDING
+        if spot.path.suffix == PYTHON_SUFFIX:
+            return self.code(spot.path).form_of(spot.position)
+        return Form.PROSE if spot.path.suffix in _PROSE_SUFFIXES else Form.BINDING
 
-    def placed(self, path: Path, word: str) -> tuple[tuple[int, Position], ...]:
+    def has_read(self, path: Path) -> bool:
+        """Whether a file is one of the repo's.
+
+        Args:
+            path: The file.
+
+        Returns:
+            False for a library's file.
+        """
+        return path in self.texts
+
+    def is_in_tests(self, spot: Spot) -> bool:
+        """Whether a place is in a test file.
+
+        Args:
+            spot: The place.
+
+        Returns:
+            True when it is.
+        """
+        return spot.path in self.tests
+
+    def is_live_code(self, path: Path) -> bool:
+        """Whether a file is Python that counts as a use.
+
+        Args:
+            path: The file.
+
+        Returns:
+            False for a test, and for a file the settings exclude.
+        """
+        is_left_out = path in self.tests or path in self.excluded
+        return path.suffix == PYTHON_SUFFIX and not is_left_out
+
+    def placed(self, path: Path, word: str) -> tuple[WordPlace, ...]:
         """Where one file writes a word.
 
         Args:
@@ -300,14 +401,17 @@ class WordIndex:
             word: The word.
 
         Returns:
-            Each place's offset in the text, with its line and column.
+            Each place.
         """
         starts = self.offsets.get(word, {}).get(path, ())
         begins = self._begins_of(path)
         text = self.texts[path]
         rows = [bisect_right(begins, start) - 1 for start in starts]
         return tuple(
-            (start, Position(row, utf16_units(text[begins[row] : start])))
+            WordPlace(
+                start,
+                Spot(path, Position(row, utf16_units(text[begins[row] : start]))),
+            )
             for start, row in zip(starts, rows, strict=True)
         )
 
@@ -326,17 +430,17 @@ class WordIndex:
         return self._begins[path]
 
 
-def _place(rows: list[str], start: tuple[int, int]) -> Position:
+def _place(rows: list[str], row: int, column: int) -> Position:
     """A token's place as the protocol counts it.
 
     Args:
         rows: The file's lines.
-        start: Its line from 1, and its column.
+        row: Its line, from 1.
+        column: Its column, from 0.
 
     Returns:
         The place.
     """
-    row, column = start
     before = rows[row - 1][:column] if row <= len(rows) else ""
     return Position(row - 1, utf16_units(before))
 

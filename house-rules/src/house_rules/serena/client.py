@@ -19,7 +19,7 @@ from typing import Final
 
 from house_rules import package_version
 from house_rules.constants import DIST_NAME
-from house_rules.jsonio import Node, NoFields, ToolError, decode, encode
+from house_rules.jsonio import Message, Node, NoFields, ToolError, decode
 
 SERVER_ARGS: Final[tuple[str, ...]] = (
     "start-mcp-server",
@@ -37,7 +37,7 @@ _REPL_TOOL: Final[str] = "serena_repl"
 
 
 @dataclass(frozen=True)
-class ClientInfo:
+class ClientInfo(Message):
     """Who is asking."""
 
     name: str
@@ -45,7 +45,7 @@ class ClientInfo:
 
 
 @dataclass(frozen=True)
-class Introduction:
+class Introduction(Message):
     """The first question's fields."""
 
     client_info: ClientInfo
@@ -54,7 +54,7 @@ class Introduction:
 
 
 @dataclass(frozen=True)
-class Code:
+class Code(Message):
     """Python for Serena to run in one session."""
 
     session: str
@@ -62,25 +62,25 @@ class Code:
 
 
 @dataclass(frozen=True)
-class ToolUse:
+class ToolUse(Message):
     """A call of one of Serena's tools."""
 
     name: str
-    arguments: object = NoFields()
+    arguments: Message = NoFields()
 
 
 @dataclass(frozen=True)
-class Question:
+class Question(Message):
     """A message that gets an answer."""
 
     id: int
     method: str
-    params: object
+    params: Message
     jsonrpc: str = "2.0"
 
 
 @dataclass(frozen=True)
-class Notice:
+class Notice(Message):
     """A message that gets none."""
 
     method: str
@@ -102,6 +102,23 @@ class SerenaSession:
         self._replies = replies
         self._questions = questions
         self._asked = 0
+
+    @classmethod
+    def from_process(cls, process: asyncio.subprocess.Process) -> SerenaSession:
+        """Wrap a Serena that was just started.
+
+        Args:
+            process: The running program.
+
+        Returns:
+            The session.
+
+        Raises:
+            ToolError: It started without pipes to talk through.
+        """
+        if process.stdout is None or process.stdin is None:
+            raise ToolError("Serena started without its input and output")
+        return cls(process.stdout, process.stdin)
 
     async def introduce(self) -> None:
         """Say who is asking, which Serena wants before any question."""
@@ -137,12 +154,12 @@ class SerenaSession:
         blocks = answer.at("content").each()
         return "\n".join(block.at("text").text(default="") for block in blocks)
 
-    async def _ask(self, method: str, params: object) -> Node:
+    async def _ask(self, method: str, params: Message) -> Node:
         """Ask one question and wait for its answer.
 
         Args:
             method: What to ask.
-            params: The question's dataclass.
+            params: The question's fields.
 
         Returns:
             The answer.
@@ -167,17 +184,17 @@ class SerenaSession:
             raise ToolError(f"Serena refused {method}: {failure.value}")
         return reply.at("result")
 
-    async def _send(self, message: object) -> None:
+    async def _send(self, message: Message) -> None:
         """Write one message.
 
         Args:
-            message: Its dataclass.
+            message: The message.
 
         Raises:
             ToolError: Serena stopped reading.
         """
         try:
-            self._questions.write(encode(message) + b"\n")
+            self._questions.write(message.encode() + b"\n")
             await self._questions.drain()
         except ConnectionError as error:
             raise ToolError("Serena stopped") from error
@@ -210,9 +227,7 @@ async def running(serena: str, root: Path) -> AsyncIterator[SerenaSession]:
         start_new_session=True,
     )
     try:
-        if process.stdout is None or process.stdin is None:
-            raise ToolError("Serena started without its input and output")
-        session = SerenaSession(process.stdout, process.stdin)
+        session = SerenaSession.from_process(process)
         await session.introduce()
         yield session
     finally:

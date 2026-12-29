@@ -12,11 +12,12 @@ from pathlib import Path
 from typing import Final
 
 from house_rules.constants import DIST_NAME, REFACTOR_EXTRA, TEXT_ENCODING
-from house_rules.jsonio import Node, NoFields, decode, encode
+from house_rules.jsonio import Message, Node, NoFields, decode
 from house_rules.refactor.wire import (
     Answer,
     Folder,
     Introduction,
+    Landmark,
     Method,
     Notification,
     OpenDocument,
@@ -77,12 +78,29 @@ class Pyrefly:
         self._asked = 0
         self._shown: set[Path] = set()
 
-    async def ask(self, method: Method, params: object) -> Node:
+    @classmethod
+    def from_process(cls, process: asyncio.subprocess.Process) -> Pyrefly:
+        """Wrap a Pyrefly that was just started.
+
+        Args:
+            process: The running program.
+
+        Returns:
+            The server.
+
+        Raises:
+            RefactorError: It started without pipes to talk through.
+        """
+        if process.stdout is None or process.stdin is None:
+            raise RefactorError("Pyrefly started without its input and output")
+        return cls(process.stdout, process.stdin)
+
+    async def ask(self, method: Method, params: Message) -> Node:
         """Ask one question and wait for its answer.
 
         Args:
             method: What to ask.
-            params: The question's dataclass.
+            params: The question's fields.
 
         Returns:
             The answer.
@@ -93,7 +111,7 @@ class Pyrefly:
         (answer,) = await self.ask_all(method, (params,))
         return answer
 
-    async def ask_all(self, method: Method, given: Sequence[object]) -> list[Node]:
+    async def ask_all(self, method: Method, given: Sequence[Message]) -> list[Node]:
         """Ask the same question about many things.
 
         It sends a batch before it reads the answers, which takes a fraction of
@@ -101,7 +119,7 @@ class Pyrefly:
 
         Args:
             method: What to ask.
-            given: Each question's dataclass.
+            given: Each question's fields.
 
         Returns:
             The answers, in the questions' order.
@@ -119,12 +137,12 @@ class Pyrefly:
                 raise RefactorError(f"Pyrefly gave no answer to {method}") from error
         return answers
 
-    async def _batch(self, method: Method, given: Sequence[object]) -> list[Node]:
+    async def _batch(self, method: Method, given: Sequence[Message]) -> list[Node]:
         """Send some questions, then read their answers.
 
         Args:
             method: What to ask.
-            given: Each question's dataclass.
+            given: Each question's fields.
 
         Returns:
             The answers, in the questions' order.
@@ -138,7 +156,8 @@ class Pyrefly:
             await self._send(Request(number, method, params))
         found: dict[int, Node] = {}
         while len(found) < len(numbers):
-            number, reply = await self._next_reply()
+            reply = await self._next_reply()
+            number = reply.at("id").number()
             if number not in numbers:
                 continue
             failure = reply.at("error")
@@ -172,39 +191,39 @@ class Pyrefly:
         document = OpenDocument(path.as_uri(), path.read_text(encoding=TEXT_ENCODING))
         await self._send(Notification(Method.DID_OPEN, Opened(document)))
 
-    async def open(self, path: Path, known: str) -> None:
+    async def open(self, known: Landmark) -> None:
         """Open a file, which starts the index, and wait until it is built.
 
         A question asked too early is answered from the open file alone, with no
         sign that anything is missing.
 
         Args:
-            path: The file.
-            known: A name the file defines, which the finished index must hold.
+            known: A name in the file, which the finished index must hold.
 
         Raises:
             RefactorError: The index never settled.
         """
-        await self.show(path)
+        await self.show(known.path)
         previous: tuple[Node, ...] = ()
         for _ in range(int(ANSWER_TIMEOUT_SECONDS / QUIET_SECONDS)):
             await asyncio.sleep(QUIET_SECONDS)
-            found = (await self.ask(Method.FIND_SYMBOL, SymbolSearch(known))).each()
+            answer = await self.ask(Method.FIND_SYMBOL, SymbolSearch(known.name))
+            found = answer.each()
             if found and found == previous:
                 return
             previous = found
-        raise RefactorError(f"Pyrefly never finished indexing {known}")
+        raise RefactorError(f"Pyrefly never finished indexing {known.name}")
 
-    async def _next_reply(self) -> tuple[int, Node]:
+    async def _next_reply(self) -> Node:
         """Read messages until one is an answer.
 
         Returns:
-            The question's id, and the message.
+            The answer, which carries its question's id.
         """
         while True:
             message = await self._read()
             if message.at("method").is_empty:
-                return message.at("id").number(), message
+                return message
             if not message.at("id").is_empty:
                 # It asks for settings, one per item. An empty object is the
                 # default.
@@ -212,16 +231,16 @@ class Pyrefly:
                 result = tuple(NoFields() for _ in items) or None
                 await self._send(Answer(message.at("id"), result))
 
-    async def _send(self, message: object) -> None:
+    async def _send(self, message: Message) -> None:
         """Write one message.
 
         Args:
-            message: Its dataclass.
+            message: The message.
 
         Raises:
             RefactorError: Pyrefly stopped reading.
         """
-        body = encode(message)
+        body = message.encode()
         try:
             self._questions.write(b"Content-Length: %d%s" % (len(body), _HEADER_END))
             self._questions.write(body)
@@ -277,9 +296,7 @@ async def running(root: Path) -> AsyncIterator[Pyrefly]:
         stderr=asyncio.subprocess.DEVNULL,
     )
     try:
-        if process.stdout is None or process.stdin is None:
-            raise RefactorError("Pyrefly started without its input and output")
-        server = Pyrefly(process.stdout, process.stdin)
+        server = Pyrefly.from_process(process)
         await server.introduce(root)
         yield server
     finally:

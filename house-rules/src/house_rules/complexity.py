@@ -37,6 +37,17 @@ class FunctionSize:
     length: int
     complexity: int
 
+    def is_above(self, limit: int) -> bool:
+        """Whether the function is too complex for a repo.
+
+        Args:
+            limit: The highest complexity the repo accepts.
+
+        Returns:
+            True when it is above that.
+        """
+        return self.complexity > limit
+
 
 def functions(module: ast.Module) -> tuple[FunctionSize, ...]:
     """Measure every function in a file.

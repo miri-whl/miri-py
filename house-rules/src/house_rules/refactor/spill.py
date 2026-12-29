@@ -146,6 +146,19 @@ def _borrowed(code: str) -> frozenset[str]:
 
 
 @dataclass(frozen=True)
+class Home:
+    """The function a use is in, told apart from one of the same name elsewhere.
+
+    Attributes:
+        path: The file.
+        function: The function, as `Class/method` for a method.
+    """
+
+    path: Path
+    function: str
+
+
+@dataclass(frozen=True)
 class Use:
     """One place outside a class that works something out from its field.
 
@@ -185,13 +198,13 @@ class Use:
         return _LOOKED_FOR.sub(_ANYTHING, asked)
 
     @property
-    def home(self) -> tuple[Path, str]:
-        """The function, told apart from one of the same name elsewhere.
+    def home(self) -> Home:
+        """The function it is in.
 
         Returns:
-            The file and the function.
+            The function, with its file.
         """
-        return self.path, self.function
+        return Home(self.path, self.function)
 
     def combines_fields(self) -> bool:
         """Whether it puts several of the class's fields together.
@@ -284,7 +297,7 @@ class Spill:
         Returns:
             How many functions write each, the most first.
         """
-        homes: dict[str, set[tuple[Path, str]]] = defaultdict(set)
+        homes: dict[str, set[Home]] = defaultdict(set)
         needed: dict[str, int] = {}
         for use in self.uses:
             if self._is_enum and use.asks_a_holder():
@@ -317,7 +330,7 @@ class Spill:
         return frozenset(use.calculation for use in self.uses if use.combines_fields())
 
     @cached_property
-    def absorbed(self) -> Mapping[tuple[Path, str], frozenset[str]]:
+    def absorbed(self) -> Mapping[Home, frozenset[str]]:
         """The functions that do much of the class's work.
 
         Returns:
@@ -326,7 +339,7 @@ class Spill:
         """
         if self._is_enum:
             return {}
-        fields: dict[tuple[Path, str], set[str]] = defaultdict(set)
+        fields: dict[Home, set[str]] = defaultdict(set)
         for use in self.uses:
             if use.could_move() and not (use.is_measure() or use.converts()):
                 fields[use.home].add(use.field)

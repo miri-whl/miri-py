@@ -35,8 +35,15 @@ from house_rules.refactor.spill import (
     Spill,
     Use,
 )
-from house_rules.refactor.wire import AtPosition, Document, Method, Position, Spot
-from house_rules.scan import run_patterns
+from house_rules.refactor.wire import (
+    AtPosition,
+    Document,
+    Landmark,
+    Method,
+    Position,
+    Spot,
+)
+from house_rules.scan import Area, run_patterns
 
 _PATTERNS: Final[Path] = Path(__file__).with_suffix(".yml")
 _SPACES: Final[re.Pattern[str]] = re.compile(r"\s+")
@@ -351,15 +358,13 @@ async def find_outside(settings: Settings) -> Outside:
         ScanError: ast-grep failed.
     """
     root = settings.root
-    regions = Regions(
-        root, run_patterns(_PATTERNS, root, settings.paths, settings.exclude)
-    )
+    regions = Regions(root, run_patterns(_PATTERNS, Area.from_settings(settings)))
     classes = regions.all(Pattern.CLASS)
     if not classes:
         return Outside((), {}, 0, 0, 0)
     reads = _reads(regions)
     async with running(root) as server:
-        await server.open(classes[0].path, classes[0].named(CLASS_NAME))
+        await server.open(Landmark(classes[0].path, classes[0].named(CLASS_NAME)))
         owners = _Owners(server)
         data = await _data_classes(regions, owners)
         answers = await owners.of([one.field for one in reads])

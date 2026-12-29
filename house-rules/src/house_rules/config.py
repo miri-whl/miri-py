@@ -59,6 +59,7 @@ from house_rules.constants import (
     HooksKey,
     SerenaKey,
 )
+from house_rules.jsonio import Node
 
 _KNOWN_KEYS: Final[frozenset[str]] = frozenset(ConfigKey)
 #: How a glob's wildcards read as a regular expression. `**/` may also match
@@ -308,14 +309,14 @@ def load_settings(root: Path) -> Settings:
     if not path.is_file():
         return Settings(root=root)
     try:
-        table = tomllib.loads(path.read_text(encoding=TEXT_ENCODING))
+        table = Node(tomllib.loads(path.read_text(encoding=TEXT_ENCODING)))
     except tomllib.TOMLDecodeError as error:
         raise ConfigError(f"{CONFIG_FILE}: {error}") from error
-    unknown = sorted(set(table) - _KNOWN_KEYS)
+    unknown = sorted(set(table.named()) - _KNOWN_KEYS)
     if unknown:
         raise ConfigError(f"{CONFIG_FILE}: unknown key(s) {', '.join(unknown)}")
     hooks = _table(table, ConfigKey.HOOKS)
-    paths = _strings(table.get(ConfigKey.PATHS, list(DEFAULT_PATHS)), ConfigKey.PATHS)
+    paths = _strings(table, ConfigKey.PATHS, DEFAULT_PATHS)
     for scanned in paths:
         if not (root / scanned).exists():
             raise ConfigError(
@@ -325,23 +326,21 @@ def load_settings(root: Path) -> Settings:
     return Settings(
         root=root,
         paths=paths,
-        exclude=_strings(table.get(ConfigKey.EXCLUDE, []), ConfigKey.EXCLUDE),
-        local_rules=_strings(
-            table.get(ConfigKey.LOCAL_RULES, []), ConfigKey.LOCAL_RULES
-        ),
-        off=frozenset(_strings(table.get(ConfigKey.OFF, []), ConfigKey.OFF)),
+        exclude=_strings(table, ConfigKey.EXCLUDE),
+        local_rules=_strings(table, ConfigKey.LOCAL_RULES),
+        off=frozenset(_strings(table, ConfigKey.OFF)),
         ceilings=_ceilings(_table(table, ConfigKey.CEILINGS)),
         exempt={
-            rule_id: _strings(value, f"{ConfigKey.EXEMPT}.{rule_id}")
-            for rule_id, value in _table(table, ConfigKey.EXEMPT).items()
+            rule_id: _texts(value, f"{ConfigKey.EXEMPT}.{rule_id}")
+            for rule_id, value in _table(table, ConfigKey.EXEMPT).named().items()
         },
-        stop_also=_strings(hooks.get(HooksKey.STOP_ALSO, []), HooksKey.STOP_ALSO),
+        stop_also=_strings(hooks, HooksKey.STOP_ALSO),
         known_call=_known_call(root, _table(table, ConfigKey.SERENA)),
         complexity=_threshold(table),
     )
 
 
-def _threshold(table: Mapping[str, object]) -> int | None:
+def _threshold(table: Node) -> int | None:
     """Read the `[complexity]` table.
 
     Args:
@@ -353,24 +352,21 @@ def _threshold(table: Mapping[str, object]) -> int | None:
     Raises:
         ConfigError: The table holds anything but a whole number of 1 or more.
     """
-    if ConfigKey.COMPLEXITY not in table:
+    if table.at(ConfigKey.COMPLEXITY).is_empty:
         return None
     given = _table(table, ConfigKey.COMPLEXITY)
-    threshold = given.get(ComplexityKey.THRESHOLD)
-    if (
-        set(given) == set(ComplexityKey)
-        and isinstance(threshold, int)
-        and _is_count(threshold)
-        and threshold
-    ):
-        return threshold
+    threshold = given.at(ComplexityKey.THRESHOLD)
+    if set(given.named()) == set(ComplexityKey) and threshold.is_count:
+        limit = threshold.number()
+        if limit > 0:
+            return limit
     raise ConfigError(
         f"{CONFIG_FILE}: [{ConfigKey.COMPLEXITY}] needs "
         f"{ComplexityKey.THRESHOLD} = <a whole number, 1 or more>, and nothing else"
     )
 
 
-def _known_call(root: Path, table: Mapping[str, object]) -> KnownCall | None:
+def _known_call(root: Path, table: Node) -> KnownCall | None:
     """Read the `[serena]` table.
 
     Args:
@@ -384,24 +380,35 @@ def _known_call(root: Path, table: Mapping[str, object]) -> KnownCall | None:
         ConfigError: A key is missing, unknown or not text, or a file it names
             doesn't exist.
     """
-    if not table:
+    given = table.named()
+    if not given:
         return None
-    if set(table) != set(SerenaKey):
+    if set(given) != set(SerenaKey):
         raise ConfigError(
             f"{CONFIG_FILE}: [{ConfigKey.SERENA}] needs {', '.join(SerenaKey)}, "
             "and nothing else"
         )
-    method, file, caller = _strings([table[key] for key in SerenaKey], ConfigKey.SERENA)
-    missing = [path for path in (file, caller) if not (root / path).is_file()]
+    if not all(value.is_text for value in given.values()):
+        raise ConfigError(
+            f"{CONFIG_FILE}: {ConfigKey.SERENA} must be a list of strings"
+        )
+    known = KnownCall(
+        method=given[SerenaKey.METHOD].text(),
+        file=given[SerenaKey.FILE].text(),
+        caller=given[SerenaKey.CALLER].text(),
+    )
+    missing = [
+        path for path in (known.file, known.caller) if not (root / path).is_file()
+    ]
     if missing:
         raise ConfigError(
             f"{CONFIG_FILE}: [{ConfigKey.SERENA}] names {missing[0]}, "
             "which does not exist"
         )
-    return KnownCall(method=method, file=file, caller=caller)
+    return known
 
 
-def _table(table: Mapping[str, object], key: str) -> Mapping[str, object]:
+def _table(table: Node, key: str) -> Node:
     """Read a sub-table, empty when it's missing.
 
     Args:
@@ -414,13 +421,31 @@ def _table(table: Mapping[str, object], key: str) -> Mapping[str, object]:
     Raises:
         ConfigError: The key holds something other than a table.
     """
-    value = table.get(key, {})
-    if not isinstance(value, dict):
-        raise ConfigError(f"{CONFIG_FILE}: [{key}] must be a table")
-    return value
+    found = table.at(key)
+    if found.is_empty or found.is_object:
+        return found
+    raise ConfigError(f"{CONFIG_FILE}: [{key}] must be a table")
 
 
-def _strings(value: object, key: str) -> tuple[str, ...]:
+def _strings(table: Node, key: str, default: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """Read a key that holds a list of strings.
+
+    Args:
+        table: The table it is in.
+        key: The key.
+        default: What a table without the key means.
+
+    Returns:
+        The strings, in order.
+
+    Raises:
+        ConfigError: The value isn't a list of strings.
+    """
+    value = table.at(key)
+    return default if value.is_empty else _texts(value, key)
+
+
+def _texts(value: Node, key: str) -> tuple[str, ...]:
     """Read a list of strings.
 
     Args:
@@ -433,12 +458,13 @@ def _strings(value: object, key: str) -> tuple[str, ...]:
     Raises:
         ConfigError: The value isn't a list of strings.
     """
-    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+    items = value.each()
+    if not value.is_list or not all(item.is_text for item in items):
         raise ConfigError(f"{CONFIG_FILE}: {key} must be a list of strings")
-    return tuple(str(item) for item in value)
+    return tuple(item.text() for item in items)
 
 
-def _ceilings(table: Mapping[str, object]) -> dict[str, Ceiling]:
+def _ceilings(table: Node) -> dict[str, Ceiling]:
     """Read the `[ceilings]` table.
 
     Args:
@@ -451,31 +477,19 @@ def _ceilings(table: Mapping[str, object]) -> dict[str, Ceiling]:
         ConfigError: An entry isn't `{ count = <int>, revision = <int> }`.
     """
     ceilings: dict[str, Ceiling] = {}
-    for rule_id, entry in table.items():
-        if not isinstance(entry, dict) or set(entry) != set(CeilingKey):
+    for rule_id, entry in table.named().items():
+        if set(entry.named()) != set(CeilingKey):
             raise ConfigError(
                 f"{CONFIG_FILE}: ceilings.{rule_id} must be "
                 f"{{ {CeilingKey.COUNT} = <n>, {CeilingKey.REVISION} = <n> }}"
             )
-        count, revision = entry[CeilingKey.COUNT], entry[CeilingKey.REVISION]
-        if not _is_count(count) or not _is_count(revision):
+        count, revision = entry.at(CeilingKey.COUNT), entry.at(CeilingKey.REVISION)
+        if not count.is_count or not revision.is_count:
             raise ConfigError(
                 f"{CONFIG_FILE}: ceilings.{rule_id} needs whole numbers, 0 or more"
             )
-        ceilings[rule_id] = Ceiling(count=count, revision=revision)
+        ceilings[rule_id] = Ceiling(count=count.number(), revision=revision.number())
     return ceilings
-
-
-def _is_count(value: object) -> bool:
-    """Whether a parsed value is a whole number of zero or more.
-
-    Args:
-        value: The parsed value.
-
-    Returns:
-        True for an int that isn't a bool and isn't negative.
-    """
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
 def update_ceilings(path: Path, updates: Mapping[str, Ceiling]) -> None:
@@ -509,8 +523,7 @@ def update_ceilings(path: Path, updates: Mapping[str, Ceiling]) -> None:
     lines = _rewrite_table(lines, header, updates)
     rewritten = "\n".join(lines) + "\n"
     try:
-        written = tomllib.loads(rewritten).get(ConfigKey.CEILINGS, {})
-        readback = _ceilings(written)
+        readback = _ceilings(Node(tomllib.loads(rewritten)).at(ConfigKey.CEILINGS))
     except (tomllib.TOMLDecodeError, ConfigError) as error:
         raise ConfigError(
             f"{CONFIG_FILE}: rewriting [{ConfigKey.CEILINGS}] failed: {error}"

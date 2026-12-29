@@ -37,6 +37,7 @@ COMPLEX_FUNCTION: Final[str] = "complex-function"
 #: `docs/rules/<id>.md` and `docs/rules/<id>.svg`.
 DOCS_DIR: Final[str] = "docs"
 PAGE_SUFFIX: Final[str] = ".md"
+PYTHON_SUFFIX: Final[str] = ".py"
 DRAWING_SUFFIX: Final[str] = ".svg"
 #: What a rule id may hold, so an id can't name a path outside the folders.
 RULE_ID_PATTERN: Final[str] = r"[A-Za-z0-9][A-Za-z0-9_-]*"
@@ -227,6 +228,16 @@ class Verdict(StrEnum):
     NO_CEILING = "no-ceiling"
     STALE = "stale-revision"
     OFF = "off"
+
+    @property
+    def fails(self) -> bool:
+        """Whether it fails the check.
+
+        Returns:
+            True for a count over its ceiling, and for a ceiling that is missing
+            or was counted at another revision.
+        """
+        return self in (Verdict.OVER, Verdict.NO_CEILING, Verdict.STALE)
 
 
 class AnnotationLevel(StrEnum):

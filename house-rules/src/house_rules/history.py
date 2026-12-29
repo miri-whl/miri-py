@@ -15,9 +15,10 @@ from __future__ import annotations
 import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Final, TypeAlias
+from typing import Final
 
 from house_rules.catalog import RuleSet
 from house_rules.config import Settings
@@ -38,8 +39,58 @@ _REV_PARSE: Final[tuple[str, ...]] = (
 #: `git show <commit>:./<path>` reads the path from the working folder.
 _FROM_HERE: Final[str] = ":./"
 
-#: Where a finding sits: rule, matched code, line and column.
-_Place: TypeAlias = tuple[str, str, int | None, int]
+
+@dataclass(frozen=True)
+class _Code:
+    """What a finding matched, wherever it sits.
+
+    Attributes:
+        rule_id: The rule.
+        text: The matched code.
+    """
+
+    rule_id: str
+    text: str
+
+    @classmethod
+    def from_finding(cls, finding: Finding) -> _Code:
+        """What one finding matched.
+
+        Args:
+            finding: The finding.
+
+        Returns:
+            Its rule and code.
+        """
+        return cls(finding.rule_id, finding.text)
+
+
+@dataclass(frozen=True)
+class _Place:
+    """Where a finding sits.
+
+    Attributes:
+        code: What it matched.
+        line: Its line in the other copy; None when that copy lacks the line.
+        column: Its column.
+    """
+
+    code: _Code
+    line: int | None
+    column: int
+
+    @classmethod
+    def from_finding(cls, finding: Finding, line: int | None) -> _Place:
+        """Where one finding sits.
+
+        Args:
+            finding: The finding.
+            line: Its line in the other copy, if that copy has it.
+
+        Returns:
+            Its place.
+        """
+        return cls(_Code.from_finding(finding), line, finding.column)
 
 
 class GitError(Exception):
@@ -145,27 +196,20 @@ def new_findings(
         The new findings, in the order of `now`.
     """
     traced = _traced_lines(before_text, now_text)
-    unmatched: Counter[_Place] = Counter(
-        (f.rule_id, f.text, f.line, f.column) for f in before
-    )
+    unmatched = Counter(_Place.from_finding(f, f.line) for f in before)
     rest: list[Finding] = []
     for finding in now:
-        place = (
-            finding.rule_id,
-            finding.text,
-            traced.get(finding.line),
-            finding.column,
-        )
+        place = _Place.from_finding(finding, traced.get(finding.line))
         if unmatched[place] > 0:
             unmatched[place] -= 1
             continue
         rest.append(finding)
-    spare: Counter[tuple[str, str]] = Counter()
-    for (rule_id, text, _, _), left in unmatched.items():
-        spare[(rule_id, text)] += left
+    spare: Counter[_Code] = Counter()
+    for place, left in unmatched.items():
+        spare[place.code] += left
     new: list[Finding] = []
     for finding in rest:
-        code = (finding.rule_id, finding.text)
+        code = _Code.from_finding(finding)
         if spare[code] > 0:
             spare[code] -= 1
             continue

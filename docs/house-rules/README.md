@@ -12,7 +12,7 @@ no link here, or a page here is a copy instead of a link.
 | [getting-started](../../house-rules/src/house_rules/docs/getting-started.md) | install it in a repo and run the first check |
 | [commands](../../house-rules/src/house_rules/docs/commands.md) | look up each command and its flags |
 | [configuration](../../house-rules/src/house_rules/docs/configuration.md) | set ceilings, paths and local rules in `house-rules.toml` |
-| [rules](../../house-rules/src/house_rules/docs/rules.md) | see the nine shipped rules, with a page for each |
+| [rules](../../house-rules/src/house_rules/docs/rules.md) | see the ten shipped rules, with a page for each |
 | [local-rules](../../house-rules/src/house_rules/docs/local-rules.md) | write a rule that only one repo needs, in `.house-rules/` |
 | [ignore-comments](../../house-rules/src/house_rules/docs/ignore-comments.md) | mark a site that breaks a rule on purpose |
 | [claude-code-hooks](../../house-rules/src/house_rules/docs/claude-code-hooks.md) | check each file as Claude Code edits it, and list new findings when it stops |
@@ -38,6 +38,7 @@ the rule finds, why it exists and how to fix a finding, with a drawing of the ca
 | [enum-no-str-alias](../../house-rules/src/house_rules/docs/rules/enum-no-str-alias.md) | a `str` constant set to an enum member |
 | [nested-if-in-loop](../../house-rules/src/house_rules/docs/rules/nested-if-in-loop.md) | an `if` three deep inside a loop |
 | [record-spill](../../house-rules/src/house_rules/docs/rules/record-spill.md) | a call that passes two or more fields of one object as separate arguments |
+| [tuple-record](../../house-rules/src/house_rules/docs/rules/tuple-record.md) | a tuple type with two or more places, such as `tuple[int, str]` |
 | [state-compare](../../house-rules/src/house_rules/docs/rules/state-compare.md) | a `status`, `state` or `phase` compared with an enum member from outside its holder |
 | [state-write](../../house-rules/src/house_rules/docs/rules/state-write.md) | a `status`, `state` or `phase` set from outside its holder |
 

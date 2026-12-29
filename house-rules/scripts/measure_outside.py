@@ -25,8 +25,7 @@ from house_rules.refactor.outside import Outside, find_outside
 from house_rules.refactor.spill import Grade, Spill
 
 VERDICTS: Final[Path] = Path(__file__).with_name("outside-verdicts.txt")
-#: This package's own source, which the repo's settings leave out. The rules were
-#: tuned on the rest, so its score is the better guide to code they never saw.
+#: This package's own source, scored apart from the rest of what the repo scans.
 OWN_SOURCE: Final[str] = "house-rules/src"
 _COMMENT: Final[str] = "#"
 _PLACES: Final[int] = 6
@@ -186,7 +185,8 @@ def main() -> None:
     options = parser.parse_args()
     settings = load_settings(find_root(Path.cwd()))
     verdicts = Verdict.read_all(VERDICTS)
-    for paths in (settings.paths, (OWN_SOURCE,)):
+    others = tuple(one for one in settings.paths if not one.startswith(OWN_SOURCE))
+    for paths in (others, (OWN_SOURCE,)):
         found = asyncio.run(find_outside(replace(settings, paths=paths)))
         listed = _by_key(settings.root, found)
         read = {key: one for key, one in verdicts.items() if key.startswith(paths)}

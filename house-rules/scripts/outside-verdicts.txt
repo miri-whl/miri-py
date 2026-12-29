@@ -215,14 +215,14 @@ fine src/miri_py/features/score/engine/receipt.py:ReceiptBinding compared with t
 fine src/miri_py/features/score/service/execution.py:ExecutionPlan printing
 fine src/miri_py/features/score/service/score.py:GateResult one condition of the caller's
 fine src/miri_py/features/validate/engine/reporting.py:ReportFormat one function picks its path
-real house-rules/src/house_rules/refactor/names.py:Definition the class a method is on, worked out in two functions
-real house-rules/src/house_rules/check.py:RuleRow is it under its ceiling, from three fields
-real house-rules/src/house_rules/refactor/mentions.py:ImportedName does it bring this word in, from three fields
-real house-rules/src/house_rules/refactor/unused.py:Listed is it dead, asked in two functions
-real house-rules/src/house_rules/refactor/mentions.py:WordIndex is a file live code, from two fields
-real house-rules/src/house_rules/hooks.py:HookInput the file's full path, from two fields
-real house-rules/src/house_rules/refactor/unused.py:_Evidence every place, from two fields
-real house-rules/src/house_rules/complexity.py:FunctionSize is it over a limit, asked in two functions
+fine house-rules/src/house_rules/refactor/names.py:Definition its questions moved onto it on 2026-12-29
+fine house-rules/src/house_rules/check.py:RuleRow its questions moved onto it on 2026-12-29
+fine house-rules/src/house_rules/refactor/mentions.py:ImportedName its questions moved onto it on 2026-12-29
+fine house-rules/src/house_rules/refactor/unused.py:Listed its questions moved onto it on 2026-12-29
+fine house-rules/src/house_rules/refactor/mentions.py:WordIndex its questions moved onto it on 2026-12-29
+fine house-rules/src/house_rules/hooks.py:HookInput its questions moved onto it on 2026-12-29
+fine house-rules/src/house_rules/refactor/unused.py:_Evidence its questions moved onto it on 2026-12-29
+fine house-rules/src/house_rules/complexity.py:FunctionSize its questions moved onto it on 2026-12-29
 fine house-rules/src/house_rules/scan.py:Finding another class is built from it, and a lookup by rule
 fine house-rules/src/house_rules/refactor/names.py:Kind the question belongs to Definition
 fine house-rules/src/house_rules/refactor/mentions.py:Mention each condition is the caller's
@@ -256,3 +256,6 @@ fine house-rules/src/house_rules/constants.py:Verdict each caller picks its own 
 fine house-rules/src/house_rules/refactor/lineage.py:_Chain one count
 fine house-rules/src/house_rules/refactor/actions.py:_Kin lookups
 fine house-rules/src/house_rules/refactor/wire.py:Position single comparisons of several callers
+fine house-rules/src/house_rules/refactor/mentions.py:WordPlace each caller compares it with its own
+fine house-rules/src/house_rules/refactor/unused.py:_Defined two counts of one caller
+fine house-rules/src/house_rules/scan.py:AstGrepRun one condition of the caller's

@@ -25,12 +25,13 @@ from house_rules.refactor.source import (
     parse,
     position_of_node,
 )
-from house_rules.refactor.wire import Position, Spot
+from house_rules.refactor.wire import Landmark, Position, Spot
 
 _Function: TypeAlias = ast.FunctionDef | ast.AsyncFunctionDef
 _Block: TypeAlias = ast.If | ast.Try | ast.TryStar | ast.With
 
 _PRIVATE: Final[str] = "_"
+_CALL: Final[str] = "("
 _DUNDER: Final[re.Pattern[str]] = re.compile(r"__\w+__")
 _CONSTANT: Final[re.Pattern[str]] = re.compile(r"_*[A-Z][A-Z0-9_]*")
 #: Methods a visitor's base class calls by building their names.
@@ -137,6 +138,84 @@ class Definition:
         return self.positions[0].line + 1
 
     @property
+    def class_name(self) -> str:
+        """The class it is written in.
+
+        Returns:
+            The class's name; empty for a name that stands on its own.
+        """
+        return self.name.rpartition(NAME_SEPARATOR)[0]
+
+    @property
+    def is_judged(self) -> bool:
+        """Whether the scan has to conclude something about it.
+
+        Returns:
+            False for a name with an excuse.
+        """
+        return self.excuse is None
+
+    @property
+    def is_class(self) -> bool:
+        """Whether it is a class.
+
+        Returns:
+            True when it is.
+        """
+        return self.kind is Kind.CLASS
+
+    @property
+    def is_method(self) -> bool:
+        """Whether it is a method.
+
+        Returns:
+            True when it is, for a property too.
+        """
+        return self.kind is Kind.METHOD
+
+    @property
+    def is_constant(self) -> bool:
+        """Whether it is a constant.
+
+        Returns:
+            True when it is.
+        """
+        return self.kind is Kind.CONSTANT
+
+    def owns(self, other: Definition) -> bool:
+        """Whether it is a class that another definition is written in.
+
+        Args:
+            other: The other definition.
+
+        Returns:
+            True for its methods, and for what a class inside it holds.
+        """
+        if not self.is_class or other.path != self.path:
+            return False
+        return other.name.startswith(f"{self.name}{NAME_SEPARATOR}")
+
+    def is_only_defined(self, places: int) -> bool:
+        """Whether nothing but the definition itself writes the name.
+
+        Args:
+            places: How many places in the repo write it.
+
+        Returns:
+            True when they are all its own.
+        """
+        return places == len(self.positions)
+
+    @property
+    def landmark(self) -> Landmark:
+        """The name as Pyrefly's finished index must hold it.
+
+        Returns:
+            The file and the name.
+        """
+        return Landmark(self.path, self.word)
+
+    @property
     def is_private(self) -> bool:
         """Whether an underscore marks it, or a class it belongs to, as private.
 
@@ -159,6 +238,19 @@ class Definition:
         inside = any(spot.line in extent for extent in self.extents)
         return spot.path == self.path and inside
 
+    def is_used_by(self, text: str, end: int) -> bool:
+        """Whether a place that writes the name uses it.
+
+        Args:
+            text: The file's text.
+            end: Where the name ends in it.
+
+        Returns:
+            True for any name but a function that isn't called there: a local
+            variable often has a function's name.
+        """
+        return self.kind is not Kind.FUNCTION or text.startswith(_CALL, end)
+
     def joined(self, other: Definition) -> Definition:
         """This definition and a second writing of the same name.
 
@@ -176,6 +268,31 @@ class Definition:
             (*self.extents, *other.extents),
             self.excuse or other.excuse,
         )
+
+
+class Classes:
+    """The classes some files define, each found by its file and name."""
+
+    def __init__(self, defined: Iterable[Definition]) -> None:
+        """Keep the classes.
+
+        Args:
+            defined: Every name the files define.
+        """
+        self._found = {(one.path, one.name): one for one in defined if one.is_class}
+
+    def owner_of(self, one: Definition) -> Definition | None:
+        """The class a method is written in.
+
+        Args:
+            one: The method.
+
+        Returns:
+            Its class, or None for a name that isn't a method.
+        """
+        if not one.is_method:
+            return None
+        return self._found.get((one.path, one.class_name))
 
 
 def is_test(path: PurePath, source: str) -> bool:

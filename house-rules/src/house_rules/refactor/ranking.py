@@ -18,12 +18,11 @@ from house_rules.catalog import load_rule_set
 from house_rules.check import RuleRow, rule_rows
 from house_rules.complexity import FunctionSize, functions
 from house_rules.config import Settings
-from house_rules.constants import COMPLEX_FUNCTION
+from house_rules.constants import COMPLEX_FUNCTION, PYTHON_SUFFIX
 from house_rules.jsonio import ToolError
 from house_rules.refactor.git import repo_files
-from house_rules.refactor.mentions import PYTHON_SUFFIX
 from house_rules.refactor.source import lines, parse, read
-from house_rules.refactor.unused import DEAD, Scan
+from house_rules.refactor.unused import Scan
 from house_rules.refactor.wire import RefactorError
 from house_rules.scan import Finding, ScanError, scan_repo
 
@@ -247,7 +246,7 @@ def _above(sizes: Iterable[FunctionSize], limit: int) -> tuple[FunctionSize, ...
     Returns:
         Those above it, the worst first.
     """
-    above = (one for one in sizes if one.complexity > limit)
+    above = (one for one in sizes if one.is_above(limit))
     return tuple(sorted(above, key=lambda one: (-one.complexity, one.line)))
 
 
@@ -267,7 +266,7 @@ def _unused_by_file(
     """
     names: dict[str, list[str]] = defaultdict(list)
     for one in scan.listed if scan else ():
-        if one.standing not in DEAD:
+        if not one.standing.is_dead:
             continue
         path = one.definition.path.relative_to(settings.root)
         names[path.as_posix()].append(one.definition.name)

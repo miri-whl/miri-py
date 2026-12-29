@@ -10,27 +10,27 @@ as text and Pyrefly reads none of them.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
 from house_rules.config import Settings
+from house_rules.constants import PYTHON_SUFFIX
 from house_rules.refactor.git import repo_files
 from house_rules.refactor.glance import Glance
 from house_rules.refactor.lineage import Lineage
-from house_rules.refactor.mentions import PYTHON_SUFFIX, Form, Mention, WordIndex
+from house_rules.refactor.mentions import Form, Mention, WordIndex
 from house_rules.refactor.names import (
     PROTOCOL,
     Definition,
     Excuse,
-    Kind,
     definitions,
     is_test,
 )
 from house_rules.refactor.server import Pyrefly, running
-from house_rules.refactor.source import NAME_SEPARATOR, read
+from house_rules.refactor.source import read
 from house_rules.refactor.wire import (
     AtPosition,
     Document,
@@ -52,15 +52,27 @@ class Standing(StrEnum):
     TEXT = "named-as-text"
     PASSING = "named-in-passing"
 
+    @property
+    def is_dead(self) -> bool:
+        """Whether no code uses the name, so what it uses may go too.
+
+        Returns:
+            True when none does, not even a test.
+        """
+        return self in (Standing.UNUSED, Standing.SAME_NAME, Standing.FOLLOWS)
+
+    @property
+    def covers_members(self) -> bool:
+        """Whether a class with this standing speaks for everything in it.
+
+        Returns:
+            True unless something written as text may use a part of it.
+        """
+        return self.is_dead or self in (Standing.TESTS, Standing.EXPORTED)
+
 
 #: How a place writes a name that nothing runs.
 _PASSING: Final[frozenset[Form]] = frozenset({Form.PROSE, Form.EXCLUDED})
-#: The standings that say no code uses the name, so what it uses may go too.
-DEAD: Final[frozenset[Standing]] = frozenset(
-    {Standing.UNUSED, Standing.SAME_NAME, Standing.FOLLOWS}
-)
-#: The standings that cover a class with everything in it.
-_WHOLE_CLASS: Final[frozenset[Standing]] = DEAD | {Standing.TESTS, Standing.EXPORTED}
 
 
 @dataclass(frozen=True)
@@ -76,6 +88,17 @@ class Listed:
     definition: Definition
     standing: Standing
     mentions: tuple[Mention, ...] = ()
+
+    def covers(self, other: Listed) -> bool:
+        """Whether this entry already speaks for another.
+
+        Args:
+            other: The other name.
+
+        Returns:
+            True for a class and what it holds: that stands or goes with it.
+        """
+        return self.standing.covers_members and self.definition.owns(other.definition)
 
 
 @dataclass(frozen=True)
@@ -115,6 +138,42 @@ class _Evidence:
     imports: frozenset[Spot] = frozenset()
     others: tuple[Mention, ...] = ()
     shares_name: bool = False
+
+    def explains(self, spot: Spot) -> bool:
+        """Whether a place that writes the name is accounted for.
+
+        Args:
+            spot: The place.
+
+        Returns:
+            True for a use, an import, and the definition's own lines.
+        """
+        return spot in self.uses or spot in self.imports or self.definition.holds(spot)
+
+    def uses_outside(self, others: Iterable[Definition]) -> frozenset[Spot]:
+        """The uses that some definitions don't hold.
+
+        Args:
+            others: The definitions.
+
+        Returns:
+            The rest of its uses.
+        """
+        dead = tuple(others)
+        return frozenset(
+            spot for spot in self.uses if not any(one.holds(spot) for one in dead)
+        )
+
+    def imports_outside(self, files: Collection[Path]) -> frozenset[Spot]:
+        """The imports that some files don't hold.
+
+        Args:
+            files: The files.
+
+        Returns:
+            The rest of its imports.
+        """
+        return frozenset(spot for spot in self.imports if spot.path not in files)
 
 
 class _Judge:
@@ -164,7 +223,7 @@ class _Judge:
         spots = frozenset(s for s in found if not one.holds(s))
         imports = frozenset(spot for spot in spots if self._only_imports(spot, one))
         known = _Evidence(one, spots - imports, imports)
-        if not all(map(self.is_in_tests, known.uses)):
+        if not all(map(self._index.is_in_tests, known.uses)):
             return known
         return await self.with_mentions(known)
 
@@ -183,8 +242,7 @@ class _Judge:
         rest = [
             mention
             for mention in self._index.mentions(one.word)
-            if mention.spot not in known.uses | known.imports
-            and not one.holds(mention.spot)
+            if not known.explains(mention.spot)
         ]
         code = [mention for mention in rest if mention.form is Form.CODE]
         others = [
@@ -197,11 +255,10 @@ class _Judge:
         own = {Spot(one.path, position) for position in one.positions}
         unclear = [one for one in code if not self._meanings[one.spot]]
         missed = {m.spot for m in code if not own.isdisjoint(self._meanings[m.spot])}
-        return _Evidence(
-            one,
-            known.uses | missed,
-            known.imports,
-            (*unclear, *others),
+        return replace(
+            known,
+            uses=known.uses | missed,
+            others=(*unclear, *others),
             shares_name=len(rest) > len(unclear) + len(others) + len(missed),
         )
 
@@ -255,21 +312,10 @@ class _Judge:
             True when the text of one of them holds the word.
         """
         return any(
-            other.holds(Spot(other.path, place))
+            other.holds(place.spot)
             for other in others
-            for _, place in self._index.placed(other.path, one.word)
+            for place in self._index.placed(other.path, one.word)
         )
-
-    def is_in_tests(self, spot: Spot) -> bool:
-        """Whether a place is in a test file.
-
-        Args:
-            spot: The place.
-
-        Returns:
-            True when it is.
-        """
-        return spot.path in self._index.tests
 
     def verdict(
         self, known: _Evidence, ignoring: Iterable[Definition] = ()
@@ -283,23 +329,22 @@ class _Judge:
         Returns:
             The name as the scan lists it, or None when something uses it.
         """
-        dead = tuple(ignoring)
-        uses = {spot for spot in known.uses if not any(one.holds(spot) for one in dead)}
-        if not all(map(self.is_in_tests, uses)):
+        uses = known.uses_outside(ignoring)
+        if not all(map(self._index.is_in_tests, uses)):
             return None
-        tested = frozenset(uses) | {s for s in known.imports if self.is_in_tests(s)}
+        tested = uses | {s for s in known.imports if self._index.is_in_tests(s)}
         emptied = {spot.path for spot in known.uses - uses}
-        exports = {s for s in known.imports - tested if s.path not in emptied}
+        exports = known.imports_outside(emptied) - tested
         prose = [one for one in known.others if one.form in _PASSING]
         exported = [one for one in known.others if one.form is Form.EXPORT]
         text = [
             one
             for one in known.others
             if one.form in (Form.CODE, Form.BINDING)
-            and not (tested and self.is_in_tests(one.spot))
+            and not (tested and self._index.is_in_tests(one.spot))
         ]
         listed = known.definition
-        text.sort(key=lambda one: self.is_in_tests(one.spot))
+        text.sort(key=lambda one: self._index.is_in_tests(one.spot))
         if text:
             return Listed(listed, Standing.TEXT, (*text, *prose))
         if tested:
@@ -342,25 +387,23 @@ async def find_unused(settings: Settings, paths: Iterable[Path] = ()) -> Scan:
         RefactorError: git or Pyrefly failed.
     """
     given = tuple(paths) or tuple(settings.root / one for one in settings.paths)
-    defined, unread = _defined(settings, given)
-    judged = [one for one in defined if one.excuse is None]
-    excused = Counter(one.excuse for one in defined if one.excuse is not None)
+    defined = _Defined.read(settings, given)
+    judged, excused = defined.judged(), defined.excused()
     if not judged:
-        return Scan((), len(defined), 0, excused, unread)
+        return Scan((), len(defined.names), 0, excused, defined.unread)
     index = WordIndex.build(settings, {PROTOCOL, *(one.word for one in judged)})
     async with running(settings.root) as server:
-        first = next(
-            (one for one in judged if one.kind is not Kind.CONSTANT), judged[0]
-        )
-        await server.open(first.path, first.word)
+        first = next((one for one in judged if not one.is_constant), judged[0])
+        await server.open(first.landmark)
         for path in sorted({one.path for one in judged}):
             await server.show(path)
-        judge, glance = _Judge(index, server), Glance(defined, index)
-        lineage = Lineage(defined, index, server)
-        alone = [one for one in judged if index.count(one.word) == len(one.positions)]
-        shared = [one for one in judged if index.count(one.word) > len(one.positions)]
+        judge, glance = _Judge(index, server), Glance(defined.names, index)
+        lineage = Lineage(defined.names, index, server)
+        alone = [one for one in judged if one.is_only_defined(index.count(one.word))]
+        settled = frozenset(alone)
+        shared = [one for one in judged if one not in settled]
         in_use = [one for one in shared if glance.is_used(one)]
-        settled = frozenset(in_use)
+        settled |= frozenset(in_use)
         asked = [one for one in shared if one not in settled]
         known = [_Evidence(one) for one in alone]
         known += await judge.evidence(asked)
@@ -377,42 +420,69 @@ async def find_unused(settings: Settings, paths: Iterable[Path] = ()) -> Scan:
         listed += await _followers(judge, lineage, known, listed, in_use)
     return Scan(
         listed=_without_members(listed),
-        defined=len(defined),
+        defined=len(defined.names),
         asked=len(asked),
         excused=excused,
-        unread=unread,
+        unread=defined.unread,
     )
 
 
-def _defined(
-    settings: Settings, given: tuple[Path, ...]
-) -> tuple[tuple[Definition, ...], tuple[Path, ...]]:
-    """Read the names some files define.
+@dataclass(frozen=True)
+class _Defined:
+    """What some files define.
 
-    Args:
-        settings: The repo's settings, for the files it excludes.
-        given: The files and folders to read.
-
-    Returns:
-        The names, and the files Python can't parse.
-
-    Raises:
-        RefactorError: git failed.
+    Attributes:
+        names: The names.
+        unread: The files Python can't parse.
     """
-    found: list[Definition] = []
-    unread: list[Path] = []
-    for path in repo_files(settings):
-        inside = path.relative_to(settings.root)
-        if path.suffix != PYTHON_SUFFIX or settings.is_excluded(inside.as_posix()):
-            continue
-        if not any(path.is_relative_to(one) for one in given):
-            continue
-        try:
-            source = read(path)
-            found += definitions(path, source, is_test(inside, source))
-        except (RefactorError, ValueError):
-            unread.append(path)
-    return tuple(found), tuple(unread)
+
+    names: tuple[Definition, ...]
+    unread: tuple[Path, ...]
+
+    @classmethod
+    def read(cls, settings: Settings, given: tuple[Path, ...]) -> _Defined:
+        """Read the names some files define.
+
+        Args:
+            settings: The repo's settings, for the files it excludes.
+            given: The files and folders to read.
+
+        Returns:
+            The names, and the files that don't parse.
+
+        Raises:
+            RefactorError: git failed.
+        """
+        found: list[Definition] = []
+        unread: list[Path] = []
+        for path in repo_files(settings):
+            inside = path.relative_to(settings.root)
+            if path.suffix != PYTHON_SUFFIX or settings.is_excluded(inside.as_posix()):
+                continue
+            if not any(path.is_relative_to(one) for one in given):
+                continue
+            try:
+                source = read(path)
+                found += definitions(path, source, is_test(inside, source))
+            except (RefactorError, ValueError):
+                unread.append(path)
+        return cls(tuple(found), tuple(unread))
+
+    def judged(self) -> list[Definition]:
+        """The names the scan judges.
+
+        Returns:
+            Those without an excuse.
+        """
+        return [one for one in self.names if one.is_judged]
+
+    def excused(self) -> Counter[Excuse]:
+        """How many names the scan leaves out.
+
+        Returns:
+            The number for each reason.
+        """
+        return Counter(one.excuse for one in self.names if one.excuse is not None)
 
 
 async def _followers(
@@ -437,7 +507,7 @@ async def _followers(
     """
     done = {one.definition for one in listed}
     evidence, waiting = list(known), list(in_use)
-    dead = [one.definition for one in listed if one.standing in DEAD]
+    dead = [one.definition for one in listed if one.standing.is_dead]
     found: list[Listed] = []
     fresh = dead
     while fresh:
@@ -472,22 +542,11 @@ def _without_members(listed: Iterable[Listed]) -> tuple[Listed, ...]:
         The rest, by standing, then private names first, then place.
     """
     kept = tuple(listed)
-    whole = {
-        (one.definition.path, f"{one.definition.name}{NAME_SEPARATOR}")
-        for one in kept
-        if one.definition.kind is Kind.CLASS and one.standing in _WHOLE_CLASS
-    }
+    classes = [one for one in kept if one.definition.is_class]
     order = list(Standing)
     return tuple(
         sorted(
-            (
-                one
-                for one in kept
-                if not any(
-                    one.definition.path == path and one.definition.name.startswith(name)
-                    for path, name in whole
-                )
-            ),
+            (one for one in kept if not any(whole.covers(one) for whole in classes)),
             key=lambda one: (
                 order.index(one.standing),
                 not one.definition.is_private,
