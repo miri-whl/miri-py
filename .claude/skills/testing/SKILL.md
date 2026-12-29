@@ -53,7 +53,7 @@ poetry run pytest tests/unit/path/test_x.py::TestClass::test_method -xvs
 
 ### Coverage
 
-- Target 80%+ overall (`make test-coverage` enforces `--cov-fail-under=80`), 90%+ for core modules (`core/`, `linter/scoring/`, `builders/`).
+- Target 80%+ overall (`make test-coverage` enforces `--cov-fail-under=80`), 90%+ for core modules (`core/`, `features/score/engine/`, `features/generate/engine/builders/`).
 - Coverage output goes to `.tmp/` — never the repo root.
 
 ### Structure: Arrange-Act-Assert

@@ -284,8 +284,8 @@ class RawOutput(StrEnum):
 
     The four integrations each copied their own, and the copies differ:
     twine names stdout `output` and drops stderr, and pyroma leaves
-    `error` empty. The keys reach the linter's published `LinterReport`,
-    so each tool keeps the shape it has always had; the member names it.
+    `error` empty. The keys reach the published `analyze-code` report, so
+    each tool keeps the shape it has always had; the member names it.
     """
 
     #: `stdout`, `stderr` and `returncode`, with stderr also as `error`:
@@ -298,12 +298,10 @@ class RawOutput(StrEnum):
 
 
 class ExternalToolResult(BaseModel):
-    """One external tool's result, as the linter records it.
+    """One external tool's result, as its integration records it.
 
     Distinct from `ToolOutcome`, which normalises a run for the
-    `analyze-code` report. This is the shape the linter's own layer
-    stores and the console renders, and it is published in a
-    `LinterReport` — so its field names are a contract.
+    `analyze-code` report and reads this one.
 
     `passed` is three-valued on purpose: True and False are verdicts,
     and None means the tool was available but did not run. The console

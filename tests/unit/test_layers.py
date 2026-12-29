@@ -312,13 +312,13 @@ class TestTheRules:
             ("app/mcp/server.py", "from ... import app\n", Layer.CLI),
             ("features/build/mcp.py", "from .cli import build\n", Layer.CLI),
             (
-                "linter/x.py",
+                "core/x.py",
                 "from ..features.score.service import score\n",
                 Layer.SERVICE,
             ),
             ("core/deep/y.py", "from ...app.cli import miri\n", Layer.CLI),
             ("core/mcp/x.py", "from ...app.mcp import TOOLS\n", Layer.SERVER),
-            ("linter/__init__.py", "from ..app import cli\n", Layer.CLI),
+            ("core/__init__.py", "from ..app import cli\n", Layer.CLI),
             ("core/z.py", "def f():\n    from miri_py.app import x\n", Layer.CLI),
             (
                 "features/doctor/engine/probes.py",
@@ -357,7 +357,7 @@ class TestTheRules:
             ("__main__.py", "from .app.cli import main\n"),
             (
                 "app/cli.py",
-                "from ..features.score.service import score\nfrom ..linter import x\n",
+                "from ..features.score.service import score\nfrom ..core import x\n",
             ),
             ("app/mcp/server.py", "from ...core.service import ServiceError\n"),
             ("app/mcp/tools.py", "from ...features.score import mcp as score\n"),
@@ -367,8 +367,8 @@ class TestTheRules:
                 "from . import score_wheel\nfrom ...core.mcp.confirm import CONFIRMER\n",
             ),
             ("features/score/service/run.py", "from ..engine import runner\n"),
-            ("linter/x.py", "from miri_framework.cli.output import ErrorCode\n"),
-            ("linter/x.py", "from ..features.validate import SchemaLoader\n"),
+            ("core/x.py", "from miri_framework.cli.output import ErrorCode\n"),
+            ("core/x.py", "from ..features.validate import SchemaLoader\n"),
             ("features/validate/__init__.py", "from .service import validate\n"),
         ],
     )

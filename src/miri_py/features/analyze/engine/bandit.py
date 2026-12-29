@@ -1,9 +1,4 @@
-"""What bandit reports, as `analyze-code` and the old linter read it.
-
-The two consumers parsed bandit's JSON two ways, and these records are
-where they agree. They lived with the old layered linter, which 0.14.0
-deletes, so they moved with `analyze-code`, which keeps using them.
-"""
+"""What bandit reports, as `analyze-code` reads it."""
 
 from __future__ import annotations
 
@@ -25,20 +20,8 @@ class BanditSeverity(StrEnum):
 class BanditIssue(BaseModel):
     """One bandit finding, parsed from the tool's JSON output.
 
-    There were two classes of this name — this one and a second in
-    `analyzers/findings/documents.py` — and both were live on one call
-    path: the security analyzer produced the other, `SecurityAssessment`
-    declared this one, and pydantic compares by class identity. An empty
-    findings list validated, which is why it never showed locally; the
-    first real bandit finding raised "Input should be a valid dictionary
-    or instance of BanditIssue" about an instance of BanditIssue. That
-    made `miri lint` crash on any machine where bandit is installed and
-    reports something.
-
-    This is the survivor because its severity is the closed vocabulary
-    rather than a bare lowercased string: an unrecognised severity lands
-    in UNDEFINED and is counted, where the other silently matched no
-    bucket at all.
+    The severity is the closed vocabulary rather than bandit's string, so
+    an unrecognised one lands in UNDEFINED and is counted.
 
     Attributes:
         filename: File the issue was found in.
@@ -48,9 +31,9 @@ class BanditIssue(BaseModel):
         issue_text: Bandit's human-readable description.
     """
 
-    # `extra="ignore"` comes from the model this absorbed: bandit reports
-    # more per finding than is read here, and the field names are
-    # bandit's own, so a raw report entry parses itself.
+    # `extra="ignore"`: bandit reports more per finding than is read here,
+    # and the field names are bandit's own, so a raw report entry parses
+    # itself.
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     filename: str = Field(default="")
@@ -78,18 +61,8 @@ class BanditIssue(BaseModel):
 class BanditOutput(BaseModel):
     """bandit's JSON report, as this project reads it.
 
-    `report.get("results", [])` was the one string key standing between
-    the report and a typed walk over it.
-
-    Named `BanditReport` until it collided with the CLI's report of the
-    same name — the two were unrelated models one import line apart, and
-    their sibling classes had already crashed `miri lint` for exactly
-    that reason. This one is the tool's document; the other is ours.
-
-    Two consumers parsed this stdout and counted severities two ways:
-    the security analyzer through `BanditIssue`, whose severity is the
-    closed lowercase vocabulary, and the `analyze-code` command with a
-    raw `== "HIGH"` against bandit's own casing. Both now count here.
+    This is the tool's own document. `BanditReport`, in the analyze
+    service, is the report miri writes from it.
 
     Attributes:
         results: One record per finding, parsed.

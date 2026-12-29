@@ -38,7 +38,7 @@ Common patterns in this repo:
 - **Type tightening** — annotation became stricter; callers now pass the wrong type
 - **Sentinel-vs-None** — using `None` where a sentinel was expected, or vice versa
 - **`Any` abuse** — `Any` masking a type bug that surfaces at runtime
-- **Schema drift** — a JSON schema in `src/miri_py/schemas/` or a rule definition under `src/miri_py/linter/rules/` out of sync with the code or fixtures that use it
+- **Schema drift** — a JSON schema in `src/miri_py/schemas/` or a rule definition under `src/miri_py/features/score/engine/policy/rules/` out of sync with the code or fixtures that use it
 - **Magic constant** — hardcoded value should live in `src/miri_py/constants/` (see constants-governance rules)
 
 ### 3. Pick the simplest correct fix

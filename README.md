@@ -25,7 +25,7 @@ numbers:
 
 | Family | Checks | What miri-py is here | Current state | What the claim rests on |
 | --- | --- | --- | --- | --- |
-| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **98% of 64** by default, grade **undetermined** (health 99.8, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
+| `MIRI-PY-*` python-wheel | 43 | the **scorer** | **98% of 48** by default, grade **undetermined** (health 99.8, zero MUST failures; T2 parked pending corpus calibration — see the tier note below) | `miri score` run against our own wheel, plus the standard's own fixture arms — see the caveats below |
 | `MIRI-CLI-*` cli | 43 | the **subject** | 43/43 pinned | our own tests |
 | `MIRI-SURFACE-*` surface | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
 | `MIRI-CONSUMER-*` consumer | 18 | the **subject** | 18/18 pinned | our own tests, driven against upstream fixtures |
@@ -76,24 +76,24 @@ Three further honesties:
   says so explicitly: *"run with `execution` available, or accept that a
   static-only run reports a score and no verdict."*
 
-  The full ladder, measured on the v0.12.0 release wheel against standard
-  0.12.0, checklist 0.3-draft @ `7cd5654`. The numbers move when the checklist
-  does, so the caption names the checklist it was measured against:
+  The full ladder, measured on a wheel built from the source of 0.14.0 on
+  December 28, 2026, against standard 0.12.0, checklist 0.3-draft @ `7cd5654`.
+  The numbers move when the checklist does, so the caption names the checklist
+  it was measured against:
 
   | Run | Score | Grade | Excluded | Forfeited |
   | --- | --- | --- | --- | --- |
-  | `miri score` (default, offline) | 98% of 64 | undetermined | 5 | 10 |
-  | `--network` | 94% of 68 | undetermined | 9 | 3 |
-  | `--execute` | 99% of 74 | undetermined | 5 | 7 |
-  | `--execute --network` | **95% of 78** | **gold** | 9 | 0 |
+  | `miri score` (default, offline) | 98% of 48 | undetermined | 12 | 9 |
+  | `--network` | 96% of 50 | undetermined | 16 | 3 |
+  | `--execute` | 98% of 58 | undetermined | 12 | 6 |
+  | `--execute --network` | **97% of 60** | **gold** | 16 | 0 |
 
-  Read the denominator with the percentage: 98% of 64 and 99% of 74 are close
-  scores over different amounts of evidence, and the number alone does not say
+  Read the denominator with the percentage: 98% of 48 and 98% of 58 are the same
+  score over different amounts of evidence, and the number alone does not say
   that. **`--network` lowers the score**, which is the model working: more
-  evidence means more that can be found wanting. It reveals two SHOULD
-  failures that a capability-less run could only forfeit: `005` (PEP 740
-  attestations, which only a publish produces) and `027` (our `lifecycle.json`
-  declares no security policy). One SHOULD fails at every level: `045`,
+  evidence means more that can be found wanting. It reveals one SHOULD
+  failure that a capability-less run could only forfeit: `027` (our
+  `lifecycle.json` declares no security policy). One SHOULD fails at every level: `045`,
   because the wheel ships no precomputed code index.
 
   **Zero MUST checks fail at any capability level**, and with every capability

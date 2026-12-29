@@ -50,15 +50,15 @@ threshold = 10
 [ceilings]
 raw-json-dict = { count = 0, revision = 1 }
 any-in-annotation = { count = 6, revision = 1 }
-bare-container-annotation = { count = 1, revision = 1 }
-isinstance-shape-test = { count = 38, revision = 1 }
-enum-no-str-alias = { count = 4, revision = 1 }
+bare-container-annotation = { count = 0, revision = 1 }
+isinstance-shape-test = { count = 27, revision = 1 }
+enum-no-str-alias = { count = 1, revision = 1 }
 nested-if-in-loop = { count = 0, revision = 1 }
 outcome-status-compare = { count = 0, revision = 1 }
-record-spill = { count = 24, revision = 1 }
+record-spill = { count = 15, revision = 1 }
 state-compare = { count = 0, revision = 1 }
 state-write = { count = 0, revision = 1 }
-complex-function = { count = 19, revision = 1 }
+complex-function = { count = 18, revision = 1 }
 
 [serena]
 # A call Serena finds only when its analyser can resolve miri_framework.
@@ -74,5 +74,5 @@ caller = "src/miri_py/features/score/service/score.py"
 # when the two differ.
 stop-also = [
   "poetry run basedpyright",
-  "poetry run python scripts/isinstance_audit.py --ceiling 130",
+  "poetry run python scripts/isinstance_audit.py --ceiling 118",
 ]

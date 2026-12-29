@@ -20,8 +20,5 @@ from typing import TypeAlias
 # A file's path keyed by its basename.
 FilesByName: TypeAlias = dict[str, str]
 
-# Whether each named tool was detected.
-ToolPresence: TypeAlias = dict[str, bool]
-
 # Whether each named document was written.
 DocumentsWritten: TypeAlias = dict[str, bool]

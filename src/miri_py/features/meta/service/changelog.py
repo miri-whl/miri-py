@@ -579,6 +579,20 @@ RELEASES: Final[tuple[Release, ...]] = (
             "analyze-code --include-miri (deprecated in 0.12.0), and "
             "--no-include-miri with it: the old linter's row is gone. Use "
             "score, which runs the standard's checks",
+            "miri_py.linter, the old layered linter (deprecated in 0.12.0), "
+            "with MIRILinter and everything else in the package. Use "
+            "score_wheel, or miri score, which runs the standard's checks. "
+            "The old import paths under it, such as miri_py.linter.checks "
+            "and miri_py.linter.integrations, go too; those modules are in "
+            "miri_py.features.score.engine and "
+            "miri_py.features.analyze.engine",
+            "the constants only that linter used: INFO_SUFFIXES, "
+            "VERSION_SEPARATOR, MIN_DISTRIBUTION_PARTS, FIELD_API_SURFACE, "
+            "FIELD_CLASSES, FIELD_FUNCTIONS and FIELD_CODE in "
+            "constants.metadata, MISSING_README, MISSING_LICENSE, "
+            "MISSING_PACKAGE_INIT and CRITICAL_ERROR_PHRASES in "
+            "constants.validation, EGG_INFO_SUFFIX in constants.files, and "
+            "ToolPresence in constants.mappings",
         ],
     ),
 )

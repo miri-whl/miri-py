@@ -10,7 +10,7 @@ description: "Use when working with Pydantic V2 models — @field_validator, mod
 
 ## Project Reference Files
 
-- @src/miri_py/linter/models/ — result and violation models
+- @src/miri_py/features/score/engine/models.py — result and violation models
 - @src/miri_py/constants/ — sentinel values and constants
 
 ---

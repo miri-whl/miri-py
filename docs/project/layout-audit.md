@@ -286,7 +286,9 @@ that, L8 is done; L9 waits for 0.14.0.
 
 L9 started on December 28, 2026. The commands and flags are removed: `upgrade-metadata`, `doctor --fix`,
 `validate --fix-auto` and `analyze-code --include-miri`. Two edges went with them, `validate` to `init` and `meta`
-to `score`. The old linter and the module aliases come next.
+to `score`. The old linter went next: `linter/`, 47 modules and 10,869 lines, with the 51 aliases for
+paths under it, which can't be imported without their parent package. The last two `PENDING` crossings were its
+own, so that table is empty. The remaining module aliases come next.
 
 ## What the standard does not settle here
 

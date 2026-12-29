@@ -21,10 +21,6 @@ FILE_EXT_PY: Final[str] = ".py"
 FILE_EXT_JSON: Final[str] = ".json"
 FILE_EXT_TOML: Final[str] = ".toml"
 
-# A directory suffix, not a name: `<dist>.egg-info` varies with the
-# distribution, so it is matched rather than compared.
-EGG_INFO_SUFFIX: Final[str] = ".egg-info"
-
 
 class DistInfoFile(StrEnum):
     """The files PEP 427 requires inside a wheel's `.dist-info/`.

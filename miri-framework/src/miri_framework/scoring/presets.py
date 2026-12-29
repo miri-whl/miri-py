@@ -17,7 +17,7 @@ from typing import Final
 # These three, and the six keys of `PRESET_DISPLAY_NAMES` below, are
 # the nine members of `ScoringPreset` — spelled here a second time.
 #
-# They cannot be taken from the enum: `linter/scoring/__init__.py`
+# They cannot be taken from the enum: `scoring/__init__.py`
 # imports the factory, which imports this module, so reaching
 # `..scoring.base` from here closes a cycle. mypy does not see that;
 # the interpreter does, immediately.

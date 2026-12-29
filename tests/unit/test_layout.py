@@ -15,9 +15,8 @@ each module's imports with `ast`:
    server (`test_layers.py` names it).
 
 Every feature has moved to `features/<name>/` (audit steps L1 to L8).
-What has not moved is the old linter, `linter/`, which 0.14.0 deletes,
-and the old module paths, which `_aliases.py` keeps until then. So each
-module is still tagged with the feature it serves in `FEATURE_OF`, and
+The old module paths, which `_aliases.py` keeps until 0.14.0, are what
+is left of the old layout. Each module is tagged with the feature it serves in `FEATURE_OF`, and
 every import that breaks a rule today is listed by name in `PENDING` or
 `CLI_REACHES_ENGINE`, with the step or release that removes it. A listed
 exception that no longer happens fails the test, so each step deletes its
@@ -106,11 +105,8 @@ FEATURE_OF: Final[dict[str, Feature]] = {
     f"{PACKAGE}.templates": Feature.CORE,
     # score
     f"{PACKAGE}.features.score": Feature.SCORE,
-    # analyze: the command, its service and the tool integrations, and
-    # the old layered linter, which no command runs now. It stays in
-    # linter/ until 0.14.0 deletes it.
+    # analyze: the command, its service and the tool integrations
     f"{PACKAGE}.features.analyze": Feature.ANALYZE,
-    f"{PACKAGE}.linter": Feature.ANALYZE,
     # generate
     f"{PACKAGE}.features.generate": Feature.GENERATE,
     # init
@@ -140,17 +136,7 @@ EDGES: Final[dict[tuple[Feature, Feature], str]] = {
 #: Imports that break rule 1 or 2 today, by importer and target, with the
 #: step that removes each. The importer is one module, or `package.*` for
 #: the package and every module under it.
-PENDING: Final[dict[tuple[str, str], str]] = {
-    # Rule 2: the old linter's compliance layer reads generate and validate.
-    (
-        f"{PACKAGE}.linter.validators.miri_compliance",
-        f"{PACKAGE}.features.generate.engine.parsers.ast_parser",
-    ): "L1: goes with the old linter, or moves with analyze",
-    (
-        f"{PACKAGE}.linter.validators.miri_compliance",
-        f"{PACKAGE}.features.validate",
-    ): "L1: goes with the old linter, or moves with analyze",
-}
+PENDING: Final[dict[tuple[str, str], str]] = {}
 
 #: Rule 3 today: CLI modules that import their own feature's engine,
 #: nearly all for records that become the feature's models.py in L7.
@@ -271,8 +257,7 @@ def role_of(module: str) -> Role:
 def through_public_api(target: str) -> bool:
     """Whether an import of another feature goes through its `__init__.py`.
 
-    Only a moved feature has one; an import of a feature still in the old
-    folders passes until it moves.
+    Only a path inside `features/` has one, so any other target passes.
 
     Args:
         target: The dotted name imported.
@@ -497,10 +482,10 @@ class TestTheRules:
         ("relative", "source"),
         [
             ("core/models.py", "from ..features.generate import CodeAnalyzer\n"),
-            ("constants/x.py", "from ..linter.checks import get_registry\n"),
+            ("constants/x.py", "from ..features.score import get_registry\n"),
             (
                 "features/generate/engine/x.py",
-                "from ....linter.checks import get_registry\n",
+                "from ....features.score import get_registry\n",
             ),
             (
                 "features/score/engine/x.py",
@@ -601,7 +586,6 @@ class TestTheRules:
             (f"{PACKAGE}.features.score", True),
             (f"{PACKAGE}.features.score.service", False),
             (f"{PACKAGE}.features.score.engine.context", False),
-            (f"{PACKAGE}.linter.checks.context", True),
         ],
     )
     def test_another_feature_is_reached_through_its_init(

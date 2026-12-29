@@ -40,24 +40,5 @@ REQUIRED_DIRECTORIES: Final[list[str]] = ["src", "tests", "docs"]
 # The extensions a README may carry, including none at all.
 README_EXTENSIONS: Final[tuple[str, ...]] = (".md", ".rst", ".txt", "")
 
-# How pip is asked where its wheel cache lives. Spelled twice, with
-# different error handling at each site.
+# How pip is asked where its wheel cache lives.
 PIP_CACHE_DIR_COMMAND: Final[tuple[str, ...]] = ("pip", "cache", "dir")
-
-
-# How a missing file announces itself in an error message. The same
-# three phrases named the same three absences in two modules, one
-# grading them critical and the other categorising them.
-MISSING_README: Final[str] = "missing readme"
-MISSING_LICENSE: Final[str] = "missing license"
-MISSING_PACKAGE_INIT: Final[str] = "missing __init__"
-
-# What marks an error as critical, beyond the missing-file phrases.
-CRITICAL_ERROR_PHRASES: Final[tuple[str, ...]] = (
-    "security vulnerability",
-    MISSING_README,
-    MISSING_LICENSE,
-    MISSING_PACKAGE_INIT,
-    "corrupted",
-    "invalid wheel",
-)

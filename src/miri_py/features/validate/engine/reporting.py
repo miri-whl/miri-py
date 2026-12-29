@@ -95,8 +95,7 @@ class SuggestionTrigger(BaseModel):
     suggestion: str
 
 
-# Carried over as written. This is the prose-matching pattern the audit
-# records against `linter/models/report.py`: the suggestion offered
+# Carried over as written. This matches prose: the suggestion offered
 # depends on how a message happens to be phrased, not on which check
 # raised it. Naming the phrases puts the coupling in one place —
 # changing a message's wording elsewhere silently drops a suggestion,

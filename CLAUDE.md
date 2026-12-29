@@ -49,16 +49,14 @@ declarative operator or `native` with a dotted path to an implementation in `imp
 `context.py` is the single reader of the wheel — add a property there rather than walking the archive in a check, because a check that re-derives
 "is this inside the import package?" is how the same reachability bug shipped four times.
 
-**`linter/validators/`** is the older layered pipeline. No command runs it any more, and 0.14.0 deletes it — StandardWHL → ExternalTools → MIRICompliance →
-QualityAssessment → BestPractices → Changelog — blended by layer weights in `models/results.py`. Layers 3–5
-delegate to `linter/analyzers/` and to analyze's `features/analyze/engine/integrations/`, which wrap external
-tools (flake8, mypy, coverage.py, radon, bandit, pip-audit, twine, pyroma, …) and degrade gracefully when one
-is missing. `analyze-code` keeps the integrations when 0.14.0 deletes the rest of `linter/`.
+**External tools** (`miri analyze-code`): `features/analyze/engine/integrations/` wraps twine, pyroma, pydistcheck and
+check-wheel-contents, and the feature's service runs pylint, mypy, ruff, bandit and radon. A missing tool is reported
+as unavailable. None of them decides conformance.
 
-The `rules/` engine described here until 0.7.4 is **gone**, and so is the `miri lint` command it backed
-(removed in 0.7.0). Nothing imports either; if you find a reference, it is stale.
+The older layered linter (`linter/`, with its `MIRILinter`) was deleted in 0.14.0, and the `miri lint` command it backed
+in 0.7.0. If you find a reference to either in the code, it is stale.
 
-**Scoring** (`miri_framework.scoring`, in `miri-framework/src/`; `linter/scoring/` is a re-export shim until 0.14.0): four pluggable methods (weighted linear, exponential decay, tiered penalty,
+**Scoring** (`miri_framework.scoring`, in `miri-framework/src/`): four pluggable methods (weighted linear, exponential decay, tiered penalty,
 risk-weighted) with strict/balanced/lenient presets via `factory.py`.
 
 ## Current direction: Phase 0.7.4 (read this first for any linter/scoring work)
@@ -103,8 +101,8 @@ Read and Edit for Markdown, YAML, templates and logs.
 
 ## Code conventions that are actually enforced here
 
-- **No magic values**: string/numeric literals live as typed constants in `src/miri_py/constants/` (and
-  `linter/constants/`), `SCREAMING_SNAKE_CASE` with semantic prefixes (`FIELD_*`, `ERROR_*`, `DEFAULT_*`,
+- **No magic values**: string/numeric literals live as typed constants in
+  `src/miri_py/constants/`, `SCREAMING_SNAKE_CASE` with semantic prefixes (`FIELD_*`, `ERROR_*`, `DEFAULT_*`,
   `MAX_*`), annotated `Final[...]`; fixed value sets use `StrEnum`. See `.cursor/rules/constants-governance.mdc`.
 - **Minimize `Any`; real types everywhere else**: structured data is a frozen Pydantic model (or frozen
   dataclass), never a bare dict. When a consumer reads only part of a larger structure, model the slice it

@@ -72,9 +72,8 @@ REMOVALS: Final[tuple[RemovedSurface, ...]] = (
     # shipped, and re-dated once when the version line jumped to the
     # standard's — re-dating a second time would have made the date
     # meaningless, which is the failure MIRI-CLI-030 exists to catch.
-    # The `MIRILinter` library it drove is NOT removed: the deprecation
-    # named a CLI command, and the class stays exported from
-    # `miri_py.linter` for callers using it directly.
+    # The `MIRILinter` library it drove stayed importable until 0.14.0,
+    # because the deprecation named only the CLI command.
     RemovedSurface(
         surface="lint",
         removed_in="0.7.0",

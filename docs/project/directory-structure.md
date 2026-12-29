@@ -85,14 +85,6 @@ src/miri_py/
 │   ├── service.py             # ServiceError and the ProgressSink protocol every feature's service keeps
 │   ├── service_bridge.py      # the CLI's half: draws progress, reports a ServiceError
 │   └── wheel_path.py, wheel_filename.py, deprecation_scanner.py, version_manager.py, ...
-├── linter/                    # the old layered linter: deprecated in 0.12.0, deleted in 0.14.0
-│   ├── validators/            # the older layered pipeline (StandardWHL ... Changelog)
-│   ├── analyzers/             # wrappers for style, typing, coverage and security tools
-│   ├── models/                # layer results and the layered report
-│   ├── linting/               # package detection for MIRILinter
-│   ├── constants/
-│   ├── scoring/               # re-export of miri_framework.scoring
-│   └── main.py                # MIRILinter, which no command runs (deprecated, gone in 0.14.0)
 ├── constants/                 # typed constants (no magic values)
 ├── schemas/                   # vendored JSON Schemas from the standard
 ├── templates/                 # file templates used by `miri init` and `miri generate`
@@ -134,7 +126,7 @@ miri-framework/
 tests/
 ├── unit/                      # mirrors src/miri_py/: unit/cli/, unit/core/, unit/linter/checks/, ...
 ├── integration/               # whole-CLI and full-pipeline tests, golden comparisons
-│   └── linter/                # external-tool and changelog integration
+│   └── linter/                # external-tool integration
 ├── fixtures/                  # wheel corpus, consumption fixtures, golden outputs
 ├── support/                   # shared helpers: test wheels, consumption, recorded surfaces
 └── conftest.py
