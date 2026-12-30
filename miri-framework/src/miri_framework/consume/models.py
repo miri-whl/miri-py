@@ -223,21 +223,20 @@ class LifecycleFacts(BaseModel):
         """Whether the package says its support is anything but active.
 
         Returns:
-            True for a declared status other than `active`. A package that
-            declares none has said nothing, so it is False.
+            True for a declared status other than `active`, in whatever
+            letter case it is written. A package that declares none has
+            said nothing, so it is False.
         """
-        return bool(self.status) and self.status != SupportStatus.ACTIVE
+        return bool(self.status) and self.status.lower() != SupportStatus.ACTIVE
 
     def raises_concern(self) -> bool:
         """Whether a reader must see these facts, whatever they asked.
 
         Returns:
-            True when the package names a successor, or a status that is
-            not `active` in any letter case.
+            True when the package names a successor, or is past active
+            support.
         """
-        if self.replacement:
-            return True
-        return bool(self.status) and self.status.lower() != SupportStatus.ACTIVE
+        return bool(self.replacement) or self.is_past_active()
 
     def redirects_elsewhere(self) -> bool:
         """Whether the declared successor sits in another purl namespace.

@@ -11,14 +11,20 @@ from miri_framework.consume.models import LifecycleFacts
     [
         ("", False),
         ("active", False),
+        ("Active", False),
+        ("ACTIVE", False),
         ("maintenance", True),
         ("deprecated", True),
         ("eol", True),
+        ("EOL", True),
         ("something-new", True),
     ],
 )
 def test_past_active(status: str, past: bool) -> None:
-    """Any declared status but `active` counts, and silence doesn't.
+    """Any declared status but `active` counts, in whatever letter case.
+
+    The schema wants lower case, and a package may still ship "Active".
+    The trigger reported it as past support while the brief did not.
 
     Args:
         status: What the package declares; empty when it declares nothing.
