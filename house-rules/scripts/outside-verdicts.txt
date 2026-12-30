@@ -30,10 +30,10 @@ fine miri-framework/src/miri_framework/engine/models.py:SeveritySpec its questio
 fine miri-framework/src/miri_framework/engine/policy.py:CheckPolicy its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/engine/policy.py:DeclaredExclusion its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/engine/rules.py:Rule its questions moved onto it on 2026-12-30
-real miri-framework/src/miri_framework/mcp/construction.py:_Definition constructor lookups repeat a three-part condition
-real miri-framework/src/miri_framework/mcp/documents.py:_GraphEdge is it complete, from two fields
-real miri-framework/src/miri_framework/mcp/imports.py:Binding is it bound before a line, in two functions
-real miri-framework/src/miri_framework/mcp/resolution.py:Resolution does it hold a signature, from two fields, twice
+fine miri-framework/src/miri_framework/mcp/construction.py:_Definition its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/mcp/documents.py:_GraphEdge its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/mcp/imports.py:Binding its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/mcp/resolution.py:Resolution its questions moved onto it on 2026-12-30
 real miri-framework/src/miri_framework/operators/cli_subject.py:CliSubject previous.document with its None check, in two functions
 fine miri-framework/src/miri_framework/operators/cli_subject.py:DescribeReading a None check before the value is used; the answer is shared
 real miri-framework/src/miri_framework/operators/cli_subject.py:Ran did it succeed, in several functions

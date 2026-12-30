@@ -319,9 +319,7 @@ class ApiEntryBuilder(BaseModel):
         resolved = _scan_source(self.package_dir).resolve(
             name, self.source_path(source_file)
         )
-        if not resolved.found or not resolved.signature:
-            return None
-        return resolved.signature.removesuffix(CONSTRUCTOR_RETURN) or None
+        return resolved.known_signature().removesuffix(CONSTRUCTOR_RETURN) or None
 
     def purpose_of(self, info: DefinitionLike) -> str:
         """The first line of an analyzed item's docstring.

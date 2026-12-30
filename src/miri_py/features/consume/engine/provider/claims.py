@@ -33,7 +33,7 @@ def signature_disputed(
     """
     if scan is None or not declared:
         return None
-    resolution = scan.resolve(symbol, declared_file)
-    if not resolution.found or not resolution.signature:
+    settled = scan.resolve(symbol, declared_file).known_signature()
+    if not settled:
         return None
-    return not signatures_agree(resolution.signature, declared)
+    return not signatures_agree(settled, declared)

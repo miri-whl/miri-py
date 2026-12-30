@@ -154,3 +154,21 @@ class Resolution(BaseModel):
     member_owners: tuple[str, ...] | None = Field(default=None)
     near_matches: tuple[str, ...] | None = Field(default=None)
     reached_by: tuple[str, ...] | None = Field(default=None)
+
+    def known_signature(self) -> str:
+        """The call signature the source settles.
+
+        Returns:
+            The signature; "" when the symbol was not found, or was found
+            and has none to report.
+        """
+        return (self.signature or "") if self.found else ""
+
+    def precise_kind(self) -> str:
+        """What was found, in the fullest vocabulary the answer carries.
+
+        Returns:
+            `member_kind`, which names a class attribute or an inherited
+            member too, else `kind`; "" when neither is given.
+        """
+        return self.member_kind or self.kind or ""

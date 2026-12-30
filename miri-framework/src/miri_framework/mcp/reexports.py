@@ -81,7 +81,7 @@ def through_alternatives(
         # defines. `from .alt import Base as Alt` binds `Alt` here and
         # the class is `Base` there, so following the local spelling
         # finds nothing.
-        wanted = binding.source or name
+        wanted = binding.name_at_source(name)
         if (wanted, origin) in construction:
             return Site(wanted, origin)
         through = through_module(
@@ -165,7 +165,7 @@ def through_module(
             candidate = module_files.file_for(binding.module)
             if candidate and candidate not in seen:
                 reached = candidate
-                renamed = binding.source or wanted
+                renamed = binding.name_at_source(wanted)
                 break
         if not reached:
             # Nothing re-exports it onward; try the star imports of

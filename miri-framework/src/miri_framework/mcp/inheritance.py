@@ -19,7 +19,7 @@ first.
 
 from __future__ import annotations
 
-from .construction import DefinitionKind, _ancestors, _Definition, _FieldConstruction
+from .construction import _ancestors, _Definition, _FieldConstruction
 from .imports import UNPLACEABLE
 from .placement import ClassScope, DeclaredBase, PackageTables
 from .sites import Site
@@ -130,27 +130,13 @@ def _inherit_constructors(
     # X1, a regression from the W1 and W2 fixes).
     placed = base_sites or {}
     for (subclass, file), declared in placed.items():
-        sites = [
-            site
-            for site in definitions.of(subclass)
-            if site.kind is DefinitionKind.CLASS and site.file == file
-        ]
+        sites = [site for site in definitions.of(subclass) if site.is_class_in(file)]
         if not sites or any(site.signature for site in sites) or not declared:
             continue
         inherited = _nearest_constructor(subclass, file, definitions, placed)
         if not inherited:
             continue
-        definitions.replace(
-            subclass,
-            [
-                site.model_copy(update={"signature": f"{subclass}{inherited}"})
-                if site.kind is DefinitionKind.CLASS
-                and site.file == file
-                and not site.signature
-                else site
-                for site in definitions.of(subclass)
-            ],
-        )
+        definitions.sign(subclass, file, f"{subclass}{inherited}")
 
 
 def _nearest_constructor(
@@ -182,18 +168,11 @@ def _nearest_constructor(
             # this marker exists to refuse.
             return ""
         for site in definitions.of(ancestor):
-            if site.kind is not DefinitionKind.CLASS or not site.signature:
-                continue
-            if site.takes_nothing:
-                # A plain base declares no constructor, so Python keeps
-                # walking the MRO. Treating its `Name()` as an answer
-                # made `Mixed(NoInit, Base)` take nothing where it
-                # takes `Base`\'s arguments (C24, caught by the
-                # consumer's own suite).
-                continue
             if origin and site.file != origin:
                 continue
-            return site.signature[site.signature.index("(") :]
+            inherited = site.constructor_parameters()
+            if inherited:
+                return inherited
     return ""
 
 
@@ -239,8 +218,5 @@ def _inherit_members(
                     continue
                 definitions.replace(
                     member,
-                    [
-                        site.model_copy(update={"kind": site.kind.as_inherited()})
-                        for site in sites
-                    ],
+                    [site.inherited() for site in sites],
                 )

@@ -207,7 +207,7 @@ class IndexClaim(BaseModel):
             # so reading it here would report a class attribute as
             # having no kind at all. This consumer ships beside the
             # surface and understands the richer field.
-            kind=resolution.member_kind or resolution.kind or "",
+            kind=resolution.precise_kind(),
             purpose=self.purpose,
             status=(
                 SymbolStatus.VERIFIED_ELSEWHERE

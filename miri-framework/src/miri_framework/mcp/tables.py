@@ -78,7 +78,7 @@ class ModuleImports:
             name both of them export.
         """
         stars = self.bindings.get(STAR_IMPORT, ())
-        return tuple(entry for entry in stars if not before or entry.line < before)
+        return tuple(entry for entry in stars if entry.is_bound_before(before))
 
 
 @dataclass(frozen=True)
@@ -319,14 +319,35 @@ class DefinitionIndex:
     def replace(self, name: str, definitions: list[_Definition]) -> None:
         """Swap what a name answers to.
 
-        Used by the passes that attach a reconstructed constructor,
-        which rewrite a definition rather than adding one.
+        Used by the passes that rewrite a definition rather than adding
+        one.
 
         Args:
             name: The qualified name.
             definitions: What the name should answer to now.
         """
         self.sites[name] = definitions
+
+    def sign(self, name: str, file: str, signature: str) -> None:
+        """Give a class in one file the constructor a pass reconstructed.
+
+        A class that has a signature already keeps it, so an explicit
+        `__init__` wins, and a namesake in another file is left alone.
+
+        Args:
+            name: The class's qualified name.
+            file: The file it is defined in.
+            signature: How it is constructed.
+        """
+        self.replace(
+            name,
+            [
+                site.signed(signature)
+                if site.is_class_in(file) and not site.signature
+                else site
+                for site in self.of(name)
+            ],
+        )
 
     def named(self) -> list[tuple[str, list[_Definition]]]:
         """Every name and its definitions, as a snapshot.

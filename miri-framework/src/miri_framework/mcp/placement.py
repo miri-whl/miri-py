@@ -451,7 +451,7 @@ class ClassScope:
         binding = last_binding(self.here.at(head, self.line), 0)
         if binding.module:
             origin = self.tables.module_files.file_for(binding.module)
-            imported = Site(f"{binding.source or head}.{rest}", origin)
+            imported = Site(f"{binding.name_at_source(head)}.{rest}", origin)
             if imported in self.tables.construction:
                 return imported
         return self._nested_in_module(written)
@@ -508,6 +508,6 @@ class ClassScope:
             # not `pkg.m`, so the name at the source is what to append.
             # Every alternative is offered, so a conditional import
             # resolves to whichever module the package ships.
-            candidates.append(f"{binding.module}.{binding.source or prefix}")
+            candidates.append(f"{binding.module}.{binding.name_at_source(prefix)}")
             candidates.append(binding.module)
         return self.tables.module_files.first_file_for(*candidates, prefix)
