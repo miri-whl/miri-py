@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from miri_framework.json_types import JsonValue
@@ -19,6 +21,9 @@ from miri_py.features.generate.engine.parsers.analysis.nodes import (
 from miri_py.features.generate.engine.parsers.analysis.results import FunctionAnalysis
 from miri_py.features.generate.engine.parsers.docstring_models import CodeBlock
 from miri_py.features.generate.engine.parsers.example_annotations import ValueShape
+from miri_py.features.generate.engine.parsers.example_extractor import (
+    ExampleExtractor,
+)
 from miri_py.features.generate.service import DocumentsOnDisk
 
 
@@ -126,6 +131,7 @@ class TestTheOtherRecords:
             (ValueShape.LIST_UNLESS_NONE, "a, b", ["a", "b"]),
             (ValueShape.WHOLE_NUMBER, "3", 3),
             (ValueShape.WHOLE_NUMBER, "first", None),
+            (ValueShape.WHOLE_NUMBER, "²", None),
         ],
     )
     def test_a_shape_reads_its_text(
@@ -139,3 +145,20 @@ class TestTheOtherRecords:
             value: What it declares.
         """
         assert shape.read(text) == value
+
+    def test_an_order_that_is_no_number_keeps_the_example(self, tmp_path: Path) -> None:
+        """`²` counts as a digit and `int` refuses it, which lost the file.
+
+        Args:
+            tmp_path: Where to write the example.
+        """
+        example = tmp_path / "squared.py"
+        example.write_text(
+            '"""Square a number.\n\nComplexity: beginner\nOrder: ²\n"""\n\nprint(2**2)\n',
+            encoding="utf-8",
+        )
+
+        (found,) = ExampleExtractor().extract_from_file(example)
+
+        assert found.get("name")
+        assert found.get("order") is None

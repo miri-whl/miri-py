@@ -67,7 +67,7 @@ class ValueShape(StrEnum):
             case ValueShape.WHOLE_NUMBER:
                 # A docstring is a foreign document, so the text is
                 # checked. A typo counts as undeclared, as above.
-                return int(text) if text.isdigit() else None
+                return int(text) if text.isdecimal() else None
 
 
 def _listed(text: str) -> list[JsonValue]:
