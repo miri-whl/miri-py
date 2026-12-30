@@ -112,6 +112,14 @@ class PlannedDocument(BaseModel):
         """
         return self.exists and self.action is PlannedAction.WRITE
 
+    def is_removal(self) -> bool:
+        """Whether this would delete the document instead of writing it.
+
+        Returns:
+            True for a document the project no longer needs.
+        """
+        return self.action is PlannedAction.REMOVE
+
 
 class MetadataGenerator(DocumentGeneration):
     """Generate agent metadata from source code."""
@@ -410,7 +418,7 @@ class MetadataGenerator(DocumentGeneration):
             # A withdrawn document is deleted, not written, so it has no
             # entry in `executors` and must be handled before the lookup
             # or it reads as a missing writer.
-            if entry.action is PlannedAction.REMOVE:
+            if entry.is_removal():
                 target = self._planned_path(entry.name)
                 target.unlink(missing_ok=True)
                 results[entry.name] = True

@@ -46,6 +46,41 @@ class ValueShape(StrEnum):
     #: put it first.
     WHOLE_NUMBER = "whole_number"
 
+    def read(self, text: str) -> JsonValue:
+        """The value some text declares, in this shape.
+
+        Args:
+            text: What follows the label's colon, stripped.
+
+        Returns:
+            The parsed value, or None when the text declares nothing.
+        """
+        match self:
+            case ValueShape.TEXT:
+                return text
+            case ValueShape.LOWERCASED:
+                return text.lower()
+            case ValueShape.LIST:
+                return _listed(text)
+            case ValueShape.LIST_UNLESS_NONE:
+                return None if text.lower() == NONE_LITERAL else _listed(text)
+            case ValueShape.WHOLE_NUMBER:
+                # A docstring is a foreign document, so the text is
+                # checked. A typo counts as undeclared, as above.
+                return int(text) if text.isdigit() else None
+
+
+def _listed(text: str) -> list[JsonValue]:
+    """The items of a comma-separated list.
+
+    Args:
+        text: The list as an author writes it.
+
+    Returns:
+        Each item, stripped.
+    """
+    return [part.strip() for part in text.split(LIST_SEPARATOR)]
+
 
 # What separates a label from its value, and list items from each other.
 LABEL_SEPARATOR: Final[str] = ":"
@@ -106,28 +141,7 @@ class DocstringLabel:
             explicit absence — recorded by no key at all, as before.
         """
         text = line.split(LABEL_SEPARATOR, 1)[1].strip()
-
-        if self.shape is ValueShape.LOWERCASED:
-            return text.lower()
-
-        if self.shape is ValueShape.LIST:
-            return [part.strip() for part in text.split(LIST_SEPARATOR)]
-
-        if self.shape is ValueShape.LIST_UNLESS_NONE:
-            if text.lower() == NONE_LITERAL:
-                return None
-            return [part.strip() for part in text.split(LIST_SEPARATOR)]
-
-        if self.shape is ValueShape.WHOLE_NUMBER:
-            # A docstring is a foreign document, so a declared order is
-            # checked rather than passed along. Anything that is not a
-            # non-negative whole number is treated as undeclared, which
-            # leaves the field absent and the pattern sorting last
-            # among its equals. Publishing 0 instead would put a typo
-            # at the front of the learning path.
-            return int(text) if text.isdigit() else None
-
-        return text
+        return self.shape.read(text)
 
 
 # The labels a file docstring may declare, in no significant order —

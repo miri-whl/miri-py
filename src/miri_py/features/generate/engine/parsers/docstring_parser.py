@@ -401,9 +401,7 @@ class DocstringParser(DocstringStyleParsing):
         validation = DocstringValidation()
 
         for index, block in enumerate(parsed.code_blocks, start=1):
-            if not block.executable:
-                continue
-            if block.language != DEFAULT_CODE_LANGUAGE:
+            if not block.executable or not block.is_python():
                 continue
             error = _syntax_error_in(block.code)
             if not error:

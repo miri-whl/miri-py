@@ -52,12 +52,12 @@ real src/miri_py/app/mcp/tools.py:ToolEffects read-only, in two places
 fine src/miri_py/core/pyproject.py:PyprojectDocument its questions moved onto it on 2026-12-29
 real src/miri_py/features/analyze/engine/integrations/protocol.py:ExternalToolResult its message, from two fields
 real src/miri_py/features/analyze/service/report.py:AnalysisSummary the grade or its stand-in, in two functions
-real src/miri_py/features/generate/engine/generation/entries.py:AnalyzedDefinition the return type or its stand-in, in two functions
-real src/miri_py/features/generate/engine/generator.py:PlannedDocument is it a removal, asked in two functions
-real src/miri_py/features/generate/engine/parsers/analysis/nodes.py:AnalyzedParameter its rendering and its map entry are built outside
-real src/miri_py/features/generate/engine/parsers/docstring_models.py:CodeBlock is it Python, asked in two functions
-real src/miri_py/features/generate/engine/parsers/example_annotations.py:ValueShape turning text into the value is an if chain elsewhere
-real src/miri_py/features/generate/service.py:DocumentsOnDisk the total, from two fields
+fine src/miri_py/features/generate/engine/generation/entries.py:AnalyzedDefinition its questions moved onto it on 2026-12-29
+fine src/miri_py/features/generate/engine/generator.py:PlannedDocument its questions moved onto it on 2026-12-29
+fine src/miri_py/features/generate/engine/parsers/analysis/nodes.py:AnalyzedParameter its questions moved onto it on 2026-12-29
+fine src/miri_py/features/generate/engine/parsers/docstring_models.py:CodeBlock its questions moved onto it on 2026-12-29
+fine src/miri_py/features/generate/engine/parsers/example_annotations.py:ValueShape its questions moved onto it on 2026-12-29
+fine src/miri_py/features/generate/service.py:DocumentsOnDisk its questions moved onto it on 2026-12-29
 real src/miri_py/features/init/service.py:InitPlan was an existing file kept, from three fields
 fine src/miri_py/features/score/engine/substance_lenses.py:DocsLens its questions moved onto it on 2026-12-29; what is left prints a size or asks for zero
 fine src/miri_py/features/score/engine/substance_surface.py:DocstringAudit its questions moved onto it on 2026-12-29

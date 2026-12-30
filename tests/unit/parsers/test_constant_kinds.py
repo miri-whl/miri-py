@@ -100,7 +100,7 @@ class TestASignatureSurvivesAnUnrepresentableDefault:
     """Routing a literal to `OpaqueValue` must not cost the signature.
 
     0.8.5 stopped `= ...` failing the whole manifest by describing it as
-    opaque. But `_rendered_default` declines an opaque value, and
+    opaque. But `as_source` declines an opaque value, and
     `render_signature` omits the signature when any default cannot be
     reproduced, so every overload and most stubs silently lost theirs
     (reported against 0.8.5, where the previous behaviour was no

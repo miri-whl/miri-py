@@ -28,7 +28,7 @@ from ...core.service import (
     ServiceError,
     check_expected_version,
 )
-from .engine.generator import MetadataGenerator, PlannedAction, PlannedDocument
+from .engine.generator import MetadataGenerator, PlannedDocument
 
 COMMAND_NAME: Final[str] = "generate"
 LIFECYCLE_DOCUMENT: Final[str] = "lifecycle.json"
@@ -53,6 +53,14 @@ class DocumentsOnDisk(BaseModel):
 
     written: list[str]
     failed: list[str]
+
+    def total(self) -> int:
+        """How many documents the run tried to write.
+
+        Returns:
+            Those written and those that failed.
+        """
+        return len(self.written) + len(self.failed)
 
 
 class GeneratePayload(BaseModel):
@@ -204,7 +212,7 @@ class GenerateJob:
         written = sorted(
             entry.name
             for entry in self.plan_entries
-            if entry.action is not PlannedAction.REMOVE and results.get(entry.name)
+            if not entry.is_removal() and results.get(entry.name)
         )
         failed = sorted(name for name, succeeded in results.items() if not succeeded)
         if failed:

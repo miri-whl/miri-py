@@ -23,7 +23,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from ......core.models import CodeComplexity
 from .imports import ImportCategory, ImportRecord
-from .nodes import AnalyzedParameter, AnalyzedValue
+from .nodes import UNANNOTATED_TYPE, AnalyzedParameter, AnalyzedValue
 
 DEFAULT_ENCODING: Final[str] = "utf-8"
 
@@ -96,6 +96,14 @@ class FunctionAnalysis(BaseModel):
     parameters: list[AnalyzedParameter] = Field(default_factory=list)
     is_method: bool = Field(default=False)
     method_type: MethodType | None = Field(default=None)
+
+    def returns(self) -> str:
+        """What the callable returns, as an index entry states it.
+
+        Returns:
+            The return annotation, or `Any` where the source is silent.
+        """
+        return self.return_type or UNANNOTATED_TYPE
 
     def is_public(self) -> bool:
         """Whether this belongs on the module's public surface.

@@ -452,7 +452,7 @@ class ExampleExtractor(PatternExtraction):
             )
 
             # Validate syntax if requested
-            if self.validate_syntax and code_example.language == "python":
+            if self.validate_syntax and code_example.is_python():
                 example = example.validated(
                     "valid" if self._validate_python_syntax(code) else "invalid"
                 )

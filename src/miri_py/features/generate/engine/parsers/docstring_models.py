@@ -125,6 +125,14 @@ class CodeBlock(BaseModel):
     line_number: int = Field(default=0, ge=0)
     type: CodeBlockKind = Field(default=CodeBlockKind.CODE_BLOCK)
 
+    def is_python(self) -> bool:
+        """Whether the block's syntax can be checked here.
+
+        Returns:
+            True for Python, which is also what an unlabelled fence is.
+        """
+        return self.language == DEFAULT_CODE_LANGUAGE
+
     def as_code_section(self) -> CodeSection:
         """This block as the metadata document carries it.
 
