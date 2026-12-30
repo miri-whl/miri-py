@@ -59,12 +59,12 @@ real src/miri_py/features/generate/engine/parsers/docstring_models.py:CodeBlock 
 real src/miri_py/features/generate/engine/parsers/example_annotations.py:ValueShape turning text into the value is an if chain elsewhere
 real src/miri_py/features/generate/service.py:DocumentsOnDisk the total, from two fields
 real src/miri_py/features/init/service.py:InitPlan was an existing file kept, from three fields
-real src/miri_py/features/score/engine/substance_lenses.py:DocsLens its row is worked out from many fields
-real src/miri_py/features/score/engine/substance_lenses.py:DocstringAudit the documented share
-real src/miri_py/features/score/engine/substance_lenses.py:ExamplesLens its row is worked out from many fields
-real src/miri_py/features/score/engine/substance_lenses.py:PatternsLens enough patterns, asked twice
-real src/miri_py/features/score/engine/substance_lenses.py:SurfaceLens size and overlap, in several functions
-real src/miri_py/features/score/engine/substance_scan.py:LayoutLens is anything out of place, from three fields
+fine src/miri_py/features/score/engine/substance_lenses.py:DocsLens its questions moved onto it on 2026-12-29; what is left prints a size or asks for zero
+fine src/miri_py/features/score/engine/substance_surface.py:DocstringAudit its questions moved onto it on 2026-12-29
+fine src/miri_py/features/score/engine/substance_lenses.py:ExamplesLens its questions moved onto it on 2026-12-29
+fine src/miri_py/features/score/engine/substance_lenses.py:PatternsLens its questions moved onto it on 2026-12-29
+fine src/miri_py/features/score/engine/substance_surface.py:SurfaceLens its questions moved onto it on 2026-12-29
+fine src/miri_py/features/score/engine/substance_scan.py:LayoutLens its questions moved onto it on 2026-12-29; what is left prints a size or a length
 real src/miri_py/features/validate/engine/reporting.py:SuggestionTrigger does it match a message, from two fields
 fine miri-framework/src/miri_framework/cli/conformance.py:ConformanceProfile each caller picks its own path
 fine miri-framework/src/miri_framework/cli/conformance.py:ConformanceStatus asked by the record that holds it

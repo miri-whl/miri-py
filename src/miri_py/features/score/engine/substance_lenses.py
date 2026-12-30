@@ -1,7 +1,8 @@
 """The substance scanners: one lens, one frozen result, no side effects.
 
 Each lens walks the wheel once and returns everything its report row
-needs — counts, joins, and capped per-file evidence lines. The row
+needs — counts, joins, and capped per-file evidence lines. The surface
+they join against comes from `substance_surface`. The row
 construction in `substance.py` only formats; it never re-scans. Every
 number is a pure function of the wheel bytes.
 """
@@ -10,237 +11,50 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from miri_framework.documents import ShippedQuickReference
-from miri_framework.documents.manifest import ApiEntry
+from miri_framework.reporting.substance_models import TARGET_EXAMPLE_COVERAGE
 
 from .context import WheelContext
 from .doc_blocks import unbound_local_names
 from .substance_layout import FENCED_PYTHON
+from .substance_surface import (
+    DOCSTRING_EVIDENCE_CAP,
+    LABEL_SEGMENTS,
+    DocstringAudit,
+    SurfaceLens,
+    docstring_coverage,
+    surface_lens,
+)
+
+__all__ = [
+    "DOCSTRING_EVIDENCE_CAP",
+    "DocsLens",
+    "DocstringAudit",
+    "ExamplesLens",
+    "PatternsLens",
+    "SurfaceLens",
+    "docs_lens",
+    "docstring_coverage",
+    "examples_lens",
+    "patterns_lens",
+    "suggest_symbols",
+    "surface_lens",
+]
 
 IDENTIFIER: Final[re.Pattern[str]] = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 SUGGESTED_SYMBOLS: Final[int] = 5
+#: Fewer declared patterns than this and the row prescribes a fix.
+PATTERNS_FLOOR: Final[int] = 3
 # Per-row evidence caps: the top contributors carry the story; a
 # 155-file wheel must not print 155 sub-lines.
 EXAMPLE_DETAIL_CAP: Final[int] = 10
 DOC_DETAIL_CAP: Final[int] = 12
-DOCSTRING_EVIDENCE_CAP: Final[int] = 5
-#: The subsystem of a symbol whose entry names no folder.
-_ROOT_MODULE: Final[str] = "(root)"
 #: The package-root document a reader is expected to find.
 FILE_README: Final[str] = "README.md"
 #: `<package>/README.md` is two segments; anything deeper is internal.
 _ROOT_README_DEPTH: Final[int] = 2
-
-
-@dataclass(frozen=True)
-class DocstringAudit:
-    """What the wheel's own modules document, with evidence.
-
-    Attributes:
-        documented: Public definitions opening with a docstring.
-        total: All public definitions.
-        public_names: The public definition names — the AST-derived
-            surface joined against when no sdk-manifest declares one.
-        thinnest: Evidence lines for the least-documented modules, so
-            the percentage is auditable rather than asserted.
-    """
-
-    documented: int
-    total: int
-    public_names: frozenset[str]
-    thinnest: tuple[str, ...]
-
-
-def _distinct_labels(members: list[str], segments: int = 3) -> list[str]:
-    """Short display labels, lengthened only where they would collide.
-
-    Args:
-        members: Member paths to label.
-        segments: Trailing path segments to start from.
-
-    Returns:
-        One label per member, in order. Two files that share their last
-        three segments (google ships several transports/base.py) get
-        longer labels instead of two identical evidence lines with
-        different numbers.
-    """
-    labels = ["/".join(member.split("/")[-segments:]) for member in members]
-    depth = segments
-    while len(set(labels)) < len(labels) and depth < max(
-        member.count("/") + 1 for member in members
-    ):
-        depth += 1
-        seen: dict[str, int] = {}
-        for label in labels:
-            seen[label] = seen.get(label, 0) + 1
-        labels = [
-            "/".join(member.split("/")[-depth:]) if seen[label] > 1 else label
-            for member, label in zip(members, labels, strict=False)
-        ]
-    return labels
-
-
-def docstring_coverage(context: WheelContext) -> DocstringAudit:
-    """Public defs with docstrings across the wheel's own modules.
-
-    The interrogate-class lens, computed in-house so it is a pure
-    function of wheel bytes: module, class and function definitions
-    not underscore-prefixed, counted documented when their body opens
-    with a string.
-
-    Args:
-        context: The wheel under analysis.
-
-    Returns:
-        The audit, evidence naming the thinnest modules.
-    """
-    documented = 0
-    total = 0
-    names: set[str] = set()
-    per_file: list[tuple[float, int, int, str]] = []
-    for member in context.names:
-        if not member.endswith(".py") or "/examples/" in member:
-            continue
-        try:
-            tree = ast.parse(context.read_text(member) or "")
-        except SyntaxError:
-            continue
-        file_documented = 0
-        file_total = 0
-        for node in ast.walk(tree):
-            if isinstance(
-                node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
-            ) and not node.name.startswith("_"):
-                file_total += 1
-                file_documented += ast.get_docstring(node) is not None
-                names.add(node.name)
-        if file_total:
-            per_file.append(
-                (file_documented / file_total, file_documented, file_total, member)
-            )
-        documented += file_documented
-        total += file_total
-    worst = sorted(per_file)[:DOCSTRING_EVIDENCE_CAP]
-    labels = _distinct_labels([member for _, _, _, member in worst])
-    thinnest = tuple(
-        f"{label}: {file_documented}/{file_total} documented"
-        for (_, file_documented, file_total, _), label in zip(
-            worst, labels, strict=False
-        )
-        if file_documented < file_total
-    )
-    return DocstringAudit(
-        documented=documented,
-        total=total,
-        public_names=frozenset(names),
-        thinnest=thinnest,
-    )
-
-
-@dataclass(frozen=True)
-class SurfaceLens:
-    """The symbol surface every other lens joins against.
-
-    Attributes:
-        names: The surface symbols.
-        label: Provenance for report prose — "declared" when the
-            sdk-manifest ships an api_index, "public (AST-derived)"
-            when the package's own definitions stand in for one.
-        declared: Whether an api_index declared the surface.
-        index_entries: api_index entry count (0 when absent).
-        with_purpose: Entries carrying non-blank purpose text.
-        purpose_fraction: with_purpose over index_entries.
-        headline_symbols: quick_reference's primary classes and key
-            methods — the first symbols a thin wheel should teach.
-        by_module: Declared symbols grouped by the subsystem that
-            defines them, from each api_index entry's own `file`. A
-            flat "cover 28 more symbols" is not a task; "the reporting
-            subsystem has 35 declared symbols and no example touches
-            one" names the file to write.
-    """
-
-    names: frozenset[str]
-    label: str
-    declared: bool
-    index_entries: int
-    with_purpose: int
-    purpose_fraction: float
-    headline_symbols: tuple[str, ...]
-    by_module: dict[str, frozenset[str]]
-
-
-def _module_of(entry: ApiEntry | None) -> str:
-    """The subsystem an api_index entry belongs to.
-
-    Args:
-        entry: The entry, or None when it didn't read.
-
-    Returns:
-        The folder of the entry's file, or `(root)` when it names none.
-    """
-    source = "" if entry is None else entry.file or ""
-    return source.rpartition("/")[0] or _ROOT_MODULE
-
-
-def _symbols_by_module(
-    entries: Sequence[tuple[str, ApiEntry | None]],
-) -> dict[str, frozenset[str]]:
-    """The public symbols an api_index declares, by subsystem.
-
-    Args:
-        entries: Every api_index key with its entry.
-
-    Returns:
-        Subsystem to its symbols. A method's key counts as its class.
-    """
-    grouped: dict[str, set[str]] = {}
-    for key, entry in entries:
-        if key.startswith("_"):
-            continue
-        grouped.setdefault(_module_of(entry), set()).add(key.split(".")[0])
-    return {module: frozenset(symbols) for module, symbols in grouped.items()}
-
-
-def surface_lens(context: WheelContext, audit: DocstringAudit) -> SurfaceLens:
-    """The wheel's symbol surface, declared or derived.
-
-    The manifest declares the surface; without one, the package's own
-    public definitions ARE the surface (the docstring walk already
-    collects them). A wheel that never adopted MIRI still gets an
-    honest coverage number instead of "nothing to join against".
-
-    Args:
-        context: The wheel under analysis.
-        audit: The docstring audit carrying the AST-derived fallback.
-
-    Returns:
-        The surface with its provenance.
-    """
-    manifest = context.shipped.manifest
-    entries = [] if manifest is None else manifest.entries()
-    reference = (
-        None if manifest is None else manifest.quick_reference
-    ) or ShippedQuickReference()
-    by_module = _symbols_by_module(entries)
-    declared = frozenset[str]().union(*by_module.values())
-    with_purpose = sum(
-        entry is not None and bool((entry.purpose or "").strip())
-        for _key, entry in entries
-    )
-    return SurfaceLens(
-        names=declared or frozenset(audit.public_names),
-        by_module=by_module,
-        label="declared" if entries else "public (AST-derived)",
-        declared=bool(entries),
-        index_entries=len(entries),
-        with_purpose=with_purpose,
-        purpose_fraction=with_purpose / len(entries) if entries else 0.0,
-        headline_symbols=reference.primary_classes + reference.key_methods,
-    )
 
 
 @dataclass(frozen=True)
@@ -285,20 +99,56 @@ class ExamplesLens:
         """All example files, wherever they lie."""
         return len(self.discoverable) + len(self.orphaned)
 
+    def all_orphaned(self) -> bool:
+        """Whether examples ship, and none installs inside the package.
 
-def _example_detail(source: str, member: str, surface: frozenset[str]) -> str:
+        Returns:
+            True when every example is detached at install.
+        """
+        return bool(self.orphaned) and not self.discoverable
+
+    def symbols_owed(self, surface: SurfaceLens) -> int:
+        """How many more symbols the examples must exercise.
+
+        Args:
+            surface: The surface they were joined against.
+
+        Returns:
+            The symbols still missing, 0 once the target is met.
+        """
+        return surface.short_of(TARGET_EXAMPLE_COVERAGE, self.exercised)
+
+    def files_owed(self, surface: SurfaceLens) -> int:
+        """How many more examples this package's own density implies.
+
+        Args:
+            surface: The surface they were joined against.
+
+        Returns:
+            Example files still owed: 0 when the target is met, and 1
+            when no example adds a symbol yet, because something must be
+            written before there is a median to divide by.
+        """
+        owed = self.symbols_owed(surface)
+        if not owed:
+            return 0
+        density = self.median_new()
+        return -(-owed // density) if density else 1
+
+
+def _example_detail(source: str, member: str, surface: SurfaceLens) -> str:
     """One example's quality line: size, complexity, error handling.
 
     Args:
         source: The example's text.
         member: Its member path.
-        surface: The surface symbols.
+        surface: The surface to join against.
 
     Returns:
         The per-file evidence line (radon complexity when available).
     """
     lines = source.count("\n") + 1
-    used = len(surface & set(IDENTIFIER.findall(source)))
+    used = len(surface.named_in(set(IDENTIFIER.findall(source))))
     handles = "try/except shown" if "except" in source else "no error handling"
     complexity = ""
     try:
@@ -343,11 +193,11 @@ def examples_lens(context: WheelContext, surface: SurfaceLens) -> ExamplesLens:
     for member in [*discoverable, *orphaned]:
         source = context.read_text(member) or ""
         words = set(IDENTIFIER.findall(source))
-        contribution = len((surface.names & words) - used)
+        contribution = len(surface.named_in(words) - used)
         rows.append(
             (
                 contribution,
-                _example_detail(source, member, surface.names)
+                _example_detail(source, member, surface)
                 + f" ({contribution} new to the union)",
             )
         )
@@ -372,7 +222,7 @@ def examples_lens(context: WheelContext, surface: SurfaceLens) -> ExamplesLens:
         discoverable=tuple(discoverable),
         orphaned=tuple(orphaned),
         used=frozenset(used),
-        exercised=len(surface.names & used),
+        exercised=len(surface.named_in(used)),
         details=tuple(details),
         per_file_new=tuple(count for count, _ in rows),
     )
@@ -438,6 +288,22 @@ class DocsLens:
     unbound_blocks: int
     details: tuple[str, ...]
 
+    def silent_files(self) -> list[str]:
+        """The teaching docs without runnable code, each name once.
+
+        Returns:
+            Their file names, in wheel order.
+        """
+        return list(dict.fromkeys(self.teaching_without_code))
+
+    def teaching_share(self) -> float:
+        """The share of teaching docs that show runnable code.
+
+        Returns:
+            0..1, and 1 when the wheel ships no docs/ file.
+        """
+        return 1.0 - len(self.teaching_without_code) / max(self.teaching_total, 1)
+
 
 def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
     """Measure every markdown file against the surface.
@@ -456,7 +322,6 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
     rows: list[tuple[int, str]] = []
     teaching_total = 0
     unbound_ordinals = 0
-    total_blocks = 0
     teaching_without_code: list[str] = []
     for member in context.names:
         if not member.endswith(".md"):
@@ -479,12 +344,12 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
         doc_words.update(words)
         blocks = len(FENCED_PYTHON.findall(text))
         blocks_total += blocks
-        total_blocks += blocks
         unbound_ordinals += len({ordinal for ordinal, _ in unbound_local_names(text)})
-        mentions = len(surface.names & words)
+        named = surface.named_in(words)
+        mentions = len(named)
         name = member.rsplit("/", 1)[-1]
-        label = _distinct_labels([member])[0] if "/" in member else name
-        contribution = len((surface.names & words) - doc_words_before)
+        label = "/".join(member.split("/")[-LABEL_SEGMENTS:])
+        contribution = len(named - doc_words_before)
         rows.append(
             (
                 mentions,
@@ -505,11 +370,11 @@ def docs_lens(context: WheelContext, surface: SurfaceLens) -> DocsLens:
         files=files,
         total_bytes=total_bytes,
         words=frozenset(doc_words),
-        mentioned=len(surface.names & doc_words),
+        mentioned=len(surface.named_in(doc_words)),
         code_blocks=blocks_total,
         teaching_total=teaching_total,
         teaching_without_code=tuple(teaching_without_code),
-        self_contained_blocks=total_blocks - unbound_ordinals,
+        self_contained_blocks=blocks_total - unbound_ordinals,
         unbound_blocks=unbound_ordinals,
         details=tuple(details),
     )
@@ -527,6 +392,14 @@ class PatternsLens:
 
     total: int
     naming_real: int
+
+    def is_thin(self) -> bool:
+        """Whether the document declares too few patterns.
+
+        Returns:
+            True below the floor, also when no document ships.
+        """
+        return self.total < PATTERNS_FLOOR
 
 
 def patterns_lens(context: WheelContext, surface: SurfaceLens) -> PatternsLens:
@@ -561,7 +434,5 @@ def suggest_symbols(surface: SurfaceLens, used: frozenset[str]) -> str:
     Returns:
         A comma-joined shortlist, or "(surface covered)".
     """
-    uncovered = [name for name in surface.headline_symbols if name not in used]
-    if not uncovered:
-        uncovered = sorted(surface.names - used)
+    uncovered = surface.to_teach_first(used)
     return ", ".join(uncovered[:SUGGESTED_SYMBOLS]) or "(surface covered)"
