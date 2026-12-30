@@ -25,9 +25,7 @@ from ..operators.cli_subject import DescribeReading
 from ..operators.described import (
     GENERIC,
     AdvisorySource,
-    Coverage,
     Identity,
-    Support,
 )
 from .blocks import fail, judged, unreadable
 from .describe import LOCATION_DESCRIBE, subject_of
@@ -218,7 +216,7 @@ def check_successor_named(
     declared = reading.blocks()
     if declared is None:
         return unreadable(definition, reading, LOCATION_DESCRIBE)
-    support = declared.support or Support()
+    support = declared.support_block()
     replacement = support.replacement
     written = support.written(KEY_REPLACEMENT)
     if support.misread(KEY_REPLACEMENT):
@@ -273,20 +271,19 @@ def check_advisory_sources(
     declared = reading.blocks()
     if declared is None:
         return unreadable(definition, reading, LOCATION_DESCRIBE)
-    if not declared.advisory_sources and not declared.dropped(LOCATION_SOURCES):
+    if declared.declares_no_source():
         return fail(definition, [NO_SOURCES], LOCATION_SOURCES)
-    entries = declared.indexed(LOCATION_SOURCES, declared.advisory_sources or ())
+    entries = declared.indexed(LOCATION_SOURCES, declared.sources())
     problems = [
         NOT_AN_ENTRY.format(index=item.index)
         for item in declared.dropped(LOCATION_SOURCES)
     ]
     for index, entry in entries:
         problems.extend(_entry_problems(index, entry))
-    none_declared = declared.advisory_coverage is Coverage.NONE
+    none_declared = declared.disclaims_coverage()
     if not none_declared and not any(entry.covers_the_tool() for _, entry in entries):
         problems.append(NONE_AUTHORITATIVE)
-    support = declared.support or Support()
-    if none_declared and not support.security_policy:
+    if none_declared and not declared.support_block().security_policy:
         problems.append(NO_HUMAN_CHANNEL)
     problems.extend(_ecosystem_problems(declared.identity, entries))
     return judged(definition, problems, LOCATION_SOURCES)
@@ -309,7 +306,7 @@ def _entry_problems(index: int, entry: AdvisorySource) -> list[str]:
         )
     if not entry.url:
         problems.append(NO_URL.format(index=index))
-    if entry.is_public_osv() and not entry.ecosystem:
+    if entry.lacks_an_ecosystem():
         problems.append(NO_ECOSYSTEM.format(index=index))
     return problems
 
@@ -344,7 +341,7 @@ def _ecosystem_problems(
             index=index, ecosystem=entry.ecosystem, purl_type=purl_type, expected=said
         )
         for index, entry in entries
-        if entry.covers_the_tool() and entry.ecosystem and entry.ecosystem != expected
+        if entry.misplaces_the_tool(expected)
     ]
 
 
@@ -370,11 +367,10 @@ def check_private_source(
         return unreadable(definition, reading, LOCATION_DESCRIBE)
     if declared.identity.distribution is not Distribution.PRIVATE:
         return CheckOutcome.passed(definition)
-    entries = declared.advisory_sources or ()
     problems = []
-    if not any(entry.type is not None and entry.type.is_own() for entry in entries):
+    if not any(entry.is_own() for entry in declared.sources()):
         problems.append(PUBLIC_ONLY)
-    authorities = [entry for entry in entries if entry.covers_the_tool()]
+    authorities = declared.authorities()
     if authorities and all(entry.is_public_osv() for entry in authorities):
         problems.append(PUBLIC_AUTHORITY)
     return judged(definition, problems, LOCATION_SOURCES)

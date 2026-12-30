@@ -194,7 +194,7 @@ def check_update_shape(
     if ran is None:
         problem = NOT_RUN.format(problem=attempt.problem)
         return fail(definition, [problem], LOCATION_CHECK_UPDATE)
-    problems = [EXITED.format(code=ran.returncode)] if ran.returncode else []
+    problems = [] if ran.succeeded() else [EXITED.format(code=ran.returncode)]
     answer = read_answer(ran)
     if answer is None:
         return fail(definition, [*problems, NOT_JSON], LOCATION_CHECK_UPDATE)
@@ -238,13 +238,12 @@ def check_offline_degradation(
         the answer was definite; passed otherwise.
     """
     observed = subject_of(context).observe(CHECK_UPDATE_ARGV)
-    if observed.ran is None:
+    ran = observed.ran
+    if ran is None:
         problem = NOT_RUN.format(problem=observed.problem)
         return fail(definition, [problem], LOCATION_CHECK_UPDATE)
-    problems = (
-        [EXITED.format(code=observed.ran.returncode)] if observed.ran.returncode else []
-    )
-    answer = read_answer(observed.ran)
+    problems = [] if ran.succeeded() else [EXITED.format(code=ran.returncode)]
+    answer = read_answer(ran)
     if answer is None:
         return fail(definition, [*problems, NOT_JSON], LOCATION_CHECK_UPDATE)
     if answer.is_error() or FIELD_UPDATE_AVAILABLE in answer.missing():

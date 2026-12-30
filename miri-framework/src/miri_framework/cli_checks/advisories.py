@@ -156,8 +156,7 @@ def check_security_urgency(
     declared = reading.blocks()
     if declared is None:
         return unreadable(definition, reading, LOCATION_DESCRIBE)
-    entries = declared.advisory_sources or ()
-    authorities = [entry for entry in entries if entry.covers_the_tool()]
+    authorities = declared.authorities()
     if not authorities:
         return CheckOutcome.passed(definition, evidence=NO_AUTHORITY)
     attempt = subject.attempt(CHECK_UPDATE_ARGV)

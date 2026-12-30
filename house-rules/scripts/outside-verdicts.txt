@@ -34,11 +34,11 @@ fine miri-framework/src/miri_framework/mcp/construction.py:_Definition its quest
 fine miri-framework/src/miri_framework/mcp/documents.py:_GraphEdge its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/mcp/imports.py:Binding its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/mcp/resolution.py:Resolution its questions moved onto it on 2026-12-30
-real miri-framework/src/miri_framework/operators/cli_subject.py:CliSubject previous.document with its None check, in two functions
+fine miri-framework/src/miri_framework/operators/cli_subject.py:CliSubject its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/operators/cli_subject.py:DescribeReading a None check before the value is used; the answer is shared
-real miri-framework/src/miri_framework/operators/cli_subject.py:Ran did it succeed, in several functions
-real miri-framework/src/miri_framework/operators/described.py:AdvisorySource which entries cover the tool, from several fields
-real miri-framework/src/miri_framework/operators/described.py:Described the support block or an empty one, twice
+fine miri-framework/src/miri_framework/operators/cli_subject.py:Ran its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/operators/described.py:AdvisorySource its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/operators/described.py:Described its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/reporting/lint_report.py:ReportArtifact its questions moved onto it on 2026-12-29
 fine miri-framework/src/miri_framework/reporting/lint_report.py:ReportComparison its questions moved onto it on 2026-12-29
 fine miri-framework/src/miri_framework/reporting/substance_models.py:RowDelta its questions moved onto it on 2026-12-29

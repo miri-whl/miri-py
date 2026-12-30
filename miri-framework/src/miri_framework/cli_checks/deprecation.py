@@ -125,7 +125,7 @@ def verdict(surface: Marked, observed: Observed) -> list[str] | None:
     ]
     said = " ".join(observed.argv)
     if not warned and not on_stdout:
-        if ran.returncode != 0:
+        if not ran.succeeded():
             return None
         return [WARNED_NOWHERE.format(argv=said, surface=surface.said)]
     problems: list[str] = []

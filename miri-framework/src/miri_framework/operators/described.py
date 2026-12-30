@@ -38,6 +38,7 @@ FIELD_LIFECYCLE: Final[str] = "lifecycle"
 FIELD_IDENTITY: Final[str] = "identity"
 FIELD_SUPPORT: Final[str] = "support"
 FIELD_BUILD_INFO: Final[str] = "build_info"
+FIELD_ADVISORY_SOURCES: Final[str] = "advisory_sources"
 #: A purl's type, which says where the artifact is distributed.
 PURL_TYPE: Final[re.Pattern[str]] = re.compile(r"^pkg:([a-z][a-z0-9.+-]*)/")
 #: A purl without its version, qualifiers or subpath: what an OSV query
@@ -371,6 +372,41 @@ class AdvisorySource(Foreign):
         """
         return self.type is SourceType.OSV
 
+    def is_own(self) -> bool:
+        """Whether the entry is the tool's own source, not public OSV.
+
+        Returns:
+            True for types `osv-internal` and `osv-local`; False when the
+            type is absent or outside the vocabulary.
+        """
+        return self.type is not None and self.type.is_own()
+
+    def lacks_an_ecosystem(self) -> bool:
+        """Whether a query of the entry can't be scoped.
+
+        Returns:
+            True for public OSV that names no ecosystem.
+        """
+        return self.is_public_osv() and not self.ecosystem
+
+    def misplaces_the_tool(self, ecosystem: str | None) -> bool:
+        """Whether the entry claims the tool for an ecosystem it isn't in.
+
+        An entry that covers only the dependency tree rightly names the
+        ecosystem the dependencies come from, so it never does.
+
+        Args:
+            ecosystem: The one the tool is distributed in; None for none.
+
+        Returns:
+            True when an authoritative entry names another one.
+        """
+        return (
+            self.covers_the_tool()
+            and bool(self.ecosystem)
+            and self.ecosystem != ecosystem
+        )
+
 
 class DescribedUpdateCheck(Foreign):
     """`update_check`: where the tool looks for its own updates.
@@ -419,6 +455,57 @@ class Described(Foreign):
         if self.schema_uri is not None:
             return DESCRIBE_V2_MARK in self.schema_uri
         return self.schema_version == DESCRIBE_V2_VERSION
+
+    def support_block(self) -> Support:
+        """The support block, for a rule that leaves its absence to another.
+
+        Returns:
+            The block; an empty one when the document has none.
+        """
+        return self.support or Support()
+
+    def sources(self) -> tuple[AdvisorySource, ...]:
+        """The advisory sources that read, in the document's order.
+
+        Returns:
+            The entries; empty when there is no array.
+        """
+        return self.advisory_sources or ()
+
+    def declares_no_source(self) -> bool:
+        """Whether the document gives no advisory source, readable or not.
+
+        Returns:
+            True when the array is absent or empty.
+        """
+        return not self.sources() and not self.dropped(FIELD_ADVISORY_SOURCES)
+
+    def authorities(self) -> list[AdvisorySource]:
+        """The advisory sources that cover the tool itself.
+
+        Returns:
+            Those entries, in the document's order.
+        """
+        return [source for source in self.sources() if source.covers_the_tool()]
+
+    def disclaims_coverage(self) -> bool:
+        """Whether the document says no source covers the tool itself.
+
+        Returns:
+            True for `advisory_coverage: none`.
+        """
+        return self.advisory_coverage is Coverage.NONE
+
+    def moves_the_schema(self, previous: Described) -> bool:
+        """Whether the document's `schema_version` differs from an earlier one's.
+
+        Args:
+            previous: The previous release's document.
+
+        Returns:
+            True when the two differ.
+        """
+        return self.schema_version != previous.schema_version
 
     def malformed(self) -> bool:
         """Whether a block the identity rules read isn't an object.

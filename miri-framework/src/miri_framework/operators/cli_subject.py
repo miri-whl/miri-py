@@ -33,6 +33,9 @@ from .cli_declarations import Declarations, load_declarations
 from .cli_trap import NetworkTrap
 from .described import Described, DescribedCommand, DescribedUpdateCheck, Surface
 
+#: The exit status of a usage error, which is how a CLI refuses an
+#: invocation its parser doesn't accept.
+EXIT_USAGE: Final[int] = 2
 #: One CLI invocation must finish well inside this.
 INVOKE_TIMEOUT_SECONDS: Final[float] = 60.0
 #: An observed run, with stdin closed in an empty folder, that has not
@@ -138,6 +141,22 @@ class Ran:
         """
         return cls(completed.returncode, completed.stdout, completed.stderr)
 
+    def succeeded(self) -> bool:
+        """Whether the subject exited 0.
+
+        Returns:
+            True for exit status 0.
+        """
+        return self.returncode == 0
+
+    def refused(self) -> bool:
+        """Whether the subject answered with a usage error.
+
+        Returns:
+            True for exit status 2.
+        """
+        return self.returncode == EXIT_USAGE
+
 
 @dataclass(frozen=True)
 class Attempt:
@@ -157,7 +176,7 @@ class Attempt:
         Returns:
             The run, or None.
         """
-        return self.ran if self.ran is not None and self.ran.returncode == 0 else None
+        return self.ran if self.ran is not None and self.ran.succeeded() else None
 
 
 @dataclass(frozen=True)
@@ -488,6 +507,15 @@ class CliSubject(NoArtifact):
                 )
             return Observed(tuple(argv), ran, reaches=trap.reaches())
 
+    def previous_document(self) -> Described | None:
+        """The previous release's `--describe`, when the run was given one.
+
+        Returns:
+            The document; None without one, or when the file held no JSON
+            object.
+        """
+        return self.previous.document if self.previous is not None else None
+
     def removed_surfaces(self) -> list[list[str]]:
         """The surfaces a release removed, as the argv that calls each.
 
@@ -556,7 +584,7 @@ class CliSubject(NoArtifact):
             return DescribeReading(
                 problem=PROBLEM_NO_ANSWER.format(flag=DESCRIBE_FLAG, reason=error)
             )
-        if ran.returncode != 0:
+        if not ran.succeeded():
             return DescribeReading(
                 problem=PROBLEM_EXIT.format(flag=DESCRIBE_FLAG, code=ran.returncode)
             )
