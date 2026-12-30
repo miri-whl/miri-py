@@ -64,6 +64,45 @@ class Marked:
         """
         return " ".join(self.words)
 
+    @property
+    def deprecated_since(self) -> str | None:
+        """The release that began the surface's deprecation.
+
+        Returns:
+            The release as the lifecycle block writes it; None when there is
+            no block or it names none.
+        """
+        block = self.entry.lifecycle
+        return block.deprecated_since if block is not None else None
+
+    def is_command(self) -> bool:
+        """Whether the surface is a command, not a flag on one.
+
+        Returns:
+            True when it has no flag.
+        """
+        return self.flag is None
+
+    def is_deprecated(self) -> bool:
+        """Whether the surface's own lifecycle block says deprecated.
+
+        Returns:
+            True when it has a block with that status.
+        """
+        block = self.entry.lifecycle
+        return block is not None and block.deprecated
+
+    def runs_bare(self) -> bool:
+        """Whether the run policy lets the surface run with no other arguments.
+
+        Returns:
+            True when the command is declared safe and the flag, if there is
+            one, changes nothing about that.
+        """
+        return self.command.declared_safe() and (
+            self.flag is None or self.flag.leaves_alone()
+        )
+
 
 def every_surface(
     commands: Commands, parents: tuple[str, ...] = ()
@@ -174,7 +213,7 @@ def resolve_anywhere(words: Sequence[str], commands: Commands) -> list[Marked]:
         return direct or []
     found: list[Marked] = []
     for surface in every_surface(commands):
-        if surface.flag is None:
+        if surface.is_command():
             found.extend(resolve(words, commands, within=surface.path) or [])
     return found
 
@@ -188,8 +227,4 @@ def deprecated_surfaces(commands: Commands) -> list[Marked]:
     Returns:
         Those surfaces, depth first.
     """
-    return [
-        surface
-        for surface in every_surface(commands)
-        if surface.entry.lifecycle is not None and surface.entry.lifecycle.deprecated
-    ]
+    return [surface for surface in every_surface(commands) if surface.is_deprecated()]

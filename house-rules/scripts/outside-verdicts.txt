@@ -6,10 +6,10 @@
 #       does work for it.
 # fine: the code compares one field once, prints it, looks an entry up, checks for
 #       None before using the value, or decides something of the caller's own.
-real miri-framework/src/miri_framework/cli/describe.py:DescribeConfig which lists a command or a flag is on; one of the tests is a method already
-real miri-framework/src/miri_framework/cli/distribution.py:GitHubAsset does it need the token, asked in two functions
-real miri-framework/src/miri_framework/cli/distribution.py:OsvEvent its position, and what it does to a version
-real miri-framework/src/miri_framework/cli_checks/surfaces.py:Marked safe to run bare, from the command and the flag
+fine miri-framework/src/miri_framework/cli/describe.py:DescribeConfig its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/cli/distribution.py:GitHubAsset its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/cli/distribution.py:OsvEvent its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/cli_checks/surfaces.py:Marked its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/consume/models.py:ConsumptionBrief its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/consume/models.py:LifecycleFacts its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/consume/models.py:ReachRoot its questions moved onto it on 2026-12-30

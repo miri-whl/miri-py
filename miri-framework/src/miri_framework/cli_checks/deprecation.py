@@ -78,10 +78,7 @@ def plan(surface: Marked) -> RunPlan:
     Returns:
         Its plan.
     """
-    bare = surface.command.declared_safe() and (
-        surface.flag is None or surface.flag.leaves_alone()
-    )
-    if bare:
+    if surface.runs_bare():
         return RunPlan(surface, (*surface.words, JSON_FLAG))
     if surface.command.offers_dry_run():
         return RunPlan(surface, (*surface.words, DRY_RUN, JSON_FLAG))

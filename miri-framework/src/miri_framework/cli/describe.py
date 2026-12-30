@@ -33,6 +33,8 @@ OSV_QUERY_URL: Final[str] = "https://api.osv.dev/v1/query"
 #: describe-v2's wire version. The schema pins it to an integer string and
 #: tells v2 from v1 by it, since a document may not carry `$schema`.
 DESCRIBE_SCHEMA_VERSION: Final[str] = "2"
+#: The version a product reports when its source cannot say.
+UNKNOWN_VERSION: Final[str] = "unknown"
 #: What `support.status` says when a product declares nothing else.
 SUPPORT_STATUS_ACTIVE: Final[str] = "active"
 #: The field a server's describe document names its command-line twin in.
@@ -333,9 +335,9 @@ def _command_flags(
                     if retiring is not None
                     else None
                 ),
-                destructive=flag in config.destructive_flags,
+                destructive=config.destroys_with(flag),
                 mutating=config.writes_with(name, flag),
-                open_world=flag in config.open_world_flags,
+                open_world=config.reaches_out_with(flag),
             )
         )
     return flags
@@ -425,7 +427,7 @@ class DescribeConfig(BaseModel):
     model_commands: frozenset[str] = Field(default=frozenset())
     error_codes: Mapping[str, frozenset[str]] = Field(default_factory=dict)
     shared_error_codes: frozenset[str] = Field(default=frozenset())
-    version_provider: Callable[[], str] = Field(default=lambda: "unknown")
+    version_provider: Callable[[], str] = Field(default=lambda: UNKNOWN_VERSION)
 
     def writes_with(self, command: str, flag: str) -> bool:
         """Whether a flag makes a command write a file.
@@ -440,6 +442,96 @@ class DescribeConfig(BaseModel):
         return flag in self.mutating_flags or flag in self.command_mutating_flags.get(
             command, frozenset()
         )
+
+    def destroys_with(self, flag: str) -> bool:
+        """Whether a flag makes its command destructive.
+
+        Args:
+            flag: The flag's longest spelling.
+
+        Returns:
+            True when the flag is on the destructive list.
+        """
+        return flag in self.destructive_flags
+
+    def reaches_out_with(self, flag: str) -> bool:
+        """Whether a flag makes its command reach off the machine.
+
+        Args:
+            flag: The flag's longest spelling.
+
+        Returns:
+            True when the flag is on the open-world list.
+        """
+        return flag in self.open_world_flags
+
+    def destroys(self, command: str) -> bool:
+        """Whether a command is destructive on every run, whatever its flags.
+
+        Args:
+            command: The command's name.
+
+        Returns:
+            True when the command is on the destructive list.
+        """
+        return command in self.destructive_commands
+
+    def writes(self, command: str) -> bool:
+        """Whether writing files is a command's primary action.
+
+        Args:
+            command: The command's name.
+
+        Returns:
+            True when the command is on the mutating list.
+        """
+        return command in self.mutating_commands
+
+    def reaches_out(self, command: str) -> bool:
+        """Whether a command reaches off the machine, whatever its flags.
+
+        Args:
+            command: The command's name.
+
+        Returns:
+            True when the command is on the open-world list.
+        """
+        return command in self.open_world_commands
+
+    def calls_a_model(self, command: str) -> bool:
+        """Whether a command calls a language model.
+
+        Args:
+            command: The command's name.
+
+        Returns:
+            True when the command is on the model list.
+        """
+        return command in self.model_commands
+
+    def codes_of(self, command: str) -> list[str]:
+        """The error codes a command can raise.
+
+        Args:
+            command: The command's name.
+
+        Returns:
+            Its own codes and the ones every command shares, sorted.
+        """
+        return sorted(
+            self.shared_error_codes | self.error_codes.get(command, frozenset())
+        )
+
+    def version(self) -> str:
+        """The product's version, or `unknown` when its source cannot say.
+
+        Returns:
+            The version.
+        """
+        try:
+            return self.version_provider()
+        except Exception:
+            return UNKNOWN_VERSION
 
 
 def build_describe_document(
@@ -459,8 +551,6 @@ def build_describe_document(
     Returns:
         The describe-v2 document as a JSON-ready dict.
     """
-    version = _version(config)
-
     commands: list[DescribeCommand] = []
     for name in sorted(group.commands):
         command = group.commands[name]
@@ -475,34 +565,16 @@ def build_describe_document(
                 description=command.get_short_help_str(limit=120),
                 flags=flags,
                 lifecycle=lifecycle,
-                destructive=name in config.destructive_commands
+                destructive=config.destroys(name)
                 or any(flag.destructive for flag in flags),
-                mutating=name in config.mutating_commands,
-                open_world=name in config.open_world_commands,
-                uses_model=name in config.model_commands,
-                error_codes=sorted(
-                    config.shared_error_codes
-                    | config.error_codes.get(name, frozenset())
-                ),
+                mutating=config.writes(name),
+                open_world=config.reaches_out(name),
+                uses_model=config.calls_a_model(name),
+                error_codes=config.codes_of(name),
             )
         )
 
-    return describe_artifact(config, commands, version=version).as_document()
-
-
-def _version(config: DescribeConfig) -> str:
-    """The product's version, or `unknown` when its source cannot say.
-
-    Args:
-        config: The product's describe wiring.
-
-    Returns:
-        The version.
-    """
-    try:
-        return config.version_provider()
-    except Exception:
-        return "unknown"
+    return describe_artifact(config, commands).as_document()
 
 
 def describe_artifact(
@@ -526,5 +598,5 @@ def describe_artifact(
         The document, saying nothing about a command-line twin.
     """
     return DescribeDocument.from_config(
-        config, commands, _version(config) if version is None else version
+        config, commands, config.version() if version is None else version
     )

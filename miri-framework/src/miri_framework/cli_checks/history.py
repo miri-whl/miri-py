@@ -623,8 +623,7 @@ def _coherence_problem(
     Returns:
         The problem, or None when the entry lists it.
     """
-    block = surface.entry.lifecycle
-    deprecated = block.deprecated_since if block is not None else None
+    deprecated = surface.deprecated_since
     if not deprecated:
         return None
     before = _release_before(history, deprecated)
@@ -670,8 +669,7 @@ def check_changelog_coherence(
     dated = [
         surface
         for surface in deprecated_surfaces(reading.document.commands)
-        if surface.entry.lifecycle is not None
-        and surface.entry.lifecycle.deprecated_since
+        if surface.deprecated_since
     ]
     if not dated:
         return CheckOutcome.excluded(definition, NO_SINCE_FIELD)
