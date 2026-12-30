@@ -139,12 +139,12 @@ def _core_line(report: LintReport, registry: CheckRegistry) -> str:
         CONFORMING — the panel caught the header declaring Core
         conformance while MIRI-PY-040 sat unassessed in the table.
     """
-    core = get_policy().core_profile
+    policy = get_policy()
     unassessed_core_must = sorted(
         entry.check_id
         for entry in report.outcomes
         if entry.is_skipped()
-        and entry.check_id in core
+        and policy.is_core(entry.check_id)
         and registry.get(entry.check_id).level.initial == LEVEL_MUST_INITIAL
     )
     if report.scores.core_conforming:
@@ -155,7 +155,7 @@ def _core_line(report: LintReport, registry: CheckRegistry) -> str:
             )
         return "Miri Core profile: CONFORMING"
     core_failing = sorted(
-        check_id for check_id in report.must_failures if check_id in core
+        check_id for check_id in report.must_failures if policy.is_core(check_id)
     )
     if not core_failing:
         return "Miri Core profile: not yet conforming"

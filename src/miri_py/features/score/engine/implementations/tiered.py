@@ -24,7 +24,7 @@ from typing import Final
 
 import jsonschema
 
-from miri_framework.engine.findings import CheckOutcome, SkipReason
+from miri_framework.engine.findings import CheckOutcome
 from miri_framework.engine.models import CheckDefinition, Tier
 from miri_py.constants.files import ProjectDirectory
 
@@ -330,7 +330,7 @@ def check_examples_tiered(
         # That is not a defect in the examples, so the rung is
         # unassessable rather than failing, and T1 is the obligation
         # tier so the check forfeits with the probe's own blocker.
-        if outcome.skip_reason is SkipReason.NOT_IMPLEMENTED:
+        if outcome.is_unimplemented():
             return Rung.unimplemented(outcome.blocker)
         # T1 is "exits zero in a clean virtual environment holding only
         # the built wheel and its declared dependencies". Running the

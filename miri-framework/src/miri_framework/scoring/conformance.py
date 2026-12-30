@@ -24,7 +24,7 @@ from ..constants import (
     NO_CONFORMANCE,
     SILVER_THRESHOLD,
 )
-from ..engine.findings import CheckOutcome, ScoreDisposition
+from ..engine.findings import CheckOutcome
 from ..engine.models import CheckDefinition
 from ..engine.registry import CheckRegistry
 
@@ -292,22 +292,17 @@ class _ConformanceTally:
         if definition.gates:
             return
 
-        disposition = outcome.disposition()
-        if disposition is ScoreDisposition.EXCLUDED:
+        if outcome.is_excluded():
             self.excluded.append(outcome.check_id)
             return
-        if disposition is ScoreDisposition.FORFEITED:
+        if outcome.is_forfeited():
             self.forfeited.append(outcome.check_id)
             if definition.is_must:
                 self.undetermined.append(outcome.check_id)
             return
 
-        # Tiered checks (check-v3): the implementation reports what
-        # fraction of the weight ceiling was assessable and earned;
-        # non-tiered outcomes carry 1.0 for both and nothing changes.
-        self.applicable += definition.weight * outcome.assessable_share
-        if outcome.is_passed():
-            self.earned += definition.weight * outcome.earned_share
+        self.applicable += outcome.assessable_weight(definition.weight)
+        self.earned += outcome.earned_weight(definition.weight)
 
     def score(self) -> int:
         """The percentage to report.

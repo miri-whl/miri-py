@@ -121,7 +121,7 @@ def plan_execution(wheel: Path) -> ExecutionPlan:
     checks = sorted(
         check.id
         for check in get_registry().active()
-        if Requirement.EXECUTION in check.requirements
+        if check.needs(Requirement.EXECUTION)
     )
     return ExecutionPlan(
         wheel=str(wheel),

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict
 
-from .engine.findings import CheckOutcome, ScoreDisposition
+from .engine.findings import CheckOutcome
 from .engine.registry import CheckRegistry
 
 
@@ -89,11 +89,10 @@ class _CategoryTally:
             weight: The check's conformance weight.
             outcome: What it reported.
         """
-        disposition = outcome.disposition()
-        if disposition is ScoreDisposition.EXCLUDED:
+        if outcome.is_excluded():
             self.excluded += 1
             return
-        if disposition is ScoreDisposition.FORFEITED:
+        if outcome.is_forfeited():
             self.skipped += 1
             return
 

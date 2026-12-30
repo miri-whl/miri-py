@@ -109,7 +109,7 @@ def previous_release_warning(wheel: Path, prior: Path) -> str:
         sorted(
             check.id
             for check in get_registry().active()
-            if Requirement.PREVIOUS_RELEASE in check.requirements
+            if check.needs(Requirement.PREVIOUS_RELEASE)
         )
     )
     # Only the names are compared here, so this can't say the wheels are

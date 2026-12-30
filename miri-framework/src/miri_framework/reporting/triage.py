@@ -203,8 +203,8 @@ def first_move(
         if check_id != root:
             groups[root].append(check_id)
     ordered = sorted(groups.items(), key=lambda item: -len(item[1]))
-    artifact_checks = get_policy().metadata_artifact_checks
-    show_command = any(root in artifact_checks for root, _ in ordered)
+    policy = get_policy()
+    show_command = any(policy.judges_metadata(root) for root, _ in ordered)
     substance = report.scores.substance
     layout_note = ""
     orphaned = substance.layout_orphaned_payload if substance is not None else 0

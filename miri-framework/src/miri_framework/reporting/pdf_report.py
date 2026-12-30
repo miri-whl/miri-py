@@ -209,7 +209,7 @@ def _skip_summary(report: LintReport, registry: CheckRegistry) -> SkipSummary | 
         reason = entry.skip_reason
         if reason is None:
             continue
-        if reason is SkipReason.CONDITION_NOT_APPLICABLE:
+        if not reason.forfeits_weight:
             not_applicable += 1
             continue
         environmental.setdefault(reason, []).append(entry.check_id)
@@ -348,7 +348,7 @@ def _check_row(
         definition,
         entry,
         detail=_outcome_detail(entry, artifact) or vacuous_note,
-        core=definition.id in get_policy().core_profile,
+        core=get_policy().is_core(definition.id),
     )
 
 

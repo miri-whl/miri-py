@@ -24,7 +24,7 @@ from typing import Final
 from pydantic import Field, field_serializer
 
 from ..constants import CHECK_DOCS_BASE_URL
-from ..engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition, SkipReason
+from ..engine.findings import CheckOutcome, OutcomeStatus, SkipReason
 from ..engine.models import CheckDefinition, CheckProvenance
 from ..naming import escape_name
 from ..scoring import TwoScoreResult
@@ -400,20 +400,15 @@ class ReportOutcome(ReportModel):
         # a skip is in neither sum. Publishing the contribution rather
         # than the share is what lets a reader add the column up and get
         # `scores.earned`.
-        scored = (
-            outcome.disposition() is ScoreDisposition.SCORED
-            and outcome.is_passed()
-            and not definition.gates
-        )
-        earned = round(definition.weight * outcome.earned_share, EARNED_PRECISION)
-        forfeited = outcome.disposition() is ScoreDisposition.FORFEITED
+        scored = outcome.is_passed() and not definition.gates
+        earned = round(outcome.earned_weight(definition.weight), EARNED_PRECISION)
         return cls(
             id=outcome.check_id,
             check_id=outcome.check_id,
             status=WireStatus.of(outcome.status),
             skip_reason=outcome.skip_reason,
             blocker=outcome.blocker or None,
-            forfeited=True if forfeited else None,
+            forfeited=True if outcome.is_forfeited() else None,
             tier_earned=outcome.tier_earned.value if outcome.tier_earned else None,
             tiers_unassessable=[tier.value for tier in outcome.tiers_unassessable]
             or None,

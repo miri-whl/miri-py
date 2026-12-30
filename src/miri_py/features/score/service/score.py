@@ -28,7 +28,6 @@ from ....core.service import NullProgressSink, ProgressSink, ServiceError
 from ..engine import (
     CheckOutcome,
     CheckRegistry,
-    SkipReason,
     get_registry,
 )
 from ..engine.constants import (
@@ -277,7 +276,7 @@ def _document_conditions(
             continue
         verdicts[artifact] = (
             DocumentCondition.NOT_APPLICABLE
-            if outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+            if outcome.is_excluded()
             else DocumentCondition.UNDETERMINED
         )
     return verdicts

@@ -22,14 +22,14 @@ fine miri-framework/src/miri_framework/documents/lifecycle.py:ShippedIdentity it
 fine miri-framework/src/miri_framework/documents/lifecycle.py:ShippedSupport its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/documents/manifest.py:ShippedManifest its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/documents/manifest.py:ShippedQuickReference its questions moved onto it on 2026-12-30
-real miri-framework/src/miri_framework/engine/findings.py:CheckOutcome the points it earns, in two functions
-real miri-framework/src/miri_framework/engine/findings.py:ScoreDisposition two tallies branch on it the same way
-real miri-framework/src/miri_framework/engine/findings.py:SkipReason is it out of scope, asked in three places
-real miri-framework/src/miri_framework/engine/models.py:Requirement the skip reason for each member is a table in the runner
+fine miri-framework/src/miri_framework/engine/findings.py:CheckOutcome its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/engine/findings.py:ScoreDisposition its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/engine/skips.py:SkipReason its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/engine/models.py:Requirement its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/engine/models.py:SeveritySpec its question moved onto it on 2026-12-29
-real miri-framework/src/miri_framework/engine/policy.py:CheckPolicy is a check in the core profile, in several functions
-real miri-framework/src/miri_framework/engine/policy.py:DeclaredExclusion does it cover this check here, from a field and a method
-real miri-framework/src/miri_framework/engine/rules.py:Rule the name of a native binding, from two fields
+fine miri-framework/src/miri_framework/engine/policy.py:CheckPolicy its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/engine/policy.py:DeclaredExclusion its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/engine/rules.py:Rule its questions moved onto it on 2026-12-30
 real miri-framework/src/miri_framework/mcp/construction.py:_Definition constructor lookups repeat a three-part condition
 real miri-framework/src/miri_framework/mcp/documents.py:_GraphEdge is it complete, from two fields
 real miri-framework/src/miri_framework/mcp/imports.py:Binding is it bound before a line, in two functions

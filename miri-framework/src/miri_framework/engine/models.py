@@ -305,6 +305,17 @@ class CheckDefinition(BaseModel):
         """
         return self.level is Level.MUST
 
+    def needs(self, requirement: Requirement) -> bool:
+        """Whether the check asks for a capability beyond static analysis.
+
+        Args:
+            requirement: The capability.
+
+        Returns:
+            True when the definition lists it.
+        """
+        return requirement in self.requirements
+
 
 class CheckProvenance(BaseModel):
     """Provenance record written by scripts/sync_checks.py.
