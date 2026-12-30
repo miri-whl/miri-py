@@ -230,6 +230,24 @@ class TestAScoreColumnDoesNotInventAZero:
         with pytest.raises(ValueError):
             float(SCORE_NOT_RUN)
 
+    def test_the_rich_table_tells_a_zero_from_a_tool_that_never_ran(self) -> None:
+        """The default display showed the mark for both."""
+        report = AnalysisReport()
+        report.record("zero", ToolReport(status=ToolStatus.COMPLETED, score=0.0))
+        report.record("absent", ToolReport(status=ToolStatus.UNAVAILABLE))
+        report.summarise()
+        console = Console(record=True, width=120)
+
+        display_rich_analysis(console, report, verbose=False)
+        rows = {
+            cells[1].strip(): cells[3].strip()
+            for line in console.export_text().splitlines()
+            if len(cells := line.split("│")) > 4
+        }
+
+        assert rows["zero"] == "0.0"
+        assert rows["absent"] == SCORE_NOT_RUN
+
     @pytest.mark.parametrize(("score", "places"), [(90.0, 1), (12.345, 2), (100.0, 0)])
     def test_precision_is_honoured(self, score: float, places: int) -> None:
         """A score that exists formats as before.

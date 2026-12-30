@@ -356,7 +356,7 @@ def display_rich_analysis(
         table.add_row(
             tool,
             _status_display(result.status),
-            f"{result.score:.1f}" if result.score else "-",
+            _reported_score(result.score, CONSOLE_PRECISION),
             result.detail(),
         )
 
