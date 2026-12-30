@@ -3,6 +3,8 @@
 from enum import Enum, StrEnum
 from typing import Final
 
+from miri_framework.constants import SURFACE_COVERAGE_DECLARED
+
 # MIRI Standard Files
 # The directory the standard requires metadata to live in. Declared here
 # rather than beside its consumers: it was already spelled in
@@ -153,7 +155,7 @@ class SurfaceCoverage(StrEnum):
     """
 
     COMPLETE = "complete"
-    DECLARED = "declared"
+    DECLARED = SURFACE_COVERAGE_DECLARED
 
 
 class LearnerLevel(StrEnum):

@@ -29,7 +29,6 @@ from miri_framework.engine.models import CheckDefinition
 from miri_framework.foreign import Foreign
 from miri_framework.json_types import JsonObject
 from miri_py.constants.files import ProjectDirectory
-from miri_py.constants.metadata import SurfaceCoverage
 
 from ..constants import FILE_CHANGELOG, QUALIFIED_NAME_SEPARATOR
 from ..context import WheelContext
@@ -379,7 +378,7 @@ def _settles_the_condition(context: WheelContext) -> bool:
         True only in case 2.
     """
     manifest = context.shipped.manifest
-    if manifest is not None and manifest.surface_coverage == SurfaceCoverage.DECLARED:
+    if manifest is not None and manifest.declares_a_subset():
         return False
     surface = context.public_surface
     if not surface.fully_read or surface.shadowed_count:

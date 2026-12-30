@@ -14,7 +14,6 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Final
 
-from miri_framework.documents import ShippedQuickReference
 from miri_framework.documents.manifest import ApiEntry, ShippedManifest
 from miri_framework.reporting.substance_models import (
     TARGET_DOCSTRING_COVERAGE,
@@ -334,9 +333,7 @@ def surface_lens(context: WheelContext, audit: DocstringAudit) -> SurfaceLens:
     """
     manifest = context.shipped.manifest
     entries = [] if manifest is None else manifest.entries()
-    reference = (
-        None if manifest is None else manifest.quick_reference
-    ) or ShippedQuickReference()
+    headline = () if manifest is None else manifest.first_names().headline_symbols()
     by_module = _symbols_by_module(manifest)
     declared = frozenset[str]().union(*by_module.values())
     with_purpose = sum(
@@ -351,5 +348,5 @@ def surface_lens(context: WheelContext, audit: DocstringAudit) -> SurfaceLens:
         index_entries=len(entries),
         with_purpose=with_purpose,
         purpose_fraction=with_purpose / len(entries) if entries else 0.0,
-        headline_symbols=reference.primary_classes + reference.key_methods,
+        headline_symbols=headline,
     )

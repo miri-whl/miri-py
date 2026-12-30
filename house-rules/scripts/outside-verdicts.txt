@@ -17,11 +17,11 @@ fine miri-framework/src/miri_framework/consume/models.py:StepOutcome its questio
 fine miri-framework/src/miri_framework/consume/symbol_findings.py:SymbolFinding its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/consume/pointers.py:DeclaredPointer its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/consume/testing_models.py:TestPattern its questions moved onto it on 2026-12-30
-real miri-framework/src/miri_framework/documents/lifecycle.py:ShippedAdvisorySource is it the public OSV, from two fields
-real miri-framework/src/miri_framework/documents/lifecycle.py:ShippedIdentity is it private, asked in two functions
-real miri-framework/src/miri_framework/documents/lifecycle.py:ShippedSupport needs a replacement and has none, from two fields
-real miri-framework/src/miri_framework/documents/manifest.py:ShippedManifest is the surface fully declared, asked in two functions
-real miri-framework/src/miri_framework/documents/manifest.py:ShippedQuickReference the headline symbols, from two fields
+fine miri-framework/src/miri_framework/documents/lifecycle.py:ShippedAdvisorySource its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/documents/lifecycle.py:ShippedIdentity its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/documents/lifecycle.py:ShippedSupport its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/documents/manifest.py:ShippedManifest its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/documents/manifest.py:ShippedQuickReference its questions moved onto it on 2026-12-30
 real miri-framework/src/miri_framework/engine/findings.py:CheckOutcome the points it earns, in two functions
 real miri-framework/src/miri_framework/engine/findings.py:ScoreDisposition two tallies branch on it the same way
 real miri-framework/src/miri_framework/engine/findings.py:SkipReason is it out of scope, asked in three places

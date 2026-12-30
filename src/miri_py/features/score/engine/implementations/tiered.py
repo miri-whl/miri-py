@@ -24,7 +24,6 @@ from typing import Final
 
 import jsonschema
 
-from miri_framework.documents import ShippedQuickReference
 from miri_framework.engine.findings import CheckOutcome, SkipReason
 from miri_framework.engine.models import CheckDefinition, Tier
 from miri_py.constants.files import ProjectDirectory
@@ -118,7 +117,7 @@ def check_manifest_tiered(
     def true() -> Rung:
         manifest = context.shipped.manifest
         assert manifest is not None
-        reference = manifest.quick_reference or ShippedQuickReference()
+        reference = manifest.first_names()
         index = manifest.index_names()
         problems: list[str] = []
         for line in reference.common_imports:

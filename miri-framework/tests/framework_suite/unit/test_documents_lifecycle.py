@@ -85,3 +85,74 @@ class TestVocabulariesAreTheChecks:
 
         assert (lifecycle.identity.purl, lifecycle.update_check.url) == ("", "")
         assert lifecycle.advisory_sources == ()
+
+
+@pytest.mark.unit
+class TestTheBlocksAnswerForThemselves:
+    """Questions the checks ask of one block."""
+
+    @pytest.mark.parametrize(
+        ("distribution", "private"),
+        [("private", True), ("Private", False), ("open-source", False), ("", False)],
+    )
+    def test_only_the_schema_spelling_is_private(
+        self, distribution: str, private: bool
+    ) -> None:
+        """An unknown value is MIRI-PY-020's to report, not private.
+
+        Args:
+            distribution: The value as written.
+            private: Whether it says the wheel is private.
+        """
+        lifecycle = _lifecycle({"identity": {"distribution": distribution}})
+
+        assert lifecycle.identity.is_private() is private
+
+    @pytest.mark.parametrize(
+        ("kind", "url", "public"),
+        [
+            ("osv", "https://api.osv.dev/v1/query", True),
+            ("osv", "https://osv.acme.example/v1/query", False),
+            ("osv-internal", "https://api.osv.dev/v1/query", False),
+            ("osv", "", False),
+        ],
+    )
+    def test_public_osv_is_a_type_at_a_host(
+        self, kind: str, url: str, public: bool
+    ) -> None:
+        """A mirror can know about a private package; the public one can't.
+
+        Args:
+            kind: The entry's type.
+            url: Where it lives.
+            public: Whether it is the public database.
+        """
+        lifecycle = _lifecycle({"advisory_sources": [{"type": kind, "url": url}]})
+
+        assert lifecycle.advisory_sources[0].is_public_osv() is public
+
+    @pytest.mark.parametrize(
+        ("status", "replacement", "lacking"),
+        [
+            ("deprecated", "", True),
+            ("eol", "", True),
+            ("eol", "pkg:pypi/new", False),
+            ("maintenance", "", False),
+            ("abandoned", "", False),
+        ],
+    )
+    def test_an_ended_package_must_name_a_successor(
+        self, status: str, replacement: str, lacking: bool
+    ) -> None:
+        """Only the two statuses that end a package's life need one.
+
+        Args:
+            status: The support status.
+            replacement: What supersedes the package.
+            lacking: Whether a successor is missing.
+        """
+        support = _lifecycle(
+            {"support": {"status": status, "replacement": replacement}}
+        ).support
+
+        assert support.lacks_replacement() is lacking

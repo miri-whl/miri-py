@@ -107,6 +107,20 @@ CONFORMANCE_PROFILE_CORE: Final[str] = "core"
 CONFORMANCE_PROFILE_FULL: Final[str] = "full"
 
 
+#: The two values `identity.distribution` admits.
+DISTRIBUTION_OPEN_SOURCE: Final[str] = "open-source"
+
+DISTRIBUTION_PRIVATE: Final[str] = "private"
+
+#: The public advisory database: its `advisory_sources` type and host.
+ADVISORY_TYPE_PUBLIC_OSV: Final[str] = "osv"
+
+PUBLIC_OSV_HOST: Final[str] = "api.osv.dev"
+
+#: The `surface_coverage` that says the index describes a chosen subset.
+SURFACE_COVERAGE_DECLARED: Final[str] = "declared"
+
+
 class SupportStatus(StrEnum):
     """How actively a package is supported.
 
@@ -134,3 +148,8 @@ class SupportStatus(StrEnum):
             `support.replacement`.
         """
         return self in (SupportStatus.DEPRECATED, SupportStatus.EOL)
+
+
+SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset[str]] = frozenset(
+    status for status in SupportStatus if status.needs_replacement()
+)

@@ -13,14 +13,13 @@ from urllib.parse import urlparse
 
 from pydantic import JsonValue, StrictStr
 
+from miri_framework.documents import ShippedIdentity
 from miri_framework.foreign import Foreign
 from miri_framework.purl import Purl
 
 from .....core.naming import normalize_name
 from ..constants import (
-    ADVISORY_TYPE_PUBLIC_OSV,
     DISTRIBUTION_OPEN_SOURCE,
-    DISTRIBUTION_PRIVATE,
     DISTRIBUTION_VALUES,
     FIELD_ADVISORY_SOURCES,
     FIELD_COMPONENTS,
@@ -29,7 +28,6 @@ from ..constants import (
     INTERNAL_HOST_MARKERS,
     PROJECT_PAGE_SEGMENTS,
     PUBLIC_INDEX_HOSTS,
-    PUBLIC_OSV_HOST,
     PURL_TYPE_PYPI,
     REGISTRY_PLACEHOLDERS,
     AdvisorySourceType,
@@ -190,8 +188,7 @@ def check_distribution_registry(
     )
 
     # Clause 3: the two declarations must not contradict each other.
-    if distribution and registry:
-        problems.extend(_contradiction_problems(distribution, registry))
+    problems.extend(_contradiction_problems(identity))
 
     if problems:
         return _single_violation(definition, context, problems)
@@ -244,20 +241,21 @@ def _registry_problems(registry: str, *, pages_matter: bool = True) -> list[str]
     return []
 
 
-def _contradiction_problems(distribution: str, registry: str) -> list[str]:
+def _contradiction_problems(identity: ShippedIdentity) -> list[str]:
     """Clause 3: a private package on a public index, or the reverse.
 
     Args:
-        distribution: The declared distribution kind.
-        registry: The declared registry URL.
+        identity: The declared identity.
 
     Returns:
-        One message when the pair contradicts itself, else empty.
+        One message when its distribution and registry contradict each
+        other, else empty.
     """
+    distribution, registry = identity.distribution, identity.registry
     host = _registry_host(registry)
-    if distribution == DISTRIBUTION_PRIVATE and host in PUBLIC_INDEX_HOSTS:
+    if identity.is_private() and host in PUBLIC_INDEX_HOSTS:
         return [
-            f"identity.distribution is {DISTRIBUTION_PRIVATE!r} but "
+            f"identity.distribution is {distribution!r} but "
             f"identity.registry {registry!r} is a public index"
         ]
     internal = any(marker in host for marker in INTERNAL_HOST_MARKERS)
@@ -347,15 +345,9 @@ def check_private_source_rule(
         return _single_violation(
             definition, context, ["lifecycle.json missing or unparsable"]
         )
-    if document.identity.distribution != DISTRIBUTION_PRIVATE:
+    if not document.identity.is_private():
         return CheckOutcome.passed(definition)
-    sources = document.advisory_sources
-    non_public = [
-        source
-        for source in sources
-        if source.type != ADVISORY_TYPE_PUBLIC_OSV or PUBLIC_OSV_HOST not in source.url
-    ]
-    if not non_public:
+    if all(source.is_public_osv() for source in document.advisory_sources):
         return _single_violation(
             definition,
             context,

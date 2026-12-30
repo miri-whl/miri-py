@@ -22,7 +22,6 @@ from ..constants import (
     FILE_MIGRATION_GUIDE,
     FILE_SDK_MANIFEST,
     SUPPORT_STATUSES,
-    SUPPORT_STATUSES_NEEDING_REPLACEMENT,
 )
 from ..context import DIST_INFO_SUFFIX, WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
@@ -324,7 +323,7 @@ def check_support_status(
     status = support.status
     if status not in SUPPORT_STATUSES:
         problems.append(f"support.status {status!r} not in {sorted(SUPPORT_STATUSES)}")
-    elif status in SUPPORT_STATUSES_NEEDING_REPLACEMENT and not support.replacement:
+    elif support.lacks_replacement():
         problems.append(
             f"support.status {status!r} requires support.replacement (successor purl)"
         )

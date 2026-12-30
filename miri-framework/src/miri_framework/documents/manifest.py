@@ -19,6 +19,7 @@ from typing import Final
 
 from pydantic import Field, JsonValue, StrictStr, field_validator
 
+from ..constants import SURFACE_COVERAGE_DECLARED
 from ..foreign import Foreign
 from ..json_types import JsonObject
 
@@ -155,6 +156,14 @@ class ShippedQuickReference(Foreign):
     key_methods: tuple[StrictStr, ...] = ()
     common_imports: tuple[StrictStr, ...] = ()
 
+    def headline_symbols(self) -> tuple[str, ...]:
+        """The names an example should show first.
+
+        Returns:
+            The primary classes, then the key methods.
+        """
+        return self.primary_classes + self.key_methods
+
 
 class ShippedSurfaceScope(Foreign):
     """`surface_scope`: what a declared surface leaves out.
@@ -206,6 +215,35 @@ class ShippedManifest(Foreign):
             False when it is absent, or written as something else.
         """
         return self.gave(FIELD_API_INDEX) and not self.misread(FIELD_API_INDEX)
+
+    def declares_a_subset(self) -> bool:
+        """Whether the index covers only a part the producer chose.
+
+        Returns:
+            True when `surface_coverage` is `declared`. Absent means
+            `complete`, so every manifest written before 0.8.0 keeps its
+            meaning.
+        """
+        return self.surface_coverage == SURFACE_COVERAGE_DECLARED
+
+    def excluded_patterns(self) -> tuple[str, ...]:
+        """What a declared narrower surface leaves out.
+
+        Returns:
+            The exclude patterns; empty unless the index declares a
+            subset.
+        """
+        if self.surface_scope is None or not self.declares_a_subset():
+            return ()
+        return self.surface_scope.exclude
+
+    def first_names(self) -> ShippedQuickReference:
+        """The names a consumer should meet first.
+
+        Returns:
+            The `quick_reference`, or an empty one where none reads.
+        """
+        return self.quick_reference or ShippedQuickReference()
 
     def entries(self) -> list[tuple[str, ApiEntry | None]]:
         """Every api_index key, with its entry when it read.
