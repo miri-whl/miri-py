@@ -233,7 +233,7 @@ class TriggerEngine:
         findings: list[Finding] = []
         facts = brief.lifecycle
 
-        if facts.replacement and facts.replacement_namespace_differs:
+        if facts.redirects_elsewhere():
             findings.append(
                 Finding(
                     task=task,
@@ -343,7 +343,7 @@ class TriggerEngine:
                         "needs an explicit decision naming that flag"
                     ),
                     source="test-patterns.json",
-                    quote=pattern.identifier or pattern.name,
+                    quote=pattern.label(),
                 )
             )
 

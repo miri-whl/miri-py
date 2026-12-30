@@ -10,13 +10,13 @@ real miri-framework/src/miri_framework/cli/describe.py:DescribeConfig which list
 real miri-framework/src/miri_framework/cli/distribution.py:GitHubAsset does it need the token, asked in two functions
 real miri-framework/src/miri_framework/cli/distribution.py:OsvEvent its position, and what it does to a version
 real miri-framework/src/miri_framework/cli_checks/surfaces.py:Marked safe to run bare, from the command and the flag
-real miri-framework/src/miri_framework/consume/models.py:ConsumptionBrief how its identity reads, from two fields
-real miri-framework/src/miri_framework/consume/models.py:LifecycleFacts does it raise a concern, from several fields
-real miri-framework/src/miri_framework/consume/models.py:ReachRoot its label, from two fields
-real miri-framework/src/miri_framework/consume/models.py:StepOutcome has a detail to show, from a field and a method
-real miri-framework/src/miri_framework/consume/models.py:SymbolFinding what was established is worded outside
-real miri-framework/src/miri_framework/consume/pointers.py:DeclaredPointer is it confined, asked in two functions
-real miri-framework/src/miri_framework/consume/testing_models.py:TestPattern its label, from two fields
+fine miri-framework/src/miri_framework/consume/models.py:ConsumptionBrief its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/consume/models.py:LifecycleFacts its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/consume/models.py:ReachRoot its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/consume/models.py:StepOutcome its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/consume/symbol_findings.py:SymbolFinding its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/consume/pointers.py:DeclaredPointer its questions moved onto it on 2026-12-30
+fine miri-framework/src/miri_framework/consume/testing_models.py:TestPattern its questions moved onto it on 2026-12-30
 real miri-framework/src/miri_framework/documents/lifecycle.py:ShippedAdvisorySource is it the public OSV, from two fields
 real miri-framework/src/miri_framework/documents/lifecycle.py:ShippedIdentity is it private, asked in two functions
 real miri-framework/src/miri_framework/documents/lifecycle.py:ShippedSupport needs a replacement and has none, from two fields

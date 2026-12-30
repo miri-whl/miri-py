@@ -46,7 +46,6 @@ from miri_framework.mcp.handshake import (
 )
 from miri_framework.mcp.reachability import ROOT_CALL, attribute_edges, reach_paths
 from miri_py._version import package_version
-from miri_py.features.consume.cli.render import _identity_line
 from miri_py.features.generate.engine.generation.entries import ApiEntryBuilder
 from miri_py.features.generate.engine.parsers.analysis.results import (
     ClassAnalysis,
@@ -172,7 +171,7 @@ class TestAnUndeclaredIdentityIsNotAPyPIClaim:
             package="p", purl="pkg:pypi/thing@1.0.0", purl_declared=True
         )
 
-        assert _identity_line(brief) == "pkg:pypi/thing@1.0.0"
+        assert brief.identity_line() == "pkg:pypi/thing@1.0.0"
 
     def test_a_derived_identity_drops_the_registry(self) -> None:
         """The coordinates, and a statement that nothing declared them."""
@@ -180,7 +179,7 @@ class TestAnUndeclaredIdentityIsNotAPyPIClaim:
             package="p", purl="pkg:pypi/thing@1.0.0", purl_declared=False
         )
 
-        line = _identity_line(brief)
+        line = brief.identity_line()
 
         assert line.startswith("thing 1.0.0")
         assert "pkg:pypi" not in line

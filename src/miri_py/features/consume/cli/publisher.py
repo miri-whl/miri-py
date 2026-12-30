@@ -101,10 +101,6 @@ def _render_warnings(console: Console, brief: ConsumptionBrief) -> None:
     )
 
 
-#: The one support status that needs no warning.
-ACTIVE_SUPPORT: Final[str] = "active"
-
-
 def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
     """Print the package's own support and advisory claims.
 
@@ -113,14 +109,7 @@ def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
         brief: The assembled brief.
     """
     facts = brief.lifecycle
-    # A package that is deprecated or ended says so on EVERY brief,
-    # whether or not the task read the document as one of its steps.
-    # Withholding that until someone asks for task 3.5 means the task
-    # named "first use" cannot tell you not to start.
-    declares_concern = bool(facts.replacement) or (
-        bool(facts.status) and facts.status.lower() != ACTIVE_SUPPORT
-    )
-    if not brief.lifecycle_read and not declares_concern:
+    if not brief.shows_lifecycle():
         return
     console.print("\n[bold]Lifecycle[/bold] [dim](the package's own claims)[/dim]")
     console.print(
@@ -166,7 +155,7 @@ def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
         console.print(
             f"  names a successor: {escape(facts.replacement)}", highlight=False
         )
-        if facts.replacement_namespace_differs:
+        if facts.redirects_elsewhere():
             console.print(
                 "  [bold red]The named successor sits in a different purl "
                 "namespace from this package.[/bold red] A namespace change "
@@ -181,7 +170,7 @@ def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
                 "and no call site was rewritten.[/dim]"
             )
 
-    if brief.identity_disputed and facts.advisory_sources:
+    if brief.withholds_advisories():
         # "none declared" would be false here, and listing them leaks
         # the rejected identity the same way the two URLs above do.
         console.print(

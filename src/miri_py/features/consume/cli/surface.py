@@ -19,7 +19,6 @@ from rich.table import Table
 
 from miri_framework.consume import ConsumptionBrief
 from miri_framework.consume.models import SymbolFinding
-from miri_framework.consume.pointers import PointerDisposition
 
 #: From this many disagreements, one summary line replaces the
 #: per-symbol ones. Below it, naming each is still the useful thing.
@@ -232,7 +231,7 @@ def _location_disputes(brief: ConsumptionBrief) -> Iterator[str]:
             continue
         declared = (
             escape(finding.declared_file)
-            if finding.pointer.disposition is PointerDisposition.CONFINED
+            if finding.pointer.is_confined()
             else "a path it declared but which was withheld"
         )
         yield (
@@ -284,7 +283,7 @@ def _several_definitions(brief: ConsumptionBrief) -> Iterator[str]:
         One line for each such name.
     """
     for finding in brief.rendered_symbols():
-        if finding.definitions < 2:
+        if not finding.has_several_definitions():
             continue
         yield (
             f"{_WARNING} The source holds {finding.definitions} "
@@ -319,7 +318,7 @@ def _reach_roots(brief: ConsumptionBrief) -> Iterator[str]:
         One line for each root.
     """
     for root in brief.reach_roots:
-        built = escape(root.signature or root.name)
+        built = escape(root.label())
         unsettled = "" if root.signature else " [dim](constructor not settled)[/dim]"
         yield f"{_INFO} Build the root first: [bold]{built}[/bold]{unsettled}"
 
@@ -420,7 +419,7 @@ def _patterns_naming_query(brief: ConsumptionBrief) -> Iterator[str]:
     # `symbols_truncated` exists to prevent.
     count = len(brief.patterns_naming_query)
     total = brief.patterns_naming_total
-    cut = f" {count} of {total}, easiest first." if total > count else ""
+    cut = f" {count} of {total}, easiest first." if brief.patterns_were_cut() else ""
     yield (
         f"{_INFO} The package ships usage pattern(s) mentioning "
         f"this symbol:{cut} {_names(brief.patterns_naming_query)}. Read them "
@@ -527,7 +526,7 @@ def _near_matches(unverified: Sequence[SymbolFinding]) -> Iterator[str]:
         One line for each symbol that has any and no known owner.
     """
     for finding in unverified:
-        if finding.member_owners or not finding.near_matches:
+        if not finding.offers_near_matches():
             continue
         # The denominator, when the list was cut. Eight names with
         # no count let a reader take them for the whole answer, and
@@ -535,7 +534,9 @@ def _near_matches(unverified: Sequence[SymbolFinding]) -> Iterator[str]:
         # `Tenant*` entries that fell off the end (reported as
         # C21). Ranked before the cut, and said to be cut.
         count, total = len(finding.near_matches), finding.near_matches_total
-        cut = f" {count} of {total}, closest first:" if total > count else ":"
+        cut = ":"
+        if finding.near_matches_were_cut():
+            cut = f" {count} of {total}, closest first:"
         yield (
             f"{_INFO} Nothing is named "
             f"[bold]{escape(finding.name)}[/bold]. These look close{cut} "
