@@ -30,6 +30,8 @@ from typing import Final
 _SEPARATOR_RUN: Final[re.Pattern[str]] = re.compile(r"[-_.]+")
 
 CANONICAL_SEPARATOR: Final[str] = "-"
+#: What a wheel's filename and an importable name use instead.
+ESCAPED_SEPARATOR: Final[str] = "_"
 
 
 def normalize_name(name: str) -> str:
@@ -42,6 +44,18 @@ def normalize_name(name: str) -> str:
         The normalized form: runs of ``-_.`` collapsed to ``-``, lowercased.
     """
     return _SEPARATOR_RUN.sub(CANONICAL_SEPARATOR, name).lower()
+
+
+def escape_name(name: str) -> str:
+    """A distribution name as a wheel's filename spells it.
+
+    Args:
+        name: A project or distribution name.
+
+    Returns:
+        The name with runs of ``-_.`` collapsed to ``_``, case kept.
+    """
+    return _SEPARATOR_RUN.sub(ESCAPED_SEPARATOR, name)
 
 
 def same_distribution(left: str, right: str) -> bool:

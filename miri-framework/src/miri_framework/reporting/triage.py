@@ -77,24 +77,16 @@ def localize(text: str, artifact: ReportArtifact) -> str:
         {{purl}}), example purls, and known stranger-package names
         replaced by the wheel's real identity. Unknown text is unchanged.
     """
-    name = artifact.name.strip()
-    version = artifact.version.strip()
-    purl = (artifact.purl or "").strip()
-    if not name:
+    identity = artifact.trimmed()
+    if not identity.name:
         return text
-    # The importable spelling: what example code must use. Hyphenated
-    # distribution names are not Python identifiers, and substituting
-    # one into `except example_sdk.Error:` shipped a SyntaxError as our
-    # own prescribed fix.
-    import_name = artifact.import_name.strip() or re.sub(r"[-_.]+", "_", name).lower()
-    escaped = re.sub(r"[-_.]+", "_", name)
     localized = (
-        text.replace("{{package}}", name)
-        .replace("{{version}}", version)
-        .replace("{{purl}}", purl)
+        text.replace("{{package}}", identity.name)
+        .replace("{{version}}", identity.version)
+        .replace("{{purl}}", identity.purl or "")
     )
-    if purl:
-        localized = _EXAMPLE_PURL_PATTERN.sub(purl, localized)
+    if identity.purl:
+        localized = _EXAMPLE_PURL_PATTERN.sub(identity.purl, localized)
 
     def _identity(match: re.Match[str]) -> str:
         token = match.group(0)
@@ -114,14 +106,14 @@ def localize(text: str, artifact: ReportArtifact) -> str:
             # where we are quoting a template is not inconsistent; it
             # is the difference being shown.
             return token
-        if any(ch.isdigit() for ch in token) and version:
+        if any(ch.isdigit() for ch in token) and identity.version:
             # A versioned token is a wheel-file reference; `name@version`
             # is not a filename anything accepts.
-            return f"{escaped}-{version}-py3-none-any.whl"
+            return identity.pure_wheel()
         if "_" in token:
             # Underscore spelling marks code and wheel-path contexts.
-            return import_name
-        return name
+            return identity.module_name()
+        return identity.name
 
     return _EXAMPLE_NAME_PATTERN.sub(_identity, localized)
 

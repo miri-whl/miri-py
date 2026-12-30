@@ -426,7 +426,7 @@ def _write_pdf(
     """
     from ..engine.pdf_report import PdfRenderError, render_pdf
 
-    target = output or Path(f"{artifact.name}-{artifact.version}{PDF_REPORT_SUFFIX}")
+    target = output or Path(f"{artifact.file_stem()}{PDF_REPORT_SUFFIX}")
     try:
         render_pdf(report, registry, target)
     except PdfRenderError as failure:
@@ -468,7 +468,7 @@ def _write_html(
     """
     from ..engine.pdf_report import render_html
 
-    target = output or Path(f"{artifact.name}-{artifact.version}{HTML_REPORT_SUFFIX}")
+    target = output or Path(f"{artifact.file_stem()}{HTML_REPORT_SUFFIX}")
     target.write_text(render_html(report, registry), encoding="utf-8")
 
     if not miri_ctx.quiet and not miri_ctx.json_output:

@@ -309,6 +309,59 @@ class _ConformanceTally:
         if outcome.is_passed():
             self.earned += definition.weight * outcome.earned_share
 
+    def score(self) -> int:
+        """The percentage to report.
+
+        Returns:
+            Earned over applicable weight, capped when a MUST failed.
+            Zero when nothing was applicable.
+        """
+        if not self.applicable:
+            return NO_CONFORMANCE
+        raw = round(self.earned * MAX_CONFORMANCE / self.applicable)
+        return min(raw, MUST_FAILURE_SCORE_CAP) if self.must_failures else raw
+
+    def is_conforming(self) -> bool:
+        """Whether the artifact is known to conform.
+
+        Non-conforming two ways per the checklist: any failing MUST
+        check, or a score below the Bronze threshold. A forfeited MUST
+        was an obligation and went unassessed, so the artifact is not
+        KNOWN to conform, and reporting True would report it as met,
+        which the checklist forbids. It is equally not known to fail:
+        `undetermined` is not non-conformance, and the band carries that
+        distinction where a boolean cannot. See `_band_for`.
+
+        Returns:
+            True when every MUST passed and the score reaches Bronze.
+        """
+        if self.must_failures or self.undetermined:
+            return False
+        return self.score() >= BRONZE_THRESHOLD
+
+    def result(self) -> ConformanceScore:
+        """The conformance score these sums come to.
+
+        Returns:
+            The score, with weights rounded and ids sorted.
+        """
+        score = self.score()
+        return ConformanceScore(
+            score=score,
+            earned=round(self.earned, 2),
+            effective_denominator=round(self.applicable, 2),
+            is_conforming=self.is_conforming(),
+            band=_band_for(
+                score,
+                failed_must=bool(self.must_failures),
+                undetermined=bool(self.undetermined),
+            ),
+            must_failures=sorted(self.must_failures),
+            excluded=sorted(self.excluded),
+            forfeited=sorted(self.forfeited),
+            undetermined=sorted(self.undetermined),
+        )
+
 
 def conformance_score(
     outcomes: list[CheckOutcome], registry: CheckRegistry
@@ -328,38 +381,4 @@ def conformance_score(
         if definition.is_active:
             tally.record(definition, outcome)
 
-    earned = tally.earned
-    applicable = tally.applicable
-    must_failures = tally.must_failures
-    excluded = tally.excluded
-    forfeited = tally.forfeited
-    undetermined = tally.undetermined
-
-    raw = round(earned * MAX_CONFORMANCE / applicable) if applicable else NO_CONFORMANCE
-    reported = min(raw, MUST_FAILURE_SCORE_CAP) if must_failures else raw
-    # Non-conforming two ways per the checklist: any failing MUST check,
-    # or a score below the Bronze threshold. A forfeited MUST is neither
-    # — see `_band_for`.
-    # A forfeited MUST was an obligation and went unassessed, so the
-    # artifact is not KNOWN to conform — reporting `is_conforming: true`
-    # would report it as met, which the checklist forbids. It is equally
-    # not known to fail: `undetermined` is not non-conformance, and the
-    # band carries that distinction where a boolean cannot.
-    is_conforming = (
-        not must_failures and not undetermined and reported >= BRONZE_THRESHOLD
-    )
-    return ConformanceScore(
-        score=reported,
-        earned=round(earned, 2),
-        effective_denominator=round(applicable, 2),
-        is_conforming=is_conforming,
-        band=_band_for(
-            reported,
-            failed_must=bool(must_failures),
-            undetermined=bool(undetermined),
-        ),
-        must_failures=sorted(must_failures),
-        excluded=sorted(excluded),
-        forfeited=sorted(forfeited),
-        undetermined=sorted(undetermined),
-    )
+    return tally.result()

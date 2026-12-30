@@ -26,6 +26,7 @@ from pydantic import Field, field_serializer
 from ..constants import CHECK_DOCS_BASE_URL
 from ..engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition, SkipReason
 from ..engine.models import CheckDefinition, CheckProvenance
+from ..naming import escape_name
 from ..scoring import TwoScoreResult
 
 # Re-exported, not merely imported. This module crossed the ~700-line
@@ -134,6 +135,50 @@ class ReportArtifact(ReportModel):
     license: str = ""
     requires_python: str = ""
     homepage: str = ""
+
+    def trimmed(self) -> ReportArtifact:
+        """The same artifact, its identity without stray whitespace.
+
+        Returns:
+            A copy whose names, version and purl can go into other text.
+        """
+        return self.model_copy(
+            update={
+                "name": self.name.strip(),
+                "import_name": self.import_name.strip(),
+                "version": self.version.strip(),
+                "purl": (self.purl or "").strip() or None,
+            }
+        )
+
+    def module_name(self) -> str:
+        """The name example code must import.
+
+        A hyphenated distribution name is not a Python identifier.
+        Substituting one into `except example_sdk.Error:` shipped a
+        SyntaxError as our own prescribed fix.
+
+        Returns:
+            The import package, or the distribution name spelled as one
+            when the wheel's import package isn't known.
+        """
+        return self.import_name or escape_name(self.name).lower()
+
+    def pure_wheel(self) -> str:
+        """The filename of this release as a pure Python wheel.
+
+        Returns:
+            The filename, in the spelling an installer accepts.
+        """
+        return f"{escape_name(self.name)}-{self.version}-py3-none-any.whl"
+
+    def file_stem(self) -> str:
+        """The name a report about this artifact is saved under.
+
+        Returns:
+            The distribution name and version, without a suffix.
+        """
+        return f"{self.name}-{self.version}"
 
     def has_description(self) -> bool:
         """Whether the wheel declares anything worth showing.

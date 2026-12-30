@@ -39,15 +39,15 @@ fine miri-framework/src/miri_framework/operators/cli_subject.py:DescribeReading 
 real miri-framework/src/miri_framework/operators/cli_subject.py:Ran did it succeed, in several functions
 real miri-framework/src/miri_framework/operators/described.py:AdvisorySource which entries cover the tool, from several fields
 real miri-framework/src/miri_framework/operators/described.py:Described the support block or an empty one, twice
-real miri-framework/src/miri_framework/reporting/lint_report.py:ReportArtifact its name, version and purl are cleaned outside
+fine miri-framework/src/miri_framework/reporting/lint_report.py:ReportArtifact its questions moved onto it on 2026-12-29
 fine miri-framework/src/miri_framework/reporting/lint_report.py:ReportComparison its questions moved onto it on 2026-12-29
 fine miri-framework/src/miri_framework/reporting/substance_models.py:RowDelta its questions moved onto it on 2026-12-29
 fine miri-framework/src/miri_framework/reporting/lint_report.py:RunRecord its questions moved onto it on 2026-12-29
 fine miri-framework/src/miri_framework/reporting/substance_models.py:SubstanceDocument its questions moved onto it on 2026-12-29
 fine miri-framework/src/miri_framework/reporting/substance_models.py:SubstanceMetrics its questions moved onto it on 2026-12-29
-real miri-framework/src/miri_framework/scoring/base.py:ScoreExplanation the recommendations are built in the result
-real miri-framework/src/miri_framework/scoring/base.py:ScoringConfig the clamp to its range, in four methods
-real miri-framework/src/miri_framework/scoring/conformance.py:_ConformanceTally a function works its score out
+fine miri-framework/src/miri_framework/scoring/base.py:ScoreExplanation its questions moved onto it on 2026-12-29
+fine miri-framework/src/miri_framework/scoring/base.py:ScoringConfig its questions moved onto it on 2026-12-29
+fine miri-framework/src/miri_framework/scoring/conformance.py:_ConformanceTally its questions moved onto it on 2026-12-29
 real src/miri_py/app/mcp/tools.py:ToolEffects read-only, in two places
 fine src/miri_py/core/pyproject.py:PyprojectDocument its questions moved onto it on 2026-12-29
 real src/miri_py/features/analyze/engine/integrations/protocol.py:ExternalToolResult its message, from two fields
