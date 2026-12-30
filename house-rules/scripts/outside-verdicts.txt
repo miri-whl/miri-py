@@ -48,24 +48,24 @@ fine miri-framework/src/miri_framework/reporting/substance_models.py:SubstanceMe
 fine miri-framework/src/miri_framework/scoring/base.py:ScoreExplanation its questions moved onto it on 2026-12-29
 fine miri-framework/src/miri_framework/scoring/base.py:ScoringConfig its questions moved onto it on 2026-12-29
 fine miri-framework/src/miri_framework/scoring/conformance.py:_ConformanceTally its questions moved onto it on 2026-12-29
-real src/miri_py/app/mcp/tools.py:ToolEffects read-only, in two places
+fine src/miri_py/app/mcp/tools.py:ToolEffects its questions moved onto it on 2026-12-30
 fine src/miri_py/core/pyproject.py:PyprojectDocument its questions moved onto it on 2026-12-29
-real src/miri_py/features/analyze/engine/integrations/protocol.py:ExternalToolResult its message, from two fields
-real src/miri_py/features/analyze/service/report.py:AnalysisSummary the grade or its stand-in, in two functions
+fine src/miri_py/features/analyze/engine/integrations/protocol.py:ExternalToolResult its questions moved onto it on 2026-12-30
+fine src/miri_py/features/analyze/service/report.py:AnalysisSummary its questions moved onto it on 2026-12-30
 fine src/miri_py/features/generate/engine/generation/entries.py:AnalyzedDefinition its questions moved onto it on 2026-12-29
 fine src/miri_py/features/generate/engine/generator.py:PlannedDocument its questions moved onto it on 2026-12-29
 fine src/miri_py/features/generate/engine/parsers/analysis/nodes.py:AnalyzedParameter its questions moved onto it on 2026-12-29
 fine src/miri_py/features/generate/engine/parsers/docstring_models.py:CodeBlock its questions moved onto it on 2026-12-29
 fine src/miri_py/features/generate/engine/parsers/example_annotations.py:ValueShape its questions moved onto it on 2026-12-29
 fine src/miri_py/features/generate/service.py:DocumentsOnDisk its questions moved onto it on 2026-12-29
-real src/miri_py/features/init/service.py:InitPlan was an existing file kept, from three fields
+fine src/miri_py/features/init/service.py:InitPlan its questions moved onto it on 2026-12-30
 fine src/miri_py/features/score/engine/substance_lenses.py:DocsLens its questions moved onto it on 2026-12-29; what is left prints a size or asks for zero
 fine src/miri_py/features/score/engine/substance_surface.py:DocstringAudit its questions moved onto it on 2026-12-29
 fine src/miri_py/features/score/engine/substance_lenses.py:ExamplesLens its questions moved onto it on 2026-12-29
 fine src/miri_py/features/score/engine/substance_lenses.py:PatternsLens its questions moved onto it on 2026-12-29
 fine src/miri_py/features/score/engine/substance_surface.py:SurfaceLens its questions moved onto it on 2026-12-29
 fine src/miri_py/features/score/engine/substance_scan.py:LayoutLens its questions moved onto it on 2026-12-29; what is left prints a size or a length
-real src/miri_py/features/validate/engine/reporting.py:SuggestionTrigger does it match a message, from two fields
+fine src/miri_py/features/validate/engine/reporting.py:SuggestionTrigger its questions moved onto it on 2026-12-30
 fine miri-framework/src/miri_framework/cli/conformance.py:ConformanceProfile each caller picks its own path
 fine miri-framework/src/miri_framework/cli/conformance.py:ConformanceStatus asked by the record that holds it
 fine miri-framework/src/miri_framework/cli/deprecations.py:DeprecatedSurface a lookup

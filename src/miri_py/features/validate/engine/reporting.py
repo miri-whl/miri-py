@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 from abc import ABC, abstractmethod
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -93,6 +94,17 @@ class SuggestionTrigger(BaseModel):
     phrase: str
     kind: MessageKind
     suggestion: str
+
+    def is_earned(self, recorded: Mapping[MessageKind, Sequence[str]]) -> bool:
+        """Whether the phrase was recorded in the list the trigger reads.
+
+        Args:
+            recorded: The messages recorded for a project, by kind.
+
+        Returns:
+            True when any message of the trigger's kind holds the phrase.
+        """
+        return any(self.phrase in message for message in recorded[self.kind])
 
 
 # Carried over as written. This matches prose: the suggestion offered
@@ -439,5 +451,5 @@ class ValidationReporting(ABC):
         return [
             trigger.suggestion
             for trigger in SUGGESTION_TRIGGERS
-            if any(trigger.phrase in message for message in recorded[trigger.kind])
+            if trigger.is_earned(recorded)
         ]

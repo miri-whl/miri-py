@@ -145,6 +145,17 @@ class ToolEffects:
         """
         return {"mutating": self.mutating, "destructive": self.destructive}
 
+    def read_only(self) -> bool:
+        """Whether the tool only reads.
+
+        Running project code can change anything, so a destructive tool is
+        never read-only, whatever it writes itself.
+
+        Returns:
+            True when it neither changes anything nor is destructive.
+        """
+        return not (self.mutating or self.destructive)
+
 
 @dataclass(frozen=True)
 class ToolSpec:
@@ -252,8 +263,7 @@ class ToolSpec:
         """
         if self.access is Access.STOPS:
             return True
-        effects = self.effects()
-        return not (effects.mutating or effects.destructive)
+        return self.effects().read_only()
 
     def reaches(self) -> bool:
         """The tool's open-world hint: what --describe says of its commands.

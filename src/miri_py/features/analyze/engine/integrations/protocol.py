@@ -157,30 +157,14 @@ class ToolOutcome(BaseModel):
         # This fell through to COMPLETED with `bool(None)` as the
         # verdict, so the report scored a tool that never finished 0.
         if not result.ran():
-            return cls(status=ToolStatus.ERROR, error=result.error or result.reason)
+            return cls(status=ToolStatus.ERROR, error=result.explanation())
 
         return cls(
             status=ToolStatus.COMPLETED,
-            score=cls._score_from(result, passed=result.succeeded()),
+            score=result.percent(),
             issues=list(result.issues),
             error=result.error,
         )
-
-    @staticmethod
-    def _score_from(result: ExternalToolResult, *, passed: bool) -> float:
-        """The tool's score in percent.
-
-        Args:
-            result: The tool's result.
-            passed: Whether the tool reported success.
-
-        Returns:
-            The score, scaled to percent.
-        """
-        if result.score is not None:
-            # Only pyroma reports one, and it rates out of ten.
-            return min(result.score * (PERCENT_MAX / PYROMA_SCORE_MAX), PERCENT_MAX)
-        return PERCENT_MAX if passed else 0.0
 
     def ran(self) -> bool:
         """Whether the tool actually produced a verdict.
@@ -494,3 +478,22 @@ class ExternalToolResult(BaseModel):
             True for an available tool that reported a failure.
         """
         return self.ran() and self.passed is False
+
+    def explanation(self) -> str:
+        """Why the tool reached no verdict.
+
+        Returns:
+            The short form, else the long one; "" when it gave neither.
+        """
+        return self.error or self.reason
+
+    def percent(self) -> float:
+        """The tool's score in percent.
+
+        Returns:
+            Its own rating, scaled: only pyroma gives one, out of ten. A
+            tool that only passes or fails scores 100 or 0.
+        """
+        if self.score is not None:
+            return min(self.score * (PERCENT_MAX / PYROMA_SCORE_MAX), PERCENT_MAX)
+        return PERCENT_MAX if self.succeeded() else 0.0

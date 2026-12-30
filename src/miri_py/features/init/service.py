@@ -118,6 +118,23 @@ class InitPlan(BaseModel):
     skipped_if_present: bool = Field(default=False)
     action: InitAction = Field(default=InitAction.CREATE)
 
+    def writes(self) -> bool:
+        """Whether the run creates or changes the entry.
+
+        Returns:
+            False only for an entry the run keeps.
+        """
+        return self.action.writes()
+
+    def keeps_a_file(self) -> bool:
+        """Whether the entry is a file that was there and stays as it was.
+
+        Returns:
+            True for such a file; False for a directory, which has nothing
+            of the author's to report.
+        """
+        return self.kind is InitEntryKind.FILE and self.exists and not self.writes()
+
 
 class InitPayload(BaseModel):
     """Machine payload for `miri init`.
@@ -145,9 +162,7 @@ class InitPayload(BaseModel):
         Returns:
             Their paths, in plan order.
         """
-        return [
-            entry.path for entry in self.planned if entry.action is not InitAction.KEEP
-        ]
+        return [entry.path for entry in self.planned if entry.writes()]
 
     def kept(self) -> list[str]:
         """The files that were there and the run left alone.
@@ -155,13 +170,7 @@ class InitPayload(BaseModel):
         Returns:
             Their paths, in plan order.
         """
-        return [
-            entry.path
-            for entry in self.planned
-            if entry.kind is InitEntryKind.FILE
-            and entry.exists
-            and entry.action is InitAction.KEEP
-        ]
+        return [entry.path for entry in self.planned if entry.keeps_a_file()]
 
 
 @dataclass(frozen=True)
@@ -276,7 +285,7 @@ class InitJob:
         sink = progress or NullProgressSink()
         task = sink.task(PROGRESS_RUNNING, total=len(self.steps))
         for done, step in enumerate(self.steps, start=1):
-            if step.entry.action.writes():
+            if step.entry.writes():
                 try:
                     step.apply()
                 except OSError as error:

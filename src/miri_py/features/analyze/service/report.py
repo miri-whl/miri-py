@@ -358,6 +358,29 @@ class AnalysisSummary(BaseModel):
             overall_grade=None if average is None else grade_for(average),
         )
 
+    def grade_or(self, missing: str) -> str:
+        """The letter grade, for a reader who must be shown something.
+
+        Args:
+            missing: What to show when no tool produced a score.
+
+        Returns:
+            The grade, or `missing`.
+        """
+        return self.overall_grade or missing
+
+    def reaches(self, floor: float) -> bool:
+        """Whether the average is at least a given score.
+
+        Args:
+            floor: The score, in percent.
+
+        Returns:
+            True when it is; False below it, and when no tool produced a
+            score.
+        """
+        return self.average_score is not None and self.average_score >= floor
+
 
 class AnalysisReport(BaseModel):
     """Everything one `analyze-code` run produced.
