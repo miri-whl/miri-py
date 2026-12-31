@@ -143,25 +143,25 @@
           {
             "surface": "upgrade-metadata",
             "deprecated_since": "0.12.0",
-            "removed_in": "<PACKAGE_VERSION>",
+            "removed_in": "0.14.0",
             "replacement": "generate"
           },
           {
             "surface": "doctor --fix",
             "deprecated_since": "0.12.0",
-            "removed_in": "<PACKAGE_VERSION>",
+            "removed_in": "0.14.0",
             "replacement": "doctor"
           },
           {
             "surface": "validate --fix-auto",
             "deprecated_since": "0.12.0",
-            "removed_in": "<PACKAGE_VERSION>",
+            "removed_in": "0.14.0",
             "replacement": "init"
           },
           {
             "surface": "analyze-code --include-miri",
             "deprecated_since": "0.12.0",
-            "removed_in": "<PACKAGE_VERSION>",
+            "removed_in": "0.14.0",
             "replacement": "score"
           }
         ],
@@ -170,7 +170,7 @@
         "exit_code_changes": []
       },
       {
-        "version": "<PACKAGE_VERSION>",
+        "version": "0.14.0",
         "added": [
           "conformance --subject runs the cli family against another program, given as one command line. A rule picks the commands it calls from that program's --describe: a command marked mutating runs only with --help, and a read-only one may also get an option no CLI has, which its parser refuses before doing any work",
           "conformance --declarations names the subject's miri-cli.json, and --subject alone reads the one in the current folder: the error codes the program adds to the standard's five, and the surfaces it removed. The file's JSON Schema ships as miri_framework/operators/miri-cli-v1.json, and miri ships its own miri-cli.json",
@@ -264,6 +264,32 @@
           "from": "1",
           "to": "2"
         },
+        "exit_code_changes": []
+      },
+      {
+        "version": "<PACKAGE_VERSION>",
+        "added": [
+          "scores.core_undetermined in the score report: how many Core MUSTs the run could not assess. core_conforming still says that no Core MUST failed, and a package is Core-conforming when that is true and this is 0. The conformance receipt carries the count as unassessed_core_musts; a receipt from an earlier release reads as null there"
+        ],
+        "changed": [
+          "generate accepts a description that mentions the package's name. It refused one such as 'Requests is a simple, yet elegant, HTTP library.' and wrote no sdk-manifest.json and no lifecycle.json. It now refuses only a description that is the name and nothing more",
+          "generate tells a project whose examples are outside the import package to move them, and names the folder they have to be in. It said to add files under examples/, where they already were",
+          "generate keeps the patterns of an example file with an Antipatterns bullet that has no key, and drops only that bullet. It left out the whole file, and failed when no other example gave a pattern",
+          "generate keeps an example whose Order is a character such as a superscript two, and reads the order as undeclared. It left the example out",
+          "build leaves the older wheels in the output folder alone. It could rewrite one copied there up to two seconds before it started, adding AGENT_EXAMPLES.json and, with --attest, a receipt",
+          "build warns when a wheel it built carries no agent-metadata/ folder, and says to declare the folder as package data. It printed Success and said nothing. It still exits 0; --verify is what refuses the wheel",
+          "build shows the publish steps only when it passed, and names the wheel it built. Under --verify it told the reader to publish a wheel that had just failed, and beside 0.9.0 it named that wheel after building 0.10.0",
+          "score no longer crashes with KeyError on a wheel whose docs all have a Python block but name under 10 percent of its public symbols",
+          "score's coverage targets round up, so the count of symbols it gives always reaches 30 percent. For 15 symbols one row said 4 and the bar said 5. No score changes",
+          "score lists every docs fix in the work order, and the symbols it says to document first are ones the docs do not name yet. No score changes",
+          "consume and trigger agree on a support status of Active or ACTIVE: both read it as active. trigger reported the package as past active support",
+          "analyze-code's table shows a tool that scored zero as 0.0. It showed the dash of a tool that never ran",
+          "a malformed miri.yaml always raises FrameworkConfigError with the file and the key, where many mistakes raised a bare TypeError or AttributeError. Some values of the wrong type that used to load, such as a subject written as one string, are refused",
+          "features.build.service.artifacts is new, and wheels_this_run_built takes one argument, the record of the wheels on disk before the build; it took the plan, the output folder and the start time"
+        ],
+        "deprecated": [],
+        "removed": [],
+        "schema_version_change": null,
         "exit_code_changes": []
       }
     ]

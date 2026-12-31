@@ -44,8 +44,9 @@ src/greet_loc/
 ```
 
 `--output-dir` writes the documents somewhere else. `usage-patterns.json` is built from runnable example files.
-With examples only in a top-level `examples/` directory, generation of that document failed and the command exited 1.
-With the same file in `src/greet_loc/examples/`, all five files were generated.
+With examples only in a top-level `examples/` directory, generation of that document fails, the message says which
+folder to move them to, and the command exits 1. With the same file in `src/greet_loc/examples/`, all five files are
+generated.
 
 ## What `miri build` adds
 
@@ -54,9 +55,9 @@ then adds `AGENT_EXAMPLES.json` to the wheel's `.dist-info/` and rewrites `RECOR
 writes a conformance receipt, `MIRI-CONFORMANCE.json`, into the same `.dist-info/`.
 
 Packaging `agent-metadata/` is the build backend's job, and `miri build` does not add it to the wheel. With
-setuptools and no package-data setting, the wheel carried `_miri.py` and the examples but no `agent-metadata/`;
-`miri build` still exited 0, and `miri score` then failed the MUST check `MIRI-PY-006`. Declaring the files as
-package data fixed it:
+setuptools and no package-data setting, the wheel carried `_miri.py` and the examples but no `agent-metadata/`.
+`miri build` warns about such a wheel and exits 0, and `miri score` fails the MUST check `MIRI-PY-006`. Declaring the
+files as package data fixes it:
 
 ```toml
 [tool.setuptools.package-data]

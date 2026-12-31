@@ -58,7 +58,8 @@ def _core_conforming(must_failures: list[str]) -> bool:
     033, 040; the checklist prose says "15-check set" — the enumeration
     wins, discrepancy flagged upstream). Core-conforming applies the same
     resolved MUST semantics as full conformance: a failed MUST in the
-    subset breaks the claim; a forfeited (skipped) one does not.
+    subset breaks the claim; a forfeited (skipped) one does not, and
+    `_core_undetermined` counts those.
 
     Args:
         must_failures: IDs of all failing MUST checks (full corpus).
@@ -68,6 +69,23 @@ def _core_conforming(must_failures: list[str]) -> bool:
     """
     policy = get_policy()
     return not any(policy.is_core(check_id) for check_id in must_failures)
+
+
+def _core_undetermined(unassessed_musts: list[str]) -> int:
+    """How many Core MUSTs this run left unassessed.
+
+    The standard calls a package Core-conforming when it PASSES every
+    MUST in the subset, so `core_conforming` is that claim only when this
+    is zero.
+
+    Args:
+        unassessed_musts: IDs of all forfeited MUST checks (full corpus).
+
+    Returns:
+        How many of them are in the Core subset.
+    """
+    policy = get_policy()
+    return sum(policy.is_core(check_id) for check_id in unassessed_musts)
 
 
 # An INTEGER string, matching the CLI and Discovery envelopes. The
@@ -233,6 +251,7 @@ def build_lint_report(
             result,
             substance,
             core_conforming=_core_conforming(conformance.must_failures),
+            core_undetermined=_core_undetermined(conformance.undetermined),
         ),
         sections=[
             ReportSection.from_section(section)

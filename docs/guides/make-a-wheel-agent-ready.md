@@ -21,8 +21,9 @@ as the recommended on-ramp:
 - graceful degradation (040)
 
 A package is Core-conforming when it passes every MUST in that set. Aim for Core first. The JSON report from `miri
-score --format json` carries the answer in `scores.core_conforming`. The field is `true` when no Core MUST failed. A
-Core check this run could not assess, such as 040 without `--execute`, does not count against it.
+score --format json` carries the answer in two fields. `scores.core_conforming` is `true` when no Core MUST failed, and
+`scores.core_undetermined` counts the Core MUSTs this run could not assess, such as 040 without `--execute`. The
+package is Core-conforming when the first is `true` and the second is `0`.
 
 The full grade is computed over all 43 active checks. [Read the report](read-the-report.md) explains the Gold, Silver
 and Bronze bands.
@@ -166,8 +167,8 @@ With setuptools:
 tinysdk = ["examples/*.py", "agent-metadata/*"]
 ```
 
-Without the `agent-metadata/*` entry the build still exits `0`. The wheel then ships no metadata and scores as if you
-had generated nothing (tinysdk: 29% of 48.0, 10 MUST failed).
+Without the `agent-metadata/*` entry the build warns that the wheel has no metadata in it, and still exits `0`. That
+wheel scores as if you had generated nothing (tinysdk: 29% of 48.0, 10 MUST failed).
 
 With Poetry (poetry-core), list the files under `[tool.poetry]`:
 
@@ -231,8 +232,9 @@ Health:      98.8/100 via weighted_linear/balanced@1 (3 violation(s))
 Forfeited (skipped): 10 check(s)
 ```
 
-No MUST failed, the command exits `0`, and `scores.core_conforming` is now `true`. The verdict is UNDETERMINED, and
-the standard says that is the expected answer for an offline run. Six MUST checks could not be assessed:
+No MUST failed, the command exits `0`, and `scores.core_conforming` is now `true`, with `scores.core_undetermined` at
+`1` for MIRI-PY-040. The verdict is UNDETERMINED, and the standard says that is the expected answer for an offline
+run. Six MUST checks could not be assessed:
 
 - **MIRI-PY-015, 036 and 040 need to run the wheel's code.** Add `--execute --yes`. That flag runs the wheel with
   your privileges. Use a disposable container for any wheel you did not write. On tinysdk all three passed, and the

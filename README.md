@@ -117,10 +117,10 @@ miri is not on PyPI. Each release on GitHub attaches the wheel and a `SHA256SUMS
 install before you install it:
 
 ```bash
-curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.0/miri_py-0.14.0-py3-none-any.whl
-curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.0/SHA256SUMS
+curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.1/miri_py-0.14.1-py3-none-any.whl
+curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.1/SHA256SUMS
 shasum -a 256 --ignore-missing -c SHA256SUMS
-pip install miri_py-0.14.0-py3-none-any.whl
+pip install miri_py-0.14.1-py3-none-any.whl
 ```
 
 [Install](docs/install.md) covers the other ways in, including a project's dev dependencies and another repository's
@@ -395,6 +395,10 @@ jq -e '.scores.health_detail != null' report.json
 - **Gate on `core_conforming`** (or `is_conforming` for the full profile) plus
   the presence/coherence of `lifecycle.json`'s advisory sources. These are the
   security-relevant facts.
+- **Read `core_undetermined` beside it.** `core_conforming` is `true` when no
+  Core MUST failed. `core_undetermined` counts the Core MUSTs this run could
+  not assess. A package is Core-conforming in the standard's sense only when
+  that count is `0`. A run without `--execute` never assesses MIRI-PY-040.
 - **Treat the 0–100 scores as dashboards, not gates.** The composite conflates
   security-relevant gaps with legibility gaps — a safe, well-maintained wheel
   can score 47 simply by shipping no agent metadata. Track the number over

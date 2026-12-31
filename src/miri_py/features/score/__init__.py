@@ -24,6 +24,7 @@ from .engine.runner import LinterCapabilities, run_checks
 from .service.execution import ExecutionConsent, ExecutionPlan, plan_execution
 from .service.previous_release import discover_previous
 from .service.score import score_wheel
+from .service.wheel_metadata import ships_agent_metadata
 
 __all__ = [
     "DEFAULT_HEALTH_PROFILE",
@@ -43,4 +44,5 @@ __all__ = [
     "plan_execution",
     "run_checks",
     "score_wheel",
+    "ships_agent_metadata",
 ]

@@ -87,27 +87,19 @@ def _report_build_configuration(
     )
 
 
-def _report_build_result(
-    console: Console,
-    plan: BuildPlan,
-    built_wheels: list[Path],
-    output_dir: Path,
-) -> None:
-    """Print what the build produced, for a person.
+def _report_output_folder(console: Console, output_dir: Path) -> None:
+    """List the files in the output folder, whatever the verdict was.
 
     Args:
         console: Where to print.
-        plan: What the build set out to do.
-        built_wheels: The wheels this run produced.
-        output_dir: Where they landed.
+        output_dir: Where the artifacts landed.
     """
     result_table = Table(title="🎉 Build Results", show_header=True)
     result_table.add_column("File", style="cyan")
     result_table.add_column("Type", style="green")
     result_table.add_column("Size", style="yellow")
 
-    all_built_files = list(output_dir.glob("*"))
-    for file_path in sorted(all_built_files):
+    for file_path in sorted(output_dir.glob("*")):
         if file_path.is_file():
             size_mb = file_path.stat().st_size / (1024 * 1024)
             file_type = (
@@ -124,15 +116,22 @@ def _report_build_result(
 
     console.print(result_table)
 
-    # Show next steps. The wheel is named rather than globbed: `score`
-    # takes one WHEEL_PATH and exits 2 on a second argument, and anyone
-    # following the release gate keeps the previous wheel in the same
-    # directory for --verify to find — so `dist/*.whl` is a command that
-    # breaks exactly when the guide said to use it.
-    wheels = sorted(
-        path for path in all_built_files if path.is_file() and names_a_wheel(path)
-    )
-    newest = wheels[-1] if wheels else output_dir / "your-wheel.whl"
+
+def _report_next_steps(console: Console, plan: BuildPlan, wheel: Path) -> None:
+    """Print what to do with a wheel, after a build that passed.
+
+    The wheel is named rather than globbed: `score` takes one WHEEL_PATH
+    and exits 2 on a second argument, and anyone following the release
+    gate keeps the previous wheel in the same directory for --verify to
+    find, so `dist/*.whl` is a command that breaks exactly when the guide
+    said to use it. It is the wheel this run built, not the last in name
+    order, which puts 0.9.0 after 0.10.0.
+
+    Args:
+        console: Where to print.
+        plan: What the build set out to do.
+        wheel: The wheel this run built.
+    """
     # A project that declared itself private was still told to run
     # `twine upload`, which is the one thing it has decided not to do.
     # The declaration exists — `[tool.miri.lifecycle] distribution` —
@@ -140,17 +139,17 @@ def _report_build_result(
     # was the last place still assuming PyPI (miri-py #23).
     publish = (
         "3. Share it the way you distribute:\n"
-        f"   `pip install {newest}` from wherever you publish it"
+        f"   `pip install {wheel}` from wherever you publish it"
         if _declares_private(plan)
-        else f"3. Publish to PyPI:\n   `twine upload {newest}`"
+        else f"3. Publish to PyPI:\n   `twine upload {wheel}`"
     )
     console.print(
         Panel(
             "🎯 **Next Steps:**\n\n"
             "1. Score your MIRI-enhanced wheel:\n"
-            f"   `miri score {newest}`\n\n"
+            f"   `miri score {wheel}`\n\n"
             "2. Install and validate:\n"
-            f"   `pip install {newest}`\n\n" + publish,
+            f"   `pip install {wheel}`\n\n" + publish,
             title="✨ Success!",
             border_style="green",
         )

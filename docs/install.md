@@ -38,16 +38,16 @@ and installs the git hooks.
     Installing with a tool that picks its own interpreter is where this goes wrong:
 
     ```bash
-    uv tool install --python 3.13 "git+https://github.com/miri-whl/miri-py.git@v0.14.0"
+    uv tool install --python 3.13 "git+https://github.com/miri-whl/miri-py.git@v0.14.1"
     ```
 
     Prefer the release wheel where you can verify it. Each release attaches the wheel and a
     `SHA256SUMS` file, and a build from a git tag gives you nothing to check against:
 
     ```bash
-    gh release download v0.14.0 --repo miri-whl/miri-py
+    gh release download v0.14.1 --repo miri-whl/miri-py
     shasum -a 256 -c SHA256SUMS
-    pip install miri_py-0.14.0-py3-none-any.whl
+    pip install miri_py-0.14.1-py3-none-any.whl
     ```
 
     Without `--python`, `uv` may choose an older interpreter than your package targets. The symptom is a
@@ -56,7 +56,7 @@ and installs the git hooks.
 Check that it landed:
 
 ```bash
-poetry run miri version    # miri 0.14.0
+poetry run miri version    # miri 0.14.1
 poetry run miri doctor     # System Status: HEALTHY
 ```
 
@@ -75,7 +75,7 @@ that downloads the release wheel, checks its digest, and installs it:
 
       - name: Install miri
         env:
-          MIRI_VERSION: "0.14.0"
+          MIRI_VERSION: "0.14.1"
         run: |
           base="https://github.com/miri-whl/miri-py/releases/download/v${MIRI_VERSION}"
           curl -fsSLO "${base}/miri_py-${MIRI_VERSION}-py3-none-any.whl"

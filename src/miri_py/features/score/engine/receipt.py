@@ -198,11 +198,14 @@ class ReceiptResult(BaseModel):
         grade: The verdict.
         health: The severity-based health score.
         is_conforming: Whether the wheel conforms.
-        core_conforming: Whether it conforms on the core checks.
+        core_conforming: Whether no Core MUST failed.
         must_failures: The MUST checks that failed.
         unassessed_musts: How many MUST checks were never looked at.
             Shipped beside the number because the number alone cannot
             tell "checked and passed" from "never looked at".
+        unassessed_core_musts: How many of those are Core checks, the
+            same qualifier for `core_conforming`. None in a receipt
+            written before 0.14.1, which did not say.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -215,6 +218,7 @@ class ReceiptResult(BaseModel):
     core_conforming: bool
     must_failures: list[str]
     unassessed_musts: int
+    unassessed_core_musts: int | None = None
 
     @classmethod
     def from_report(cls, report: LintReport) -> ReceiptResult:
@@ -236,6 +240,7 @@ class ReceiptResult(BaseModel):
             core_conforming=scores.core_conforming,
             must_failures=list(report.must_failures),
             unassessed_musts=scores.undetermined,
+            unassessed_core_musts=scores.core_undetermined,
         )
 
 

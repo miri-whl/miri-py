@@ -67,6 +67,7 @@ def _report() -> LintReport:
                 "is_conforming": True,
                 "core_conforming": True,
                 "undetermined": 3,
+                "core_undetermined": 1,
             },
             "must_failures": ["A-FAILED-MUST"],
             "generated_at": "2026-12-15T00:00:00Z",
@@ -102,6 +103,35 @@ class TestAWrittenReceiptReadsBack:
         assert verdict.conformance == 87
         assert verdict.denominator == 48.0
         assert verdict.checklist_sha == "abc123def456"
+
+    def test_the_core_claim_says_what_it_did_not_look_at(self) -> None:
+        """Core-conforming with a Core MUST unassessed, said in the receipt."""
+        # Arrange
+        report = _report()
+
+        # Act
+        result = ConformanceReceipt.of(report, _binding_digest()).result
+
+        # Assert
+        assert result.core_conforming
+        assert result.unassessed_core_musts == 1
+
+    def test_a_receipt_from_before_the_core_count_still_reads(self) -> None:
+        """Wheels built by 0.14.0 carry no count, and it is not read as 0."""
+        # Arrange
+        document = ConformanceReceipt.of(_report(), _binding_digest()).as_document()
+        result = document["result"]
+        assert isinstance(result, dict)
+        del result["unassessed_core_musts"]
+        raw = json.dumps(document)
+
+        # Act
+        verdict = verify_receipt(RECORD, raw)
+
+        # Assert
+        assert verdict.binds
+        receipt = ConformanceReceipt.model_validate_json(raw)
+        assert receipt.result.unassessed_core_musts is None
 
     def test_the_published_keys_keep_their_order(self) -> None:
         """RECORD hashes the bytes, so key order is part of the format."""

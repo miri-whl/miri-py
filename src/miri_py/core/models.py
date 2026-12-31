@@ -193,16 +193,24 @@ class PackageInfo(BaseModel):
         After parsing, both are declared fields and the rule is about
         them.
 
+        It also looked for the name anywhere in the description, which
+        refused "Requests is a simple, yet elegant, HTTP library." and
+        left the project without a manifest. Only the name on its own
+        says nothing more.
+
         Returns:
             The validated model.
 
         Raises:
-            ValueError: When the description merely repeats the name.
+            ValueError: When the description is the name and nothing else.
         """
         if not self.description:
             return self
-        if self.name.lower() in self.description.lower():
-            raise ValueError("Description should not just repeat the package name")
+        if self.description.strip(" .").lower() == self.name.lower():
+            raise ValueError(
+                f"the description only repeats the package name {self.name!r}; "
+                "say what the package does in pyproject.toml's description"
+            )
         return self
 
     model_config = ConfigDict(

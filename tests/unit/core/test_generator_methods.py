@@ -495,6 +495,65 @@ class TestPackageInfoVersionIsPep440:
 
 
 @pytest.mark.unit
+class TestADescriptionMayNameItsPackage:
+    """A description is refused only when the name is all it says.
+
+    The rule looked for the name anywhere in the description, so a project
+    described as "Requests is a simple, yet elegant, HTTP library." got no
+    `sdk-manifest.json` and no `lifecycle.json`.
+    """
+
+    @pytest.mark.parametrize(
+        ("name", "description"),
+        [
+            ("requests", "Requests is a simple, yet elegant, HTTP library."),
+            ("rich", "Render rich text, tables and progress bars"),
+            ("my-demo", "My Demo"),
+            ("demo", "demonstrates the build"),
+        ],
+    )
+    def test_a_description_that_says_more_is_accepted(
+        self, name: str, description: str
+    ) -> None:
+        """The name may appear in it, as a word or inside one.
+
+        Args:
+            name: The package's name.
+            description: What its pyproject says it is.
+        """
+        package = PackageInfo(name=name, version="1.0", description=description)
+        assert package.description == description
+
+    @pytest.mark.parametrize("description", ["my-demo", "My-Demo.", "  MY-DEMO  "])
+    def test_the_name_alone_is_refused(self, description: str) -> None:
+        """Case, outer spaces and a full stop do not make it say more.
+
+        Args:
+            description: The name, written another way.
+        """
+        with pytest.raises(ValidationError, match="only repeats the package name"):
+            PackageInfo(name="my-demo", version="1.0", description=description)
+
+    def test_generate_writes_the_manifest(self, tmp_path: Path) -> None:
+        """The whole path works for a project whose description names it.
+
+        Args:
+            tmp_path: Holds the project.
+        """
+        package = tmp_path / "src" / "demo"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text('"""Greets people."""\n')
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname = "demo"\nversion = "1.0"\n'
+            'description = "Demo greets people."\n'
+        )
+        generator = MetadataGenerator(tmp_path)
+        generator.generate_sdk_manifest()
+        manifest = json.loads((generator.output_dir / "sdk-manifest.json").read_text())
+        assert manifest["sdk_version"] == "1.0"
+
+
+@pytest.mark.unit
 class TestTheGeneratorRefusesVacuousPatterns:
     """A generator must not manufacture the artifact its linter rejects.
 

@@ -11,9 +11,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Final
 
-from ...score import discover_previous
+from ...score import discover_previous, ships_agent_metadata
 from .models import BuildNote, NoteLevel
+
+NOTE_NO_METADATA: Final[str] = (
+    "{wheel} has no agent-metadata/ inside its package, so an agent that "
+    "installs it finds none. The project's build backend left the folder "
+    "out: declare agent-metadata/ as package data in pyproject.toml and "
+    "build again. `miri score` on this wheel shows the setting."
+)
 
 
 @dataclass
@@ -34,6 +42,21 @@ class StepNotes:
             level: How loudly.
         """
         self.notes.append(BuildNote(text=text, level=level))
+
+
+def warn_without_metadata(wheels: list[Path], notes: StepNotes) -> None:
+    """Name each wheel the backend built without its agent metadata.
+
+    A warning and not a failure: a project may build before it has adopted
+    the standard, and `--verify` is what refuses the wheel.
+
+    Args:
+        wheels: The wheels built.
+        notes: Where to say it.
+    """
+    for wheel in wheels:
+        if not ships_agent_metadata(wheel):
+            notes.say(NOTE_NO_METADATA.format(wheel=wheel.name), NoteLevel.WARNING)
 
 
 def enhance_dist_info(wheels: list[Path], notes: StepNotes) -> bool:
