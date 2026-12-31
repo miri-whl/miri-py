@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from miri_framework.reporting.lint_report import ReportArtifact, ReportOutcome
+from miri_framework.reporting.pdf_report import _outcome_detail
 from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, SkipReason
 from miri_py.features.score.engine.runner import run_checks
 from tests.unit.linter.checks.test_deprecation_coherence import VALID_GUIDE
@@ -117,6 +119,91 @@ class TestGracePeriod:
         current = wheel_with_api(tmp_path, "curr", ["api"])
         outcome = self.run_034(current, [previous], registry)
         assert outcome.skip_reason is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+
+    def test_one_prior_is_told_a_second_is_needed(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """ "re-run with --previous-release" names what the reader just did.
+
+        Args:
+            tmp_path: The test's own folder.
+            registry: The vendored registry.
+        """
+        previous = wheel_with_api(tmp_path, "prev", ["api", "doomed"])
+        current = wheel_with_api(tmp_path, "curr", ["api"])
+
+        told = self.run_034(current, [previous], registry).detail()
+
+        assert "two releases before this one" in told
+        assert "re-run with" not in told
+
+    def test_no_prior_still_names_the_flag(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """The control: with nothing supplied, the flag is the answer.
+
+        Args:
+            tmp_path: The test's own folder.
+            registry: The vendored registry.
+        """
+        current = wheel_with_api(tmp_path, "curr", ["api"])
+
+        outcome = self.run_034(current, [], registry)
+
+        assert outcome.detail() == "not assessed — re-run with --previous-release"
+
+    def test_one_prior_settles_that_nothing_was_removed(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """No removal, no grace period: a second release would change nothing.
+
+        Args:
+            tmp_path: The test's own folder.
+            registry: The vendored registry.
+        """
+        previous = wheel_with_api(tmp_path, "prev", ["api"])
+        current = wheel_with_api(tmp_path, "curr", ["api", "new_api"])
+
+        outcome = self.run_034(current, [previous], registry)
+
+        assert outcome.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
+
+    def test_one_prior_without_an_index_cannot_be_compared(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """The release was supplied, so calling it unavailable is false.
+
+        Args:
+            tmp_path: The test's own folder.
+            registry: The vendored registry.
+        """
+        (tmp_path / "old").mkdir()
+        previous = build_wheel(
+            tmp_path / "old", {"example_pkg/agent-metadata/sdk-manifest.json": "{}"}
+        )
+        current = wheel_with_api(tmp_path, "curr", ["api"])
+
+        outcome = self.run_034(current, [previous], registry)
+
+        assert outcome.skip_reason is SkipReason.COMPARISON_NOT_POSSIBLE
+
+    def test_the_report_carries_the_same_words(
+        self, tmp_path: Path, registry: CheckRegistry
+    ) -> None:
+        """The JSON and the PDF explain the skip as the console does.
+
+        Args:
+            tmp_path: The test's own folder.
+            registry: The vendored registry.
+        """
+        previous = wheel_with_api(tmp_path, "prev", ["api", "doomed"])
+        current = wheel_with_api(tmp_path, "curr", ["api"])
+        outcome = self.run_034(current, [previous], registry)
+
+        entry = ReportOutcome.from_outcome(outcome, registry.get(outcome.check_id))
+
+        assert entry.skip_detail == outcome.skip_detail
+        assert _outcome_detail(entry, ReportArtifact()) == outcome.detail()
 
     def test_two_release_deprecation_window_passes(
         self, tmp_path: Path, registry: CheckRegistry

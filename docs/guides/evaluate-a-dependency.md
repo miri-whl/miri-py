@@ -81,8 +81,9 @@ With 0.6.14 supplied, the score becomes `18% of 51.0` with 12 MUST failed.
 MIRI-PY-041 is now assessed and fails: "a previous release exists and
 agent-metadata/ ships no changelog.json". MIRI-PY-030, 034 and 043 stay unassessed
 on this wheel, because they compare the API that each release declares in
-`sdk-manifest.json` and neither release ships one. Their Detail column still reads
-"re-run with --previous-release". MIRI-PY-034 also needs two previous releases.
+`sdk-manifest.json` and neither release ships one. Their Detail column says that
+the supplied wheels could not be compared. When a release removes an interface,
+MIRI-PY-034 also needs a second previous release.
 Without a previous release, these checks are reported as forfeited and never
 as passed.
 

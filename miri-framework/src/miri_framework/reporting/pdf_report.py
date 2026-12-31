@@ -164,8 +164,11 @@ def _outcome_detail(entry: ReportOutcome, artifact: ReportArtifact) -> str:
         # reached the HTML and PDF reports after the Rich table and the
         # JSON already carried it.
         return entry.evidence or ""
-    described = entry.skip_reason.describe()
-    if entry.skip_reason is not SkipReason.PREVIOUS_RELEASE_UNAVAILABLE:
+    described = entry.skip_reason.describe(entry.skip_detail or "")
+    if (
+        entry.skip_detail
+        or entry.skip_reason is not SkipReason.PREVIOUS_RELEASE_UNAVAILABLE
+    ):
         return described
     # "re-run with --previous-release" leaves the reader guessing what
     # to pass. The report knows the identity; say which wheel it wants.

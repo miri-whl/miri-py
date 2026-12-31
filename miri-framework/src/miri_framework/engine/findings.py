@@ -45,6 +45,10 @@ NOT_RUN_ONLY_ON_FAILURE: Final[str] = (
     "not_run says why a rule could not run on its subject, so it belongs "
     "only on a failed outcome"
 )
+SKIP_DETAIL_ONLY_ON_FORFEIT: Final[str] = (
+    "skip_detail says what a check still needs, so it belongs only on an "
+    "outcome that went unassessed"
+)
 EXCLUSION_ONLY_FOR_CONDITION: Final[str] = (
     "an exclusion reason says why a condition does not apply, so it belongs "
     "only on a condition_not_applicable outcome"
@@ -210,6 +214,10 @@ class CheckOutcome(BaseModel):
     #: checks: "the linter MUST report the exclusion and its reason").
     #: Shown wherever `detail()` is; the wire report carries the enum.
     exclusion: str = Field(default="")
+    #: What a skipped check still needs, when the flag its reason names is
+    #: one the run already had: a grace period spans two earlier releases,
+    #: and one was supplied. Published, so every report says the same.
+    skip_detail: str = Field(default="")
     #: Why the rule could not run on its subject at all: the program
     #: would not start, the command the rule needed is missing, or the
     #: subject refused the probe itself as a usage error. The status stays
@@ -339,7 +347,7 @@ class CheckOutcome(BaseModel):
             summary = summarise([violation.message for violation in self.violations])
             return f"{tier}; {summary}" if tier else summary
         if self.is_skipped() and self.skip_reason:
-            described = self.skip_reason.describe()
+            described = self.skip_reason.describe(self.skip_detail)
             return f"{described}: {self.exclusion}" if self.exclusion else described
         if self.evidence:
             return f"{tier}; {self.evidence}" if tier else self.evidence
@@ -374,6 +382,8 @@ class CheckOutcome(BaseModel):
             and self.skip_reason is not SkipReason.CONDITION_NOT_APPLICABLE
         ):
             raise ValueError(EXCLUSION_ONLY_FOR_CONDITION)
+        if self.skip_detail and not self.is_forfeited():
+            raise ValueError(SKIP_DETAIL_ONLY_ON_FORFEIT)
         if self.not_run and not self.is_failed():
             raise ValueError(NOT_RUN_ONLY_ON_FAILURE)
         return self
@@ -480,6 +490,7 @@ class CheckOutcome(BaseModel):
         definition: CheckDefinition,
         reason: SkipReason,
         blocker: str = "",
+        detail: str = "",
     ) -> CheckOutcome:
         """A skip, carrying the reason that decides its scoring treatment.
 
@@ -488,19 +499,22 @@ class CheckOutcome(BaseModel):
             reason: Why it did not execute.
             blocker: What this linter lacks, required with
                 `NOT_IMPLEMENTED` and rejected with any other reason.
+            detail: What the run still needs, when the reason's own flag
+                would tell the reader to do what they just did.
 
         Returns:
             A skipped outcome.
 
         Raises:
-            ValueError: A `NOT_IMPLEMENTED` skip with no blocker, or a
-                blocker on any other reason.
+            ValueError: A `NOT_IMPLEMENTED` skip with no blocker, a
+                blocker on any other reason, or a detail on an exclusion.
         """
         return cls(
             check_id=definition.id,
             status=OutcomeStatus.SKIPPED,
             skip_reason=reason,
             blocker=blocker,
+            skip_detail=detail,
         )
 
     @classmethod

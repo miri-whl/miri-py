@@ -306,6 +306,7 @@ class ReportOutcome(ReportModel):
             available is a lie about a check that did not report
             one, and `pass` is the dangerous lie.
         skip_reason: Why it did not run, omitted when it did.
+        skip_detail: What it still needs, when the reason falls short.
         violations: How many, omitted when none.
         violation_detail: The violations themselves, omitted when
             none. Typed, because `pdf_report` reads `.message` off
@@ -318,6 +319,7 @@ class ReportOutcome(ReportModel):
     check_id: str = ""
     status: WireStatus
     skip_reason: SkipReason | None = None
+    skip_detail: str | None = None
     #: Required by the schema with `skip_reason: not_implemented`: what
     #: the LINTER lacks for this check, so an uncovered check reads as a
     #: work item rather than a fog. Absent for every other outcome,
@@ -407,6 +409,7 @@ class ReportOutcome(ReportModel):
             check_id=outcome.check_id,
             status=WireStatus.of(outcome.status),
             skip_reason=outcome.skip_reason,
+            skip_detail=outcome.skip_detail or None,
             blocker=outcome.blocker or None,
             forfeited=True if outcome.is_forfeited() else None,
             tier_earned=outcome.tier_earned.value if outcome.tier_earned else None,

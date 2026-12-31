@@ -86,7 +86,7 @@ class SkipReason(str, Enum):
         """
         return self is not SkipReason.CONDITION_NOT_APPLICABLE
 
-    def describe(self) -> str:
+    def describe(self, detail: str = "") -> str:
         """Why the check did not run, for a person reading a report.
 
         Two renderers said this differently about the same outcome. The
@@ -95,6 +95,10 @@ class SkipReason(str, Enum):
         underscores swapped for spaces, giving "condition not
         applicable" and "network" — the raw vocabulary, and no mention
         of the flag that would answer it. The reason knows.
+
+        Args:
+            detail: What the run still needs, where the flag alone would
+                tell the reader to do what they just did.
 
         Returns:
             "not applicable" when the check had nothing to examine, and
@@ -115,7 +119,7 @@ class SkipReason(str, Enum):
             return NOT_IMPLEMENTED_TEXT
         flag = self.recovery_flag
         if flag:
-            return f"{NOT_ASSESSED_TEXT} — re-run with {flag}"
+            return f"{NOT_ASSESSED_TEXT} — {detail or f're-run with {flag}'}"
         return self.name.lower().replace("_", " ")
 
     @property
