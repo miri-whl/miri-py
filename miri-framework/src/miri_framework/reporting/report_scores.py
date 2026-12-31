@@ -52,6 +52,8 @@ class ConformanceDetail(ReportModel):
         forfeited: The checks that could not be evaluated.
         undetermined: The forfeited MUST checks — the subset of
             `forfeited` that leaves conformance unknown.
+        gold_withheld_by: The checks that kept a wheel scoring 90 or more
+            at Silver.
         earned: Summed weight of the checks that passed.
         effective_denominator: Summed weight of the checks assessed.
     """
@@ -64,6 +66,7 @@ class ConformanceDetail(ReportModel):
     excluded: list[str] = Field(default_factory=list)
     forfeited: list[str] = Field(default_factory=list)
     undetermined: list[str] = Field(default_factory=list)
+    gold_withheld_by: list[str] = Field(default_factory=list)
     earned: float = 0
     effective_denominator: float = 0
 
@@ -87,6 +90,7 @@ class ConformanceDetail(ReportModel):
             excluded=list(conformance.excluded),
             forfeited=list(conformance.forfeited),
             undetermined=list(conformance.undetermined),
+            gold_withheld_by=list(conformance.gold_withheld_by),
             earned=conformance.earned,
             effective_denominator=conformance.effective_denominator,
         )
@@ -129,6 +133,17 @@ class ConformanceDetail(ReportModel):
         if self.must_failures:
             return len(self.must_failures)
         return len(self.undetermined)
+
+    def gold_note(self) -> str:
+        """Why a score in the Gold range is graded Silver.
+
+        Returns:
+            One clause naming the checks, or an empty string when no
+            check withheld Gold.
+        """
+        if not self.gold_withheld_by:
+            return ""
+        return f"Silver: Gold also needs {', '.join(self.gold_withheld_by)} to pass"
 
 
 class HealthDetail(ReportModel):

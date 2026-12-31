@@ -375,6 +375,7 @@
           "MIRI-PY-041",
           "MIRI-PY-043"
         ],
+        "gold_withheld_by": [],
         "earned": 9,
         "effective_denominator": 48
       },

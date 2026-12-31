@@ -26,6 +26,7 @@ from ..constants import (
 )
 from ..engine.findings import CheckOutcome
 from ..engine.models import CheckDefinition
+from ..engine.policy import get_policy
 from ..engine.registry import CheckRegistry
 
 
@@ -147,6 +148,8 @@ class ConformanceScore(BaseModel):
         undetermined: IDs of forfeited MUST checks. A subset of
             `forfeited`: a forfeited SHOULD costs coverage, not
             conformance.
+        gold_withheld_by: IDs of the checks that kept a wheel scoring 90
+            or more at Silver. Empty for every other wheel.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -172,6 +175,7 @@ class ConformanceScore(BaseModel):
     excluded: list[str] = Field(default_factory=list)
     forfeited: list[str] = Field(default_factory=list)
     undetermined: list[str] = Field(default_factory=list)
+    gold_withheld_by: list[str] = Field(default_factory=list)
 
     def verdict(self) -> Verdict:
         """What this score concludes about the artifact.
@@ -221,7 +225,9 @@ class ConformanceScore(BaseModel):
         return self.score != self.raw_score
 
 
-def _band_for(score: int, *, failed_must: bool, undetermined: bool) -> GradeBand:
+def _band_for(
+    score: int, *, failed_must: bool, undetermined: bool, gold_unmet: bool
+) -> GradeBand:
     """Grade band from a conformance score.
 
     Three states, in precedence order. A failed MUST is non-conformance
@@ -234,6 +240,8 @@ def _band_for(score: int, *, failed_must: bool, undetermined: bool) -> GradeBand
         score: The reported (possibly capped) conformance score.
         failed_must: Whether any MUST check failed.
         undetermined: Whether any MUST check was forfeited.
+        gold_unmet: Whether a check Gold requires applied and did not
+            pass, which caps the band at Silver.
 
     Returns:
         The band.
@@ -245,7 +253,7 @@ def _band_for(score: int, *, failed_must: bool, undetermined: bool) -> GradeBand
     if score < BRONZE_THRESHOLD:
         return GradeBand.NON_CONFORMING
     if score >= GOLD_THRESHOLD:
-        return GradeBand.GOLD
+        return GradeBand.SILVER if gold_unmet else GradeBand.GOLD
     if score >= SILVER_THRESHOLD:
         return GradeBand.SILVER
     return GradeBand.BRONZE
@@ -266,6 +274,8 @@ class _ConformanceTally:
         excluded: Checks whose condition did not apply.
         forfeited: Checks a missing capability left unassessed.
         undetermined: The MUST subset of `forfeited`.
+        gold_requires: The checks the policy makes Gold depend on.
+        gold_unmet: Those of them that applied and did not pass.
     """
 
     earned: float = 0.0
@@ -274,6 +284,8 @@ class _ConformanceTally:
     excluded: list[str] = field(default_factory=list)
     forfeited: list[str] = field(default_factory=list)
     undetermined: list[str] = field(default_factory=list)
+    gold_requires: frozenset[str] = frozenset()
+    gold_unmet: list[str] = field(default_factory=list)
 
     def record(self, definition: CheckDefinition, outcome: CheckOutcome) -> None:
         """Add one active check's outcome to the tally.
@@ -284,6 +296,10 @@ class _ConformanceTally:
         """
         if outcome.is_failed() and definition.is_must:
             self.must_failures.append(outcome.check_id)
+        if outcome.check_id in self.gold_requires and not (
+            outcome.is_passed() or outcome.is_excluded()
+        ):
+            self.gold_unmet.append(outcome.check_id)
 
         # A gate is a precondition, not a measurement. It is in neither
         # sum: failing one is non-conformance, which `must_failures`
@@ -341,20 +357,24 @@ class _ConformanceTally:
             The score, with weights rounded and ids sorted.
         """
         score = self.score()
+        band = _band_for(
+            score,
+            failed_must=bool(self.must_failures),
+            undetermined=bool(self.undetermined),
+            gold_unmet=bool(self.gold_unmet),
+        )
+        withheld = band is GradeBand.SILVER and score >= GOLD_THRESHOLD
         return ConformanceScore(
             score=score,
             earned=round(self.earned, 2),
             effective_denominator=round(self.applicable, 2),
             is_conforming=self.is_conforming(),
-            band=_band_for(
-                score,
-                failed_must=bool(self.must_failures),
-                undetermined=bool(self.undetermined),
-            ),
+            band=band,
             must_failures=sorted(self.must_failures),
             excluded=sorted(self.excluded),
             forfeited=sorted(self.forfeited),
             undetermined=sorted(self.undetermined),
+            gold_withheld_by=sorted(self.gold_unmet) if withheld else [],
         )
 
 
@@ -370,7 +390,7 @@ def conformance_score(
     Returns:
         The additive conformance result with MUST gating applied.
     """
-    tally = _ConformanceTally()
+    tally = _ConformanceTally(gold_requires=get_policy().gold_requires)
     for outcome in outcomes:
         definition = registry.get(outcome.check_id)
         if definition.is_active:
