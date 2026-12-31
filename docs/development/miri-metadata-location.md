@@ -54,9 +54,9 @@ then adds `AGENT_EXAMPLES.json` to the wheel's `.dist-info/` and rewrites `RECOR
 writes a conformance receipt, `MIRI-CONFORMANCE.json`, into the same `.dist-info/`.
 
 Packaging `agent-metadata/` is the build backend's job, and `miri build` does not add it to the wheel. With
-setuptools and no package-data setting, the wheel carried `_miri.py` and the examples but no `agent-metadata/`;
-`miri build` still exited 0, and `miri score` then failed the MUST check `MIRI-PY-006`. Declaring the files as
-package data fixed it:
+setuptools and no package-data setting, the wheel carried `_miri.py` and the examples but no `agent-metadata/`.
+`miri build` warns about such a wheel and exits 0, and `miri score` fails the MUST check `MIRI-PY-006`. Declaring the
+files as package data fixes it:
 
 ```toml
 [tool.setuptools.package-data]

@@ -166,8 +166,8 @@ With setuptools:
 tinysdk = ["examples/*.py", "agent-metadata/*"]
 ```
 
-Without the `agent-metadata/*` entry the build still exits `0`. The wheel then ships no metadata and scores as if you
-had generated nothing (tinysdk: 29% of 48.0, 10 MUST failed).
+Without the `agent-metadata/*` entry the build warns that the wheel has no metadata in it, and still exits `0`. That
+wheel scores as if you had generated nothing (tinysdk: 29% of 48.0, 10 MUST failed).
 
 With Poetry (poetry-core), list the files under `[tool.poetry]`:
 

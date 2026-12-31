@@ -35,7 +35,12 @@ from ...generate import MetadataGenerator, recorded_version
 from ...validate import MiriValidator
 from .artifacts import WheelsOnDisk
 from .models import BuildNote, BuildPayload, BuildPlan, FailureDetails, NoteLevel
-from .steps import StepNotes, attest_wheels, enhance_dist_info
+from .steps import (
+    StepNotes,
+    attest_wheels,
+    enhance_dist_info,
+    warn_without_metadata,
+)
 
 __all__ = [
     "BuildJob",
@@ -295,6 +300,7 @@ class BuildJob:
         sink.update(task, description="✅ Package built")
 
         wheels = wheels_this_run_built(before)
+        warn_without_metadata(wheels, notes)
         task = sink.task(PROGRESS_ENHANCE)
         enhanced = enhance_dist_info(wheels, notes)
         sink.update(
