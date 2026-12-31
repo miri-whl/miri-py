@@ -10,6 +10,7 @@ import jsonschema
 from ..artifact import ArtifactContext
 from ..engine.findings import CheckOutcome, Violation
 from ..engine.models import CheckDefinition
+from ..foreign import as_object
 from ..json_types import JsonObject
 
 
@@ -23,8 +24,8 @@ def _load_schema(schema_path: Path) -> JsonObject:
     Returns:
         The parsed schema document.
     """
-    document = json.loads(schema_path.read_text())
-    if not isinstance(document, dict):
+    document = as_object(json.loads(schema_path.read_text()))
+    if document is None:
         raise ValueError(f"{schema_path} does not contain a JSON object")
     return document
 

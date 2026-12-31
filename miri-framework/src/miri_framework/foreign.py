@@ -23,10 +23,19 @@ from __future__ import annotations
 
 import json
 import types
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
-from typing import Final, Literal, Self, TypeVar, Union, get_args, get_origin
+from typing import (
+    Final,
+    Literal,
+    NamedTuple,
+    Self,
+    TypeVar,
+    Union,
+    get_args,
+    get_origin,
+)
 
 from pydantic import (
     BaseModel,
@@ -53,6 +62,74 @@ ERROR_TYPE: Final = "type"
 ERROR_INPUT: Final = "input"
 
 Item = TypeVar("Item")
+
+
+def as_object(value: JsonValue) -> JsonObject | None:
+    """A value as an object, when it is one.
+
+    Args:
+        value: The value as written.
+
+    Returns:
+        The object, empty ones included; None for anything else.
+    """
+    return value if isinstance(value, dict) else None
+
+
+def one_or_many(value: JsonValue) -> list[JsonValue]:
+    """A field that holds either one thing or a list of them, as a list.
+
+    Args:
+        value: The value as written.
+
+    Returns:
+        The list's items, or the value alone.
+    """
+    return value if isinstance(value, list) else [value]
+
+
+class Child(NamedTuple):
+    """One value directly inside an object or a list.
+
+    Attributes:
+        at: The field's name, or the item's index.
+        value: What is there.
+    """
+
+    at: str | int
+    value: JsonValue
+
+    def path_under(self, parent: str) -> str:
+        """Where this value sits in its document.
+
+        Args:
+            parent: Where its holder sits; empty at the root.
+
+        Returns:
+            The path, such as `a.b` for a field and `a[0]` for an item.
+        """
+        if isinstance(self.at, int):
+            return f"{parent}[{self.at}]"
+        return f"{parent}.{self.at}" if parent else self.at
+
+
+def children(value: JsonValue) -> Iterator[Child]:
+    """What a value holds directly, with the name or index it is under.
+
+    For a reader that looks through a document at any depth, because its
+    shape is too free to model.
+
+    Args:
+        value: The value as written.
+
+    Yields:
+        Each field of an object by its name, or each item of a list by its
+        index, in the document's order; nothing for a value that holds none.
+    """
+    if isinstance(value, dict):
+        yield from (Child(name, held) for name, held in value.items())
+    elif isinstance(value, list):
+        yield from (Child(index, held) for index, held in enumerate(value))
 
 
 @dataclass(frozen=True)

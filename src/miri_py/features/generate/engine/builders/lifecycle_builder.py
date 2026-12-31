@@ -39,7 +39,9 @@ from .....core.lifecycle import (
     UpdateCheckBlock,
     UpdateCheckType,
 )
+from .....core.models import PackageInfo
 from .....core.naming import normalize_name
+from .....core.pyproject import LifecycleTable
 from .....core.timestamps import utc_stamp
 
 MIRI_LIFECYCLE_VERSION: Final[str] = "0.1"
@@ -274,6 +276,40 @@ class LifecycleBuilder:
             ).read_text()
             self._schema = json.loads(schema_text)
         return self._schema
+
+    def from_project(
+        self, package: PackageInfo, declared: LifecycleTable
+    ) -> JsonObject:
+        """Build the document a project's own declarations describe.
+
+        Args:
+            package: What the project says about itself.
+            declared: Its `[tool.miri.lifecycle]` table.
+
+        Returns:
+            A dict validating against lifecycle-v1.json.
+
+        Raises:
+            LifecycleBuildError: As `build` raises it.
+        """
+        # A declared security policy is where an agent — or a human —
+        # is told to report a vulnerability. Omitting the key entirely is
+        # better than pointing at a dead URL, so it is passed only when
+        # the project actually names one (MIRI-PY-027).
+        support = SupportBlock(security_policy=package.security_policy)
+        return self.build(
+            package_name=package.name,
+            version=package.version,
+            source_repository=package.repository,
+            support=support.to_wire(),
+            distribution=declared.distribution or DISTRIBUTION_OPEN_SOURCE,
+            purl=declared.purl,
+            registry=declared.registry,
+            advisory_sources=declared.advisory_sources,
+            update_check=declared.update_check,
+            vex=declared.vex,
+            artifact_kind=declared.artifact_kind,
+        )
 
     def build(
         self,

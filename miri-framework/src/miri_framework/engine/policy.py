@@ -41,7 +41,7 @@ from pydantic import (
 
 from ..artifact import ArtifactContext
 from ..config import current
-from ..foreign import Foreign
+from ..foreign import Foreign, as_object
 from ..json_types import JsonObject
 from .registry import CheckRegistry, get_registry
 
@@ -286,12 +286,13 @@ def _read(directory: Path, filename: str, expected_keys: frozenset[str]) -> Json
     if not path.is_file():
         raise CheckPolicyError(f"{path} is missing; policy cannot load")
     try:
-        document = yaml.safe_load(path.read_text())
+        written = yaml.safe_load(path.read_text())
     except yaml.YAMLError as error:
         raise CheckPolicyError(f"{path} is not valid YAML: {error}") from error
-    if not isinstance(document, dict):
+    document = as_object(written)
+    if document is None:
         raise CheckPolicyError(
-            f"{path} must be a mapping, not {type(document).__name__}"
+            f"{path} must be a mapping, not {type(written).__name__}"
         )
     unknown = sorted(set(document) - expected_keys)
     if unknown:

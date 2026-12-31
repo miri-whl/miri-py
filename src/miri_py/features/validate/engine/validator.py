@@ -85,6 +85,67 @@ TODO_PREFIX: Final[str] = "TODO: Add "
 MIN_EXAMPLE_FILES: Final[int] = 2
 
 
+def _quickstart_errors(examples_dir: Path) -> list[str]:
+    """What is wrong with the project's quickstart example.
+
+    Args:
+        examples_dir: The package's examples directory.
+
+    Returns:
+        The errors; empty when there is a quickstart that can be run.
+    """
+    # Searched, not looked up at one path. MIRI-PY-014 accepts a
+    # quickstart anywhere under `examples/`, and a reporter whose
+    # file sits at `examples/getting_started/quickstart.py` had the
+    # wheel pass every MUST while `miri validate` called the tree
+    # NON-COMPLIANT for a missing quickstart (miri-py #52). Two
+    # tools in one product disagreeing about one tree is worse than
+    # either being wrong alone.
+    found = sorted(examples_dir.rglob("quickstart.py"))
+    if not found:
+        return ["Missing required quickstart.py example"]
+    try:
+        content = found[0].read_text()
+    except Exception as e:
+        return [f"Error reading quickstart.py: {e}"]
+    errors: list[str] = []
+    if "def main(" not in content:
+        errors.append("quickstart.py missing main() function")
+    if 'if __name__ == "__main__"' not in content:
+        errors.append("quickstart.py missing main execution block")
+    return errors
+
+
+def _example_warnings(example_file: Path) -> list[str]:
+    """What one example file could do better.
+
+    Args:
+        example_file: The file.
+
+    Returns:
+        The warnings.
+    """
+    try:
+        content = example_file.read_text()
+        # Parsed, not pattern-matched. The test was
+        # `content.strip().startswith('\"\"\"')`, so an example
+        # beginning with a shebang or a `from __future__` import
+        # was reported as having no docstring. One reporter got
+        # 63 of these, every one false (miri-py #52).
+        try:
+            documented = ast.get_docstring(ast.parse(content)) is not None
+        except SyntaxError:
+            documented = True  # a parse failure is not this warning
+    except Exception as e:
+        return [f"Error reading {example_file.name}: {e}"]
+    warnings: list[str] = []
+    if not documented:
+        warnings.append(f"{example_file.name} missing docstring")
+    if "def main(" not in content:
+        warnings.append(f"{example_file.name} should have a main() function")
+    return warnings
+
+
 class MiriValidator(ValidationReporting):
     """Main validation engine for MIRI compliance."""
 
@@ -428,75 +489,24 @@ class MiriValidator(ValidationReporting):
         Returns:
             Its errors and its warnings.
         """
-        errors: list[str] = []
-        warnings: list[str] = []
-
         package_dir = self._find_package_directory(project_path)
         if not package_dir:
             return LabelledMessages()
 
         examples_dir = package_dir / ProjectDirectory.EXAMPLES
         if not examples_dir.exists():
-            errors.append("Missing examples directory")
-            return LabelledMessages(errors=errors, warnings=warnings)
+            return LabelledMessages(errors=["Missing examples directory"])
 
-        # Searched, not looked up at one path. MIRI-PY-014 accepts a
-        # quickstart anywhere under `examples/`, and a reporter whose
-        # file sits at `examples/getting_started/quickstart.py` had the
-        # wheel pass every MUST while `miri validate` called the tree
-        # NON-COMPLIANT for a missing quickstart (miri-py #52). Two
-        # tools in one product disagreeing about one tree is worse than
-        # either being wrong alone.
-        found = sorted(examples_dir.rglob("quickstart.py"))
-        quickstart_path = found[0] if found else examples_dir / "quickstart.py"
-        if not found:
-            errors.append("Missing required quickstart.py example")
-        else:
-            # Validate quickstart content
-            try:
-                content = quickstart_path.read_text()
-                if "def main(" not in content:
-                    errors.append("quickstart.py missing main() function")
-                if 'if __name__ == "__main__"' not in content:
-                    errors.append("quickstart.py missing main execution block")
-            except Exception as e:
-                errors.append(f"Error reading quickstart.py: {e}")
-
-        # Check for example files
         example_files = list(examples_dir.rglob("*.py"))
+        warnings: list[str] = []
         if len(example_files) < MIN_EXAMPLE_FILES:
             warnings.append("Consider adding more example files")
-
-        # Validate example file structure
         for example_file in example_files:
-            if example_file.name == "__init__.py":
-                continue
-
-            try:
-                content = example_file.read_text()
-
-                # Parsed, not pattern-matched. The test was
-                # `content.strip().startswith('\"\"\"')`, so an example
-                # beginning with a shebang or a `from __future__` import
-                # was reported as having no docstring. One reporter got
-                # 63 of these, every one false (miri-py #52).
-                try:
-                    documented = ast.get_docstring(ast.parse(content)) is not None
-                except SyntaxError:
-                    documented = True  # a parse failure is not this warning
-                if not documented:
-                    warnings.append(f"{example_file.name} missing docstring")
-
-                # Check for executable structure
-                if example_file.name != "__init__.py" and "def main(" not in content:
-                    warnings.append(
-                        f"{example_file.name} should have a main() function"
-                    )
-
-            except Exception as e:
-                warnings.append(f"Error reading {example_file.name}: {e}")
-
-        return LabelledMessages(errors=errors, warnings=warnings)
+            if example_file.name != "__init__.py":
+                warnings.extend(_example_warnings(example_file))
+        return LabelledMessages(
+            errors=_quickstart_errors(examples_dir), warnings=warnings
+        )
 
     def _validate_pyproject_config(self, project_path: Path) -> LabelledMessages:
         """Validate pyproject.toml MIRI configuration.

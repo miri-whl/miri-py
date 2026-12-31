@@ -121,6 +121,20 @@ def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
     # and it was collected and dropped.
     if facts.eol_date:
         console.print(f"  end of life: {escape(facts.eol_date)}", highlight=False)
+    _render_declared_urls(console, brief)
+    _render_successor(console, brief)
+    _render_advisory_sources(console, brief)
+    _render_blocked_urls(console, brief)
+
+
+def _render_declared_urls(console: Console, brief: ConsumptionBrief) -> None:
+    """Print the security-policy and update-check URLs the package declares.
+
+    Args:
+        console: The Rich console.
+        brief: The assembled brief.
+    """
+    facts = brief.lifecycle
     # Not where the identity is disputed. A publisher's own URLs name
     # the project they believe they are, so a document claiming to be
     # `requests` carries `github.com/psf/requests/.../SECURITY.md` and
@@ -141,35 +155,53 @@ def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
             "project it believes it is, and this document's claim to an "
             "identity was rejected above.[/dim]"
         )
-    else:
-        if facts.security_policy.disposition is not UrlDisposition.NOT_DECLARED:
-            console.print(
-                f"  security policy: {escape(facts.security_policy.report_line())}",
-                highlight=False,
-            )
-        if facts.update_check:
-            console.print("  update check:")
-            for url in facts.update_check:
-                console.print(f"    · {escape(url.report_line())}", highlight=False)
-    if facts.replacement:
+        return
+    if facts.security_policy.disposition is not UrlDisposition.NOT_DECLARED:
         console.print(
-            f"  names a successor: {escape(facts.replacement)}", highlight=False
+            f"  security policy: {escape(facts.security_policy.report_line())}",
+            highlight=False,
         )
-        if facts.redirects_elsewhere():
-            console.print(
-                "  [bold red]The named successor sits in a different purl "
-                "namespace from this package.[/bold red] A namespace change "
-                "here is the documented signal of a redirection onto a "
-                "package the original maintainer may not control. Nothing "
-                "was installed and no call site was rewritten; confirm the "
-                "successor's provenance with a human before acting."
-            )
-        else:
-            console.print(
-                "  [dim]Recorded for a human decision. Nothing was installed "
-                "and no call site was rewritten.[/dim]"
-            )
+    if facts.update_check:
+        console.print("  update check:")
+        for url in facts.update_check:
+            console.print(f"    · {escape(url.report_line())}", highlight=False)
 
+
+def _render_successor(console: Console, brief: ConsumptionBrief) -> None:
+    """Print the package a publisher names as this one's replacement.
+
+    Args:
+        console: The Rich console.
+        brief: The assembled brief.
+    """
+    facts = brief.lifecycle
+    if not facts.replacement:
+        return
+    console.print(f"  names a successor: {escape(facts.replacement)}", highlight=False)
+    if facts.redirects_elsewhere():
+        console.print(
+            "  [bold red]The named successor sits in a different purl "
+            "namespace from this package.[/bold red] A namespace change "
+            "here is the documented signal of a redirection onto a "
+            "package the original maintainer may not control. Nothing "
+            "was installed and no call site was rewritten; confirm the "
+            "successor's provenance with a human before acting."
+        )
+    else:
+        console.print(
+            "  [dim]Recorded for a human decision. Nothing was installed "
+            "and no call site was rewritten.[/dim]"
+        )
+
+
+def _render_advisory_sources(console: Console, brief: ConsumptionBrief) -> None:
+    """Print where the package says advisories about it are published.
+
+    Args:
+        console: The Rich console.
+        brief: The assembled brief.
+    """
+    facts = brief.lifecycle
     if brief.withholds_advisories():
         # "none declared" would be false here, and listing them leaks
         # the rejected identity the same way the two URLs above do.
@@ -188,11 +220,20 @@ def _render_lifecycle(console: Console, brief: ConsumptionBrief) -> None:
         console.print("  advisory sources: none declared")
         console.print(f"  [yellow]{NO_SOURCE_NOTICE}[/yellow]")
 
+
+def _render_blocked_urls(console: Console, brief: ConsumptionBrief) -> None:
+    """Print the declared URLs the SSRF guard blocked.
+
+    Args:
+        console: The Rich console.
+        brief: The assembled brief.
+    """
     blocked = brief.blocked_urls()
-    if blocked:
-        console.print(
-            f"  [red]{len(blocked)} declared URL(s) blocked by the SSRF "
-            "guard[/red] and withheld:"
-        )
-        for url in blocked:
-            console.print(f"    · {escape(url.report_line())}", highlight=False)
+    if not blocked:
+        return
+    console.print(
+        f"  [red]{len(blocked)} declared URL(s) blocked by the SSRF "
+        "guard[/red] and withheld:"
+    )
+    for url in blocked:
+        console.print(f"    · {escape(url.report_line())}", highlight=False)

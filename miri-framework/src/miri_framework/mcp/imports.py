@@ -211,27 +211,49 @@ def _module_body(
         order.
     """
     found: list[tuple[ast.Import | ast.ImportFrom, int, bool]] = []
-    _collect(list(tree.body), found, line=0, ambiguous=False)
+    _collect(list(tree.body), found, _Place())
     return found
+
+
+class _Place(NamedTuple):
+    """Where a statement list sits among the choices that enclose it.
+
+    Attributes:
+        line: The enclosing choice's line, or 0 at module level.
+        ambiguous: Whether an enclosing choice could not be settled.
+    """
+
+    line: int = 0
+    ambiguous: bool = False
+
+    def within(self, choice: ast.Try | ast.If, unsettled: bool = False) -> _Place:
+        """The place of an alternative of one more choice.
+
+        Args:
+            choice: The statement whose alternatives share its line.
+            unsettled: Whether nothing says which alternative runs.
+
+        Returns:
+            The place.
+        """
+        return _Place(choice.lineno, self.ambiguous or unsettled)
 
 
 def _collect(
     body: list[ast.stmt],
     found: list[tuple[ast.Import | ast.ImportFrom, int, bool]],
-    line: int,
-    ambiguous: bool,
+    at: _Place,
 ) -> None:
     """Walk one statement list, descending only where control reaches.
 
     Args:
         body: The statements.
         found: Filled in, in source order.
-        line: The enclosing choice's line, or 0 at module level.
-        ambiguous: Whether the enclosing choice could be settled.
+        at: Where the list sits among the choices around it.
     """
     for node in body:
         if isinstance(node, ast.Import | ast.ImportFrom):
-            found.append((node, line or node.lineno, ambiguous))
+            found.append((node, at.line or node.lineno, at.ambiguous))
             continue
         if isinstance(node, ast.Try):
             # Alternatives at the try's line: the body FIRST, then
@@ -242,12 +264,13 @@ def _collect(
             # belongs with the body and ahead of the handlers. Queued
             # after them it lost to a handler whose module happened to
             # ship (reported as AB2).
-            _collect(node.body, found, node.lineno, ambiguous)
-            _collect(node.orelse, found, node.lineno, ambiguous)
+            choice = at.within(node)
+            _collect(node.body, found, choice)
+            _collect(node.orelse, found, choice)
             for handler in node.handlers:
-                _collect(handler.body, found, node.lineno, ambiguous)
+                _collect(handler.body, found, choice)
             # `finally` always runs, so it binds at its own lines.
-            _collect(node.finalbody, found, line, ambiguous)
+            _collect(node.finalbody, found, at)
             continue
         if isinstance(node, ast.With | ast.AsyncWith):
             # A module-level `with` body DOES run at import, and
@@ -257,21 +280,21 @@ def _collect(
             # module level, which was a claim made without checking
             # (reported as AB2). Its imports bind at their own lines,
             # because the body runs in order like any other.
-            _collect(node.body, found, line, ambiguous)
+            _collect(node.body, found, at)
             continue
         if isinstance(node, ast.If):
             taken = _branch_taken(node.test)
             if taken is True:
-                _collect(node.body, found, line, ambiguous)
+                _collect(node.body, found, at)
             elif taken is False:
-                _collect(node.orelse, found, line, ambiguous)
+                _collect(node.orelse, found, at)
             else:
                 # Unsettleable. Both branches are recorded so the
                 # caller knows the name IS bound here, and marked so
                 # it refuses to choose between them.
-                unknown = bool(node.body and node.orelse)
-                _collect(node.body, found, node.lineno, ambiguous or unknown)
-                _collect(node.orelse, found, node.lineno, ambiguous or unknown)
+                choice = at.within(node, unsettled=bool(node.body and node.orelse))
+                _collect(node.body, found, choice)
+                _collect(node.orelse, found, choice)
             continue
         # Anything else — a function, a class, a comprehension — does
         # not bind at module level, or does not bind at import time.

@@ -73,6 +73,7 @@ from ...features.init import mcp as init
 from ...features.meta import mcp as meta
 from ...features.score import ExecutionPlan
 from ...features.score import mcp as score
+from ...features.score.mcp import relayed_from_wheel
 from ...features.validate import mcp as validate
 from . import runs
 from .clientconfig import EXECUTABLE
@@ -374,7 +375,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         commands=("score",),
         access=Access.READS,
         open_world=True,
-        relays=score.relayed_from_wheel,
+        relays=relayed_from_wheel,
         # --describe marks score destructive for --execute, never taken here.
         twin=False,
         output=PublishedLintReport,

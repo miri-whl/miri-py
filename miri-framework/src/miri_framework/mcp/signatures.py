@@ -150,6 +150,79 @@ def _annotated(argument: ast.arg) -> str:
     return f"{argument.arg}: {ast.unparse(argument.annotation)}"
 
 
+def _with_default(argument: ast.arg, default: ast.expr | None) -> str:
+    """One parameter with its annotation and its default.
+
+    Args:
+        argument: The parameter node.
+        default: Its default, or None where it has none.
+
+    Returns:
+        The rendered parameter.
+    """
+    if default is None:
+        return _annotated(argument)
+    return f"{_annotated(argument)} = {ast.unparse(default)}"
+
+
+def _positional(arguments: ast.arguments, kind: DefinitionKind) -> list[str]:
+    """The positional parameters a call may give.
+
+    Args:
+        arguments: The declared parameters.
+        kind: What is being defined.
+
+    Returns:
+        Each one rendered, in order.
+    """
+    declared = [*arguments.posonlyargs, *arguments.args]
+    # Defaults belong to the last parameters, so the first ones have none.
+    required = len(declared) - len(arguments.defaults)
+    defaults = [*[None] * required, *arguments.defaults]
+    rendered = [
+        _with_default(argument, default)
+        for argument, default in zip(declared, defaults, strict=True)
+    ]
+    # The bound parameter is dropped for a METHOD only. This read
+    # the NAME, so a module-level function whose first parameter
+    # happens to be called `cls` lost a real, required argument:
+    # `attach_generated_interop(cls: Any)` rendered as `()`
+    # (reported against 0.8.7). What makes a parameter implicit is
+    # where the function is defined, not what it is called.
+    return rendered[1:] if kind is DefinitionKind.METHOD else rendered
+
+
+def _keyword_only(arguments: ast.arguments) -> list[str]:
+    """The keyword-only parameters, after the marker that opens the group.
+
+    They were not rendered at all, so a signature dropped them silently
+    and the call it showed raised TypeError on the ones that are
+    required — `ConditionAlertRefusedError(message: str)` for a
+    constructor that demands `*, alert_id: int`. That is the same
+    invented-form-that-raises defect this reconstruction was written to
+    remove, in the half it did not cover.
+
+    Args:
+        arguments: The declared parameters.
+
+    Returns:
+        Each one rendered, in order; empty when there are none.
+    """
+    # `kw_defaults` carries None for a keyword-only parameter with
+    # no default, which is a required one.
+    rendered = [
+        _with_default(argument, default)
+        for argument, default in zip(
+            arguments.kwonlyargs, arguments.kw_defaults, strict=True
+        )
+    ]
+    if rendered and arguments.vararg is None:
+        # The bare `*` that opens the keyword-only group. Without it the
+        # rendering is not the declaration that was written.
+        return [KEYWORD_ONLY_MARKER, *rendered]
+    return rendered
+
+
 def _signature_of(
     node: ast.FunctionDef | ast.AsyncFunctionDef,
     kind: DefinitionKind = DefinitionKind.FUNCTION,
@@ -166,52 +239,14 @@ def _signature_of(
         where the source carries them, keyword-only group included.
     """
     arguments = node.args
-    rendered: list[str] = []
-    positional = list(arguments.posonlyargs) + list(arguments.args)
-    defaults = list(arguments.defaults)
-    offset = len(positional) - len(defaults)
-    for index, argument in enumerate(positional):
-        # The bound parameter is dropped for a METHOD only. This read
-        # the NAME, so a module-level function whose first parameter
-        # happens to be called `cls` lost a real, required argument:
-        # `attach_generated_interop(cls: Any)` rendered as `()`
-        # (reported against 0.8.7). What makes a parameter implicit is
-        # where the function is defined, not what it is called.
-        if index == 0 and kind is DefinitionKind.METHOD:
-            continue
-        text = argument.arg
-        if argument.annotation is not None:
-            text += f": {ast.unparse(argument.annotation)}"
-        if index >= offset:
-            text += f" = {ast.unparse(defaults[index - offset])}"
-        rendered.append(text)
+    rendered = _positional(arguments, kind)
     if arguments.vararg is not None:
         # Annotated, like every other parameter. `*args` and `**kwargs`
         # were rendered bare, so a producer publishing `*args: object`
         # disagreed with our own reading of the same source and five
         # entries reported a dispute that was not one (reported as W5).
         rendered.append(f"*{_annotated(arguments.vararg)}")
-    # Keyword-only parameters were not rendered at all, so a signature
-    # dropped them silently and the call it showed raised TypeError on
-    # the ones that are required — `ConditionAlertRefusedError(message:
-    # str)` for a constructor that demands `*, alert_id: int`. That is
-    # the same invented-form-that-raises defect this reconstruction was
-    # written to remove, in the half it did not cover.
-    if arguments.kwonlyargs and arguments.vararg is None:
-        # The bare `*` that opens the keyword-only group. Without it the
-        # rendering is not the declaration that was written.
-        rendered.append(KEYWORD_ONLY_MARKER)
-    for argument, fallback in zip(
-        arguments.kwonlyargs, arguments.kw_defaults, strict=True
-    ):
-        text = argument.arg
-        if argument.annotation is not None:
-            text += f": {ast.unparse(argument.annotation)}"
-        # `kw_defaults` carries None for a keyword-only parameter with
-        # no default, which is a required one.
-        if fallback is not None:
-            text += f" = {ast.unparse(fallback)}"
-        rendered.append(text)
+    rendered.extend(_keyword_only(arguments))
     if arguments.kwarg is not None:
         rendered.append(f"**{_annotated(arguments.kwarg)}")
     returns = f" -> {ast.unparse(node.returns)}" if node.returns is not None else ""

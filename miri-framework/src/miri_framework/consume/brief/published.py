@@ -35,7 +35,7 @@ from pydantic import (
     model_validator,
 )
 
-from ...foreign import Foreign
+from ...foreign import Foreign, as_object, one_or_many
 from ...json_types import JsonObject
 from ..models import (
     Antipattern,
@@ -67,9 +67,10 @@ class PublishedModel(BaseModel):
             The same mapping without its null values, or the input
             unchanged when it is not a mapping.
         """
-        if not isinstance(data, dict):
+        given = as_object(data)
+        if given is None:
             return data
-        return {key: value for key, value in data.items() if value is not None}
+        return {key: value for key, value in given.items() if value is not None}
 
     @classmethod
     def of(cls, value: JsonValue) -> Self:
@@ -463,10 +464,9 @@ def _urls_in(value: JsonValue) -> list[str]:
     Returns:
         Raw URL strings, unguarded — the caller guards them.
     """
-    entries = value if isinstance(value, list) else [value]
     urls: list[str] = []
 
-    for entry in entries:
+    for entry in one_or_many(value):
         declared = entry if isinstance(entry, str) else PublishedUrl.of(entry).url
         if declared:
             urls.append(declared)

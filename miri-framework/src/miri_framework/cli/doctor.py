@@ -275,8 +275,28 @@ def display_results(console: Console, result: DiagnosticResult) -> None:
         console: The Rich console to print to.
         result: What the run found.
     """
+    _display_summary(console, result)
+    for section, checks in result.findings.items():
+        if checks:
+            _display_section(console, section, checks)
+    _display_list(console, "[bold red]❌ Issues Found:[/bold red]", result.issues)
+    _display_list(
+        console,
+        "[bold yellow]💡 Recommendations:[/bold yellow]",
+        result.recommendations,
+    )
+    _display_list(
+        console, "[bold green]🔧 Fixes Applied:[/bold green]", result.fixes_applied
+    )
 
-    # Overall status
+
+def _display_summary(console: Console, result: DiagnosticResult) -> None:
+    """Print the verdict and the counts.
+
+    Args:
+        console: The Rich console to print to.
+        result: What the run found.
+    """
     if result.is_healthy:
         status_text = "[bold green]✅ HEALTHY[/bold green]"
         border_style = "green"
@@ -295,43 +315,46 @@ def display_results(console: Console, result: DiagnosticResult) -> None:
         )
     )
 
-    # Detailed results by category
-    for section, checks in result.findings.items():
-        if not checks:
-            continue
 
-        console.print(f"\n[bold cyan]{section.replace('_', ' ').title()}:[/bold cyan]")
+def _display_section(
+    console: Console, section: Section, checks: list[DiagnosticCheck]
+) -> None:
+    """Print one section's checks as a table.
 
-        table = Table(show_header=True, header_style="bold magenta")
-        table.add_column("Check", style="white", no_wrap=True)
-        table.add_column("Status", style="white", no_wrap=True)
-        table.add_column("Value", style="dim")
-        table.add_column("Message", style="white")
+    Args:
+        console: The Rich console to print to.
+        section: The section.
+        checks: Its checks, in the order they ran.
+    """
+    console.print(f"\n[bold cyan]{section.replace('_', ' ').title()}:[/bold cyan]")
 
-        for check in checks:
-            table.add_row(
-                check.name.replace(f"{section}_", "").replace("_", " ").title(),
-                check.status,
-                check.value,
-                check.message,
-            )
+    table = Table(show_header=True, header_style="bold magenta")
+    table.add_column("Check", style="white", no_wrap=True)
+    table.add_column("Status", style="white", no_wrap=True)
+    table.add_column("Value", style="dim")
+    table.add_column("Message", style="white")
 
-        console.print(table)
+    for check in checks:
+        table.add_row(
+            check.name.replace(f"{section}_", "").replace("_", " ").title(),
+            check.status,
+            check.value,
+            check.message,
+        )
 
-    # Issues
-    if result.issues:
-        console.print("\n[bold red]❌ Issues Found:[/bold red]")
-        for issue in result.issues:
-            console.print(f"  • {issue}")
+    console.print(table)
 
-    # Recommendations
-    if result.recommendations:
-        console.print("\n[bold yellow]💡 Recommendations:[/bold yellow]")
-        for recommendation in result.recommendations:
-            console.print(f"  • {recommendation}")
 
-    # Fixes applied
-    if result.fixes_applied:
-        console.print("\n[bold green]🔧 Fixes Applied:[/bold green]")
-        for fix in result.fixes_applied:
-            console.print(f"  • {fix}")
+def _display_list(console: Console, heading: str, items: list[str]) -> None:
+    """Print a heading and its bullets, or nothing when there are none.
+
+    Args:
+        console: The Rich console to print to.
+        heading: The heading, in Rich markup.
+        items: One line each.
+    """
+    if not items:
+        return
+    console.print(f"\n{heading}")
+    for item in items:
+        console.print(f"  • {item}")
