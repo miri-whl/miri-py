@@ -148,6 +148,9 @@ jobs:
               assert scores["grade"] == "undetermined", (path, scores["grade"])
               assert scores["health"] == 99.8, (path, scores["health"])
               assert scores["core_conforming"], path
+              # MIRI-PY-040 is the one Core MUST that needs --execute.
+              core_unassessed = 0 if path == "report-execute.json" else 1
+              assert scores["core_undetermined"] == core_unassessed, path
               # Nothing failed. `is_conforming` is false only because
               # MUST checks went unassessed, which the grade already says.
               assert report["must_failures"] == [], (path, report["must_failures"])

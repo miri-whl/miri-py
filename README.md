@@ -395,6 +395,10 @@ jq -e '.scores.health_detail != null' report.json
 - **Gate on `core_conforming`** (or `is_conforming` for the full profile) plus
   the presence/coherence of `lifecycle.json`'s advisory sources. These are the
   security-relevant facts.
+- **Read `core_undetermined` beside it.** `core_conforming` is `true` when no
+  Core MUST failed. `core_undetermined` counts the Core MUSTs this run could
+  not assess. A package is Core-conforming in the standard's sense only when
+  that count is `0`. A run without `--execute` never assesses MIRI-PY-040.
 - **Treat the 0–100 scores as dashboards, not gates.** The composite conflates
   security-relevant gaps with legibility gaps — a safe, well-maintained wheel
   can score 47 simply by shipping no agent metadata. Track the number over

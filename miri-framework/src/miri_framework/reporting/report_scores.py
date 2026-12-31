@@ -196,7 +196,10 @@ class ReportScores(ReportModel):
         grade: The conformance band.
         profile: The conformance profile.
         is_conforming: Whether the artifact conforms.
-        core_conforming: Whether the core profile conforms.
+        core_conforming: Whether no Core MUST failed.
+        core_undetermined: How many Core MUSTs went unassessed. The
+            package is Core-conforming in the standard's sense only when
+            this is 0 and `core_conforming` is true.
         conformance_detail: The conformance score in full.
         health_detail: The health score in full.
     """
@@ -237,6 +240,7 @@ class ReportScores(ReportModel):
     profile: str = ""
     is_conforming: bool = False
     core_conforming: bool = False
+    core_undetermined: int = 0
     conformance_detail: ConformanceDetail = Field(default_factory=ConformanceDetail)
     health_detail: HealthDetail = Field(default_factory=HealthDetail)
 
@@ -247,15 +251,18 @@ class ReportScores(ReportModel):
         substance: SubstanceMetrics | None,
         *,
         core_conforming: bool,
+        core_undetermined: int = 0,
     ) -> ReportScores:
         """Both scores, flattened, with their full blocks alongside.
 
         Args:
             result: The scorer's two-score result.
             substance: The coverage lenses, when measured.
-            core_conforming: Whether the Miri Core profile conforms. The
-                caller decides it, because the Core subset comes from
-                the policy and this model only carries the answer.
+            core_conforming: Whether no Core MUST failed. The caller
+                decides it, because the Core subset comes from the
+                policy and this model only carries the answer.
+            core_undetermined: How many Core MUSTs went unassessed,
+                counted by the caller for the same reason.
 
         Returns:
             The scores block, under the full conformance profile.
@@ -274,6 +281,7 @@ class ReportScores(ReportModel):
             profile=CONFORMANCE_PROFILE_FULL,
             is_conforming=conformance.is_conforming,
             core_conforming=core_conforming,
+            core_undetermined=core_undetermined,
             conformance_detail=ConformanceDetail.from_conformance(conformance),
             health_detail=HealthDetail.from_health(result.health),
         )

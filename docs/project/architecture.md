@@ -149,7 +149,8 @@ reported score at 74 and makes the wheel non-conforming whatever the number. The
 (which also needs provenance on a public index, checked by `MIRI-PY-005`), Silver from 75 to 89 and Bronze from 50 to
 74. When a MUST check is forfeited the grade is UNDETERMINED, because the wheel is neither known to conform nor known
 to fail. The report also states whether the wheel meets Miri Core, the 14 checks `001` to `005`, `013`, `018` to
-`023`, `033` and `040` (`core_conforming` in the JSON).
+`023`, `033` and `040`. In the JSON, `core_conforming` says that no Core MUST failed, and `core_undetermined` counts
+the ones this run could not assess.
 
 **Health** grades every violation by the severity its definition assigns. The baseline method is `weighted_linear`
 under a versioned profile: `balanced@1` by default, or `strict@1` and `lenient@1` with `--profile`. The three annex

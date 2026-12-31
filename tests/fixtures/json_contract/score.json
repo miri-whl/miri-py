@@ -323,6 +323,7 @@
       "profile": "full",
       "is_conforming": false,
       "core_conforming": false,
+      "core_undetermined": 1,
       "conformance_detail": {
         "score": 19,
         "raw_score": 19,
