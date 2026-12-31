@@ -80,13 +80,8 @@ unzip -l dist/greet_loc-1.0.0-py3-none-any.whl | grep agent-metadata
 The generated `_miri.py` reads `Path(__file__).parent / "agent-metadata"`. Installed from the wheel above,
 `greet_loc.get_agent_metadata()` returned the three JSON documents keyed by file name.
 
-## A known mismatch
-
-In a source checkout, `find_metadata_directory()` in `src/miri_py/core/package_layout.py` returns
-`package/agent-metadata/`. When the package's parent directory is named `site-packages`, it returns the matching
-`.dist-info/` directory instead. That directory holds `AGENT_EXAMPLES.json` and no metadata documents. `MiriValidator`, the version
-manager and the template helpers call this function. Code that relies on it for an installed package looks in the
-wrong place until the function follows §3.1.
+`find_metadata_directory()` in `src/miri_py/core/package_layout.py` gives the same folder for a source checkout and
+for an installed package. The generator, the validator and the MCP server all call it.
 
 ## Tests
 

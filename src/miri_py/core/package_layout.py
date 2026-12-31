@@ -27,11 +27,7 @@ from pathlib import Path
 from typing import Final
 
 from ..constants.files import FILE_PYPROJECT_TOML, ProjectDirectory
-from ..constants.metadata import (
-    AGENT_METADATA_DIR,
-    DIST_INFO_SUFFIX,
-    SITE_PACKAGES_DIR,
-)
+from ..constants.metadata import AGENT_METADATA_DIR
 from .pyproject import PyprojectDocument
 
 # Which directories are never the package is the enum's to say — this
@@ -226,17 +222,12 @@ def find_metadata_directory(package_dir: Path) -> Path:
         package_dir: The package directory to look beside.
 
     Returns:
-        The `.dist-info` directory for an installed package, which is
-        where a built wheel carries its metadata, and
-        `package_dir/agent-metadata` for a source checkout.
+        `package_dir/agent-metadata`, in a source checkout and in an
+        installed package alike: the wheel carries the folder inside the
+        import package (§3.1) and pip leaves it there. An installed
+        package used to answer with its `.dist-info`, which holds index
+        files and none of these documents.
     """
-    if package_dir.parent.name == SITE_PACKAGES_DIR:
-        site_packages = package_dir.parent
-        for name in (package_dir.name, package_dir.name.replace("_", "-")):
-            installed = list(site_packages.glob(f"{name}-*{DIST_INFO_SUFFIX}"))
-            if installed:
-                return installed[0]
-
     return package_dir / AGENT_METADATA_DIR
 
 

@@ -17,9 +17,9 @@ DEFAULT_SCHEMA_DIR: Final[Path] = Path("schemas")
 #: `agent-metadata`: the validator's matching copy made it report "No
 #: agent-metadata directory found" against projects whose metadata was
 #: there all along, and graded every one of them `partial`. The live
-#: path is `MiriGenerator._determine_metadata_directory`, which returns
-#: the package's agent-metadata/ for a source tree and .dist-info for an
-#: installed one; this default is what remains when neither applies.
+#: path is `core.package_layout.find_metadata_directory`, which returns
+#: the package's own agent-metadata/, installed or not; this default is
+#: what remains when no package is known.
 DEFAULT_OUTPUT_DIR: Final[Path] = Path(AGENT_METADATA_DIR)
 DEFAULT_CACHE_DIR: Final[Path] = Path.home() / ".cache" / "miri-py"
 
