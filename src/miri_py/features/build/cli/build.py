@@ -31,7 +31,8 @@ from ..service import (
 from .reporting import (
     _report_build_configuration,
     _report_build_plan,
-    _report_build_result,
+    _report_next_steps,
+    _report_output_folder,
 )
 
 COMMAND_NAME: Final[str] = "build"
@@ -234,7 +235,9 @@ def build(
     if not quiet and (
         failure is None or failure.code is not ErrorCode.GENERATION_FAILED
     ):
-        _report_build_result(console, plan, list(run.wheels), Path(plan.output_dir))
+        _report_output_folder(console, Path(plan.output_dir))
+        if failure is None and run.wheels:
+            _report_next_steps(console, plan, run.wheels[-1])
     if failure is not None:
         _show_failure(console, failure, quiet)
         report_service_error(settings, failure, COMMAND_NAME)
