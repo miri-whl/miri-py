@@ -75,7 +75,8 @@ def render_signature(
 
     Args:
         name: The component's name, which the index carries as its key
-            rather than inside the entry.
+            rather than inside the entry, with any type parameters it
+            declares: `first[T]`.
         parameters: Its parameters in declaration order, binding
             parameter already removed.
         returns: The return annotation exactly as written, or None when

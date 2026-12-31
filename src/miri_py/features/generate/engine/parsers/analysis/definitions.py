@@ -204,6 +204,7 @@ def analyze_function(node: Callable_) -> FunctionAnalysis:
         is_classmethod=has_decorator(node, "classmethod"),
         complexity=calculate_function_complexity(node),
         parameters=analyze_parameters(node.args),
+        type_parameters=type_parameters(node),
     )
 
 

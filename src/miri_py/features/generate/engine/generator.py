@@ -18,16 +18,11 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field
 
 from ....constants.mappings import DocumentsWritten
-from ....constants.metadata import (
-    AGENT_METADATA_DIR,
-    DIST_INFO_SUFFIX,
-    MIRI_CHANGELOG_FILE,
-    SITE_PACKAGES_DIR,
-)
+from ....constants.metadata import MIRI_CHANGELOG_FILE
 from ....core.deprecation_scanner import deprecations_for_migration_guide
 from ....core.json_types import JsonObject
 from ....core.lifecycle import DocumentIdentity
-from ....core.package_layout import find_package_directory
+from ....core.package_layout import find_metadata_directory, find_package_directory
 from ....core.pyproject import PyprojectDocument
 from .builders.changelog_builder import ChangelogForWheel, ChangelogSource
 from .builders.lifecycle_builder import LifecycleBuilder
@@ -561,43 +556,9 @@ class MetadataGenerator(DocumentGeneration):
         return find_package_directory(self.project_path)
 
     def _determine_metadata_directory(self) -> Path:
-        """Determine the appropriate directory for MIRI metadata.
-
-        For source projects: package/agent-metadata (the MIRI Standard's
-        required location — checks MIRI-PY-006…013 look here)
-        For installed packages: the .dist-info directory
+        """Where this package's metadata is written: where readers look.
 
         Returns:
-            Path where MIRI metadata should be written
+            The package's `agent-metadata/` directory.
         """
-
-        # A build-context branch stood here: it computed build/ and dist/
-        # paths, tested them, and did nothing (`pass`) with a comment
-        # about future enhancement. Removed rather than kept with named
-        # constants — dressing dead code in constants makes it look
-        # deliberate. `ProjectDirectory.is_build_output` names those two
-        # directories if a real branch ever needs them.
-
-        # Check if this is an installed package with .dist-info
-        if self.package_dir and self.package_dir.parent.name == SITE_PACKAGES_DIR:
-            # This is an installed package - look for .dist-info directory
-            site_packages = self.package_dir.parent
-            package_name = self.package_dir.name
-
-            # Find corresponding .dist-info directory
-            dist_info_dirs = list(
-                site_packages.glob(f"{package_name}-*{DIST_INFO_SUFFIX}")
-            )
-            if not dist_info_dirs:
-                # Try with underscores replaced with hyphens
-                alt_name = package_name.replace("_", "-")
-                dist_info_dirs = list(
-                    site_packages.glob(f"{alt_name}-*{DIST_INFO_SUFFIX}")
-                )
-
-            if dist_info_dirs:
-                # Use the .dist-info directory for installed packages
-                return dist_info_dirs[0]
-
-        # Default: package/agent-metadata — the standard's required location.
-        return self.package_dir / AGENT_METADATA_DIR
+        return find_metadata_directory(self.package_dir)

@@ -18,6 +18,7 @@ from typing import Final, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from miri_framework.mcp.signatures import type_parameter_list
 from miri_framework.mcp.source import _scan_source
 
 from ..api_index import (
@@ -98,6 +99,7 @@ class AnalyzedDefinition(BaseModel):
         is_dataclass: Whether `@dataclass` built its constructor.
         parameters: Its parameters, in declaration order.
         return_type: The return annotation as text, or None.
+        type_parameters: The PEP 695 type parameters it declares.
         methods: For a class, its methods by name — each analyzed the
             same way, which is why this model refers to itself.
     """
@@ -110,6 +112,7 @@ class AnalyzedDefinition(BaseModel):
     is_dataclass: bool = Field(default=False)
     parameters: list[ApiParameter] = Field(default_factory=list)
     return_type: str | None = Field(default=None)
+    type_parameters: list[str] = Field(default_factory=list)
     methods: dict[str, AnalyzedDefinition] = Field(default_factory=dict)
 
     def returns(self) -> str:
@@ -291,9 +294,23 @@ class ApiEntryBuilder(BaseModel):
         if constructor is None and _constructor_is_not_ours_to_write(class_info):
             return self._reconstructed(name, source_file)
         parameters = self.caller_parameters(constructor) if constructor else []
-        return render_signature(name, parameters) or self._reconstructed(
+        declared = self.declared_name(name, class_info)
+        return render_signature(declared, parameters) or self._reconstructed(
             name, source_file
         )
+
+    def declared_name(self, name: str, info: DefinitionLike) -> str:
+        """A definition's name as its declaration writes it.
+
+        Args:
+            name: The bare name, which is the entry's key.
+            info: AST analysis of the class or function.
+
+        Returns:
+            The name with the type parameters it declares, `Box[T: int]`.
+            Without them a signature uses a `T` that nothing introduces.
+        """
+        return f"{name}{type_parameter_list(info.type_parameters)}"
 
     def _reconstructed(self, name: str, source_file: Path | None) -> str | None:
         """The constructor as the consumer's reader rebuilds it.
@@ -482,7 +499,7 @@ class ApiEntryBuilder(BaseModel):
             # reads `Any` where the source is silent, and a signature
             # claiming `-> Any` would be an invention rather than a fact.
             signature=render_signature(
-                name,
+                self.declared_name(name, func_info),
                 self.caller_parameters(func_info, bound=False),
                 func_info.return_type,
             ),

@@ -1,11 +1,39 @@
 """Unit tests for MIRI metadata directory detection."""
 
+import json
+import subprocess
+import sys
 from pathlib import Path
-from unittest.mock import patch
+
+import pytest
 
 from miri_py.features.generate.engine.generator import MetadataGenerator
-from miri_py.features.init.engine import _find_metadata_directory
-from miri_py.features.validate.engine.validator import MiriValidator
+from miri_py.features.init.engine import ProjectTemplates, _find_metadata_directory
+from miri_py.features.validate.engine.validator import (
+    REQUIRED_METADATA_DOCUMENTS,
+    MiriValidator,
+)
+
+
+def _installed(root: Path, name: str, dist_info: str) -> Path:
+    """A package as pip leaves it: the code, and `.dist-info` beside it.
+
+    Args:
+        root: Where to build it.
+        name: The import package.
+        dist_info: The distribution's metadata folder.
+
+    Returns:
+        The package's directory.
+    """
+    package_dir = root / "site-packages" / name
+    package_dir.mkdir(parents=True)
+    (package_dir / "__init__.py").write_text("# Test package")
+    beside = package_dir.parent / dist_info
+    beside.mkdir()
+    (beside / "METADATA").write_text(f"Name: {name}\nVersion: 1.0.0\n")
+    (beside / "AGENT_EXAMPLES.json").write_text("{}")
+    return package_dir
 
 
 class TestMetadataDirectoryDetection:
@@ -24,39 +52,36 @@ class TestMetadataDirectoryDetection:
         expected = package_dir / "agent-metadata"
         assert generator.output_dir == expected
 
-    def test_installed_package_uses_dist_info_directory(self, tmp_path: Path) -> None:
-        """Test that installed packages use .dist-info directory."""
-        # Create installed package structure
-        site_packages = tmp_path / "site-packages"
-        package_dir = site_packages / "mypackage"
-        dist_info_dir = site_packages / "mypackage-1.0.0.dist-info"
+    @pytest.mark.parametrize(
+        "dist_info", ["my_package-1.0.0.dist-info", "my-package-1.0.0.dist-info"]
+    )
+    def test_an_installed_package_keeps_it_inside_the_package(
+        self, dist_info: str, tmp_path: Path
+    ) -> None:
+        """Pip installs `agent-metadata/` where the wheel had it (§3.1).
 
-        package_dir.mkdir(parents=True)
-        dist_info_dir.mkdir(parents=True)
-        (package_dir / "__init__.py").write_text("# Test package")
-        (dist_info_dir / "METADATA").write_text("Name: mypackage\nVersion: 1.0.0")
+        The `.dist-info` folder beside the package was the answer here. It
+        holds index files only, so every reader found no documents.
 
-        # Test helper function directly
-        metadata_dir = _find_metadata_directory(package_dir)
-        assert metadata_dir == dist_info_dir
+        Args:
+            dist_info: The installed distribution's metadata folder.
+            tmp_path: Pytest's temporary directory.
+        """
+        package_dir = _installed(tmp_path, "my_package", dist_info)
 
-    def test_installed_package_with_underscore_name(self, tmp_path: Path) -> None:
-        """Test that installed packages with underscores work correctly."""
-        # Create installed package structure with underscore/hyphen conversion
-        site_packages = tmp_path / "site-packages"
-        package_dir = site_packages / "my_package"
-        dist_info_dir = (
-            site_packages / "my-package-1.0.0.dist-info"
-        )  # Hyphens in dist-info
+        assert _find_metadata_directory(package_dir) == package_dir / "agent-metadata"
 
-        package_dir.mkdir(parents=True)
-        dist_info_dir.mkdir(parents=True)
-        (package_dir / "__init__.py").write_text("# Test package")
-        (dist_info_dir / "METADATA").write_text("Name: my-package\nVersion: 1.0.0")
+    def test_the_generator_writes_where_the_others_read(self, tmp_path: Path) -> None:
+        """The generator had its own copy of the lookup, with the same answer.
 
-        # Test helper function directly
-        metadata_dir = _find_metadata_directory(package_dir)
-        assert metadata_dir == dist_info_dir
+        Args:
+            tmp_path: Pytest's temporary directory.
+        """
+        package_dir = _installed(tmp_path, "mypackage", "mypackage-1.0.0.dist-info")
+
+        generator = MetadataGenerator(package_dir.parent)
+
+        assert generator.output_dir == package_dir / "agent-metadata"
 
     def test_validator_finds_correct_metadata_directory(self, tmp_path: Path) -> None:
         """Test that validator finds correct metadata directory."""
@@ -110,57 +135,61 @@ class TestMetadataDirectoryDetection:
         generator = MetadataGenerator(tmp_path, output_dir=custom_output)
         assert generator.output_dir == custom_output
 
-    def test_validator_with_installed_package_structure(self, tmp_path: Path) -> None:
-        """Test validator with installed package that has metadata in .dist-info."""
-        # Create installed package structure
-        site_packages = tmp_path / "site-packages"
-        package_dir = site_packages / "mypackage"
-        dist_info_dir = site_packages / "mypackage-1.0.0.dist-info"
+    def test_the_validator_reads_an_installed_package(self, tmp_path: Path) -> None:
+        """The validator finds the documents an installed package carries.
 
-        package_dir.mkdir(parents=True)
-        dist_info_dir.mkdir(parents=True)
-        (package_dir / "__init__.py").write_text("# Test package")
+        Args:
+            tmp_path: Pytest's temporary directory.
+        """
+        package_dir = _installed(tmp_path, "mypackage", "mypackage-1.0.0.dist-info")
+        metadata = package_dir / "agent-metadata"
+        metadata.mkdir()
+        for document in REQUIRED_METADATA_DOCUMENTS:
+            (metadata / document).write_text("{}")
 
-        # Create metadata files in .dist-info
-        (dist_info_dir / "sdk-manifest.json").write_text('{"version": "1.0"}')
-        (dist_info_dir / "usage-patterns.json").write_text('{"patterns": []}')
+        found = MiriValidator()._validate_metadata_files(package_dir.parent)
 
-        # Create a temporary project structure that contains this package
-        # Since the validator expects a project path, we need to mock the package discovery
-        validator = MiriValidator()
+        assert not [text for text in found.errors if "Missing required" in text]
 
-        # Mock the _find_package_directory to return our test package
-        with patch.object(
-            validator, "_find_package_directory", return_value=package_dir
-        ):
-            found = validator._validate_metadata_files(tmp_path)
-            errors = found.errors
+    @pytest.mark.parametrize("scaffold", ["package_init", "discovery_apis"])
+    def test_a_scaffolded_package_reads_its_metadata_once_installed(
+        self, scaffold: str, tmp_path: Path
+    ) -> None:
+        """`get_agent_metadata()` returns the manifest from site-packages.
 
-            # Should not have errors for missing metadata files
-            metadata_errors = [
-                e for e in errors if "Missing required metadata file" in e
-            ]
-            assert len(metadata_errors) == 0
+        The code `miri init` writes looked in `.dist-info`, found no
+        manifest there and fell back to listing the examples, so it worked
+        in a source checkout and stopped once pip had installed it.
 
-    def test_dist_info_detection_priority_order(self, tmp_path: Path) -> None:
-        """Test that exact name match takes priority over underscore conversion."""
-        # Create installed package with both exact and converted names
-        site_packages = tmp_path / "site-packages"
-        package_dir = site_packages / "my_package"
+        Args:
+            scaffold: Which template holds the function.
+            tmp_path: Pytest's temporary directory.
+        """
+        package_dir = _installed(tmp_path, "mypackage", "mypackage-1.0.0.dist-info")
+        templates = ProjectTemplates()
+        source = {
+            "package_init": templates.get_package_init_template("mypackage"),
+            "discovery_apis": templates.get_discovery_apis_template("mypackage"),
+        }[scaffold]
+        (package_dir / "__init__.py").write_text(source)
+        metadata = package_dir / "agent-metadata"
+        metadata.mkdir()
+        (metadata / "sdk-manifest.json").write_text('{"package": "mypackage"}')
 
-        # Create both possible .dist-info directories
-        exact_dist_info = site_packages / "my_package-1.0.0.dist-info"
-        converted_dist_info = site_packages / "my-package-1.0.0.dist-info"
+        finished = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import json, mypackage; "
+                "print(json.dumps(mypackage.get_agent_metadata()))",
+            ],
+            cwd=package_dir.parent,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
 
-        package_dir.mkdir(parents=True)
-        exact_dist_info.mkdir(parents=True)
-        converted_dist_info.mkdir(parents=True)
-
-        (package_dir / "__init__.py").write_text("# Test package")
-
-        # Test helper function - should prefer exact match
-        metadata_dir = _find_metadata_directory(package_dir)
-        assert metadata_dir == exact_dist_info
+        assert json.loads(finished.stdout) == {"package": "mypackage"}
 
     def test_no_infinite_loop_with_malformed_package_structure(
         self, tmp_path: Path

@@ -40,6 +40,7 @@ from typing import Final
 
 from miri_framework.cli.output import ErrorCode
 
+from ...constants.metadata import SITE_PACKAGES_DIR
 from ..service import ServiceError
 from .reports import LastReport
 
@@ -81,7 +82,7 @@ VENV_MARKER: Final[str] = "pyvenv.cfg"
 # The folders installers put packages in, by name, for an interpreter
 # other than the one running.
 INSTALL_FOLDER_NAMES: Final[frozenset[str]] = frozenset(
-    {"site-packages", "dist-packages"}
+    {SITE_PACKAGES_DIR, "dist-packages"}
 )
 # The sysconfig paths an installer writes packages to.
 INSTALL_SCHEMES: Final[tuple[str, ...]] = ("purelib", "platlib")

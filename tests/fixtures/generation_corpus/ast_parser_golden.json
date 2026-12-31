@@ -86,7 +86,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "is_the_record_itself": {
             "complexity": 2,
@@ -112,7 +113,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -145,7 +147,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "is_the_record_itself": {
             "complexity": 2,
@@ -171,7 +174,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           }
         },
         "type_parameters": []
@@ -257,7 +261,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[str, ...]"
+            "return_type": "tuple[str, ...]",
+            "type_parameters": []
           },
           "data_tree": {
             "complexity": 1,
@@ -281,7 +286,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "DataTree"
+            "return_type": "DataTree",
+            "type_parameters": []
           },
           "declares_mode": {
             "complexity": 1,
@@ -312,7 +318,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "dist_info_dir": {
             "complexity": 1,
@@ -336,7 +343,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "dist_info_dirs": {
             "complexity": 1,
@@ -360,7 +368,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[str, ...]"
+            "return_type": "tuple[str, ...]",
+            "type_parameters": []
           },
           "dist_info_file": {
             "complexity": 1,
@@ -391,7 +400,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "first_line_of": {
             "complexity": 1,
@@ -422,7 +432,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "has": {
             "complexity": 1,
@@ -453,7 +464,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "is_executable": {
             "complexity": 1,
@@ -484,7 +496,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "members_under": {
             "complexity": 2,
@@ -515,7 +528,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "tuple[str, ...]"
+            "return_type": "tuple[str, ...]",
+            "type_parameters": []
           },
           "package_tree": {
             "complexity": 1,
@@ -539,7 +553,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "PackageTree"
+            "return_type": "PackageTree",
+            "type_parameters": []
           },
           "python_members": {
             "complexity": 1,
@@ -563,7 +578,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[str, ...]"
+            "return_type": "tuple[str, ...]",
+            "type_parameters": []
           },
           "read": {
             "complexity": 7,
@@ -596,7 +612,8 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "WheelArchive"
+            "return_type": "WheelArchive",
+            "type_parameters": []
           },
           "record_rows": {
             "complexity": 3,
@@ -620,7 +637,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[RecordRow, ...]"
+            "return_type": "tuple[RecordRow, ...]",
+            "type_parameters": []
           },
           "text_of": {
             "complexity": 1,
@@ -651,7 +669,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "total_size": {
             "complexity": 1,
@@ -675,7 +694,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "int"
+            "return_type": "int",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -888,7 +908,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "_visit_control_flow": {
             "complexity": 1,
@@ -919,7 +940,8 @@
                 "type_annotation": "ast.AST"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "_visit_function_like": {
             "complexity": 2,
@@ -950,7 +972,8 @@
                 "type_annotation": "ast.FunctionDef | ast.AsyncFunctionDef"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "visit_AsyncFor": {
             "complexity": 1,
@@ -981,7 +1004,8 @@
                 "type_annotation": "ast.AsyncFor"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "visit_AsyncFunctionDef": {
             "complexity": 1,
@@ -1012,7 +1036,8 @@
                 "type_annotation": "ast.AsyncFunctionDef"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "visit_BoolOp": {
             "complexity": 1,
@@ -1043,7 +1068,8 @@
                 "type_annotation": "ast.BoolOp"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "visit_ClassDef": {
             "complexity": 1,
@@ -1074,7 +1100,8 @@
                 "type_annotation": "ast.ClassDef"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "visit_ExceptHandler": {
             "complexity": 1,
@@ -1105,7 +1132,8 @@
                 "type_annotation": "ast.ExceptHandler"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "visit_For": {
             "complexity": 1,
@@ -1136,7 +1164,8 @@
                 "type_annotation": "ast.For"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "visit_FunctionDef": {
             "complexity": 1,
@@ -1167,7 +1196,8 @@
                 "type_annotation": "ast.FunctionDef"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "visit_If": {
             "complexity": 1,
@@ -1198,7 +1228,8 @@
                 "type_annotation": "ast.If"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "visit_While": {
             "complexity": 1,
@@ -1229,7 +1260,8 @@
                 "type_annotation": "ast.While"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -1294,7 +1326,8 @@
                 "type_annotation": "bool"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "_analyze_annotated_assignment": {
             "complexity": 3,
@@ -1332,7 +1365,8 @@
                 "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "_analyze_assignment": {
             "complexity": 4,
@@ -1370,7 +1404,8 @@
                 "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "_analyze_async_function": {
             "complexity": 1,
@@ -1401,7 +1436,8 @@
                 "type_annotation": "ast.AsyncFunctionDef"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           },
           "_analyze_async_method": {
             "complexity": 1,
@@ -1432,7 +1468,8 @@
                 "type_annotation": "ast.AsyncFunctionDef"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           },
           "_analyze_class": {
             "complexity": 10,
@@ -1463,7 +1500,8 @@
                 "type_annotation": "ast.ClassDef"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           },
           "_analyze_function": {
             "complexity": 8,
@@ -1494,7 +1532,8 @@
                 "type_annotation": "ast.FunctionDef"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           },
           "_analyze_function_base": {
             "complexity": 1,
@@ -1525,7 +1564,8 @@
                 "type_annotation": "ast.FunctionDef | ast.AsyncFunctionDef"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           },
           "_analyze_import": {
             "complexity": 2,
@@ -1556,7 +1596,8 @@
                 "type_annotation": "ast.Import | ast.ImportFrom"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           },
           "_analyze_method": {
             "complexity": 5,
@@ -1587,7 +1628,8 @@
                 "type_annotation": "ast.FunctionDef"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           },
           "_analyze_method_resolution_order": {
             "complexity": 3,
@@ -1618,7 +1660,8 @@
                 "type_annotation": "ast.ClassDef"
               }
             ],
-            "return_type": "list[str]"
+            "return_type": "list[str]",
+            "type_parameters": []
           },
           "_analyze_parameters": {
             "complexity": 3,
@@ -1649,7 +1692,8 @@
                 "type_annotation": "ast.arguments"
               }
             ],
-            "return_type": "list[dict[str, Any]]"
+            "return_type": "list[dict[str, Any]]",
+            "type_parameters": []
           },
           "_analyze_top_level_node": {
             "complexity": 16,
@@ -1687,7 +1731,8 @@
                 "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "_analyze_value": {
             "complexity": 5,
@@ -1718,7 +1763,8 @@
                 "type_annotation": "ast.AST"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           },
           "_calculate_complexity": {
             "complexity": 5,
@@ -1756,7 +1802,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "CodeComplexity"
+            "return_type": "CodeComplexity",
+            "type_parameters": []
           },
           "_calculate_function_complexity": {
             "complexity": 3,
@@ -1787,7 +1834,8 @@
                 "type_annotation": "ast.FunctionDef | ast.AsyncFunctionDef"
               }
             ],
-            "return_type": "int"
+            "return_type": "int",
+            "type_parameters": []
           },
           "_categorize_import": {
             "complexity": 9,
@@ -1818,7 +1866,8 @@
                 "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "_determine_api_surface": {
             "complexity": 7,
@@ -1849,7 +1898,8 @@
                 "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "_get_metaclass": {
             "complexity": 3,
@@ -1880,7 +1930,8 @@
                 "type_annotation": "ast.ClassDef"
               }
             ],
-            "return_type": "str | None"
+            "return_type": "str | None",
+            "type_parameters": []
           },
           "_get_module_name": {
             "complexity": 2,
@@ -1911,7 +1962,8 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "_get_name": {
             "complexity": 5,
@@ -1942,7 +1994,8 @@
                 "type_annotation": "ast.AST"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "_get_type_annotation": {
             "complexity": 5,
@@ -1973,7 +2026,8 @@
                 "type_annotation": "ast.AST"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "_get_type_parameters": {
             "complexity": 1,
@@ -2004,7 +2058,8 @@
                 "type_annotation": "ast.ClassDef"
               }
             ],
-            "return_type": "list[str]"
+            "return_type": "list[str]",
+            "type_parameters": []
           },
           "_has_decorator": {
             "complexity": 3,
@@ -2042,7 +2097,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "_is_abstract_class": {
             "complexity": 7,
@@ -2073,7 +2129,8 @@
                 "type_annotation": "ast.ClassDef"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "_is_generator_function": {
             "complexity": 3,
@@ -2104,7 +2161,8 @@
                 "type_annotation": "ast.FunctionDef"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "_is_standard_library": {
             "complexity": 1,
@@ -2135,7 +2193,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "analyze_directory": {
             "complexity": 6,
@@ -2177,7 +2236,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           },
           "analyze_file": {
             "complexity": 5,
@@ -2208,7 +2268,8 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -2336,7 +2397,8 @@
                 "type_annotation": "MetadataProvider | None"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "_fetch_document": {
             "complexity": 3,
@@ -2374,7 +2436,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "DocumentEnvelope | AbsentEnvelope | ErrorEnvelope"
+            "return_type": "DocumentEnvelope | AbsentEnvelope | ErrorEnvelope",
+            "type_parameters": []
           },
           "_graph_anchor": {
             "complexity": 3,
@@ -2400,7 +2463,8 @@
                 "type_annotation": "_Draft"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "_handlers": {
             "complexity": 1,
@@ -2424,7 +2488,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "dict[StepAction, StepHandler]"
+            "return_type": "dict[StepAction, StepHandler]",
+            "type_parameters": []
           },
           "_payload": {
             "complexity": 1,
@@ -2450,7 +2515,8 @@
                 "type_annotation": "DocumentEnvelope"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           },
           "_performed": {
             "complexity": 1,
@@ -2494,7 +2560,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_run_step": {
             "complexity": 2,
@@ -2539,7 +2606,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_skip": {
             "complexity": 1,
@@ -2583,7 +2651,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_step_advisory_sources": {
             "complexity": 3,
@@ -2628,7 +2697,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_step_api_index": {
             "complexity": 5,
@@ -2673,7 +2743,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_step_graph": {
             "complexity": 7,
@@ -2718,7 +2789,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_step_lifecycle": {
             "complexity": 4,
@@ -2763,7 +2835,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_step_list": {
             "complexity": 4,
@@ -2808,7 +2881,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_step_migration_guide": {
             "complexity": 3,
@@ -2853,7 +2927,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_step_patterns": {
             "complexity": 6,
@@ -2898,7 +2973,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_step_resolve": {
             "complexity": 3,
@@ -2943,7 +3019,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_step_test_patterns": {
             "complexity": 3,
@@ -2988,7 +3065,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_step_update_check": {
             "complexity": 3,
@@ -3033,7 +3111,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "StepOutcome"
+            "return_type": "StepOutcome",
+            "type_parameters": []
           },
           "_verify_symbol": {
             "complexity": 4,
@@ -3085,7 +3164,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "SymbolFinding"
+            "return_type": "SymbolFinding",
+            "type_parameters": []
           },
           "build": {
             "complexity": 4,
@@ -3137,7 +3217,8 @@
                 "type_annotation": "TaskId"
               }
             ],
-            "return_type": "ConsumptionBrief"
+            "return_type": "ConsumptionBrief",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -3397,7 +3478,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "is_command": {
             "complexity": 1,
@@ -3421,7 +3503,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "to_wire": {
             "complexity": 1,
@@ -3445,7 +3528,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "dict[str, str]"
+            "return_type": "dict[str, str]",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -3648,7 +3732,8 @@
         "method_type": null,
         "name": "command_deprecations",
         "parameters": [],
-        "return_type": "tuple[DeprecatedSurface, ...]"
+        "return_type": "tuple[DeprecatedSurface, ...]",
+        "type_parameters": []
       },
       "deprecation_for": {
         "complexity": 1,
@@ -3672,7 +3757,8 @@
             "type_annotation": "str"
           }
         ],
-        "return_type": "DeprecatedSurface | None"
+        "return_type": "DeprecatedSurface | None",
+        "type_parameters": []
       },
       "deprecation_on_flag": {
         "complexity": 1,
@@ -3696,7 +3782,8 @@
             "type_annotation": "str"
           }
         ],
-        "return_type": "DeprecatedSurface | None"
+        "return_type": "DeprecatedSurface | None",
+        "type_parameters": []
       },
       "deprecations_in": {
         "complexity": 1,
@@ -3720,7 +3807,8 @@
             "type_annotation": "str"
           }
         ],
-        "return_type": "tuple[DeprecatedSurface, ...]"
+        "return_type": "tuple[DeprecatedSurface, ...]",
+        "type_parameters": []
       },
       "removal_for": {
         "complexity": 1,
@@ -3744,7 +3832,8 @@
             "type_annotation": "str"
           }
         ],
-        "return_type": "RemovedSurface | None"
+        "return_type": "RemovedSurface | None",
+        "type_parameters": []
       }
     },
     "global_variables": {},
@@ -3914,7 +4003,8 @@
                 "type_annotation": "PackageInfo"
               }
             ],
-            "return_type": "ProvidedWheel"
+            "return_type": "ProvidedWheel",
+            "type_parameters": []
           },
           "summary": {
             "complexity": 1,
@@ -3938,7 +4028,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "dict[str, object]"
+            "return_type": "dict[str, object]",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -4011,7 +4102,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "applies_to": {
             "complexity": 2,
@@ -4042,7 +4134,8 @@
                 "type_annotation": "PackageInfo"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "failure_reason": {
             "complexity": 3,
@@ -4068,7 +4161,8 @@
                 "type_annotation": "object | None"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "is_unsatisfied_by": {
             "complexity": 3,
@@ -4099,7 +4193,8 @@
                 "type_annotation": "object | None"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -4132,7 +4227,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           }
         },
         "type_parameters": []
@@ -4310,7 +4406,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "outcome": {
             "complexity": 1,
@@ -4334,7 +4431,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "Outcome"
+            "return_type": "Outcome",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -4482,7 +4580,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "identity": {
             "complexity": 1,
@@ -4506,7 +4605,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -4558,7 +4658,8 @@
                 "type_annotation": "DiscoveryErrorCode"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -4631,7 +4732,8 @@
                 "type_annotation": "DiscoveryErrorCode"
               }
             ],
-            "return_type": "DiscoveryErrorBody"
+            "return_type": "DiscoveryErrorBody",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -4712,7 +4814,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -4800,7 +4903,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "identity": {
             "complexity": 1,
@@ -4824,7 +4928,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "identity_is_disputed": {
             "complexity": 1,
@@ -4848,7 +4953,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -4935,7 +5041,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "ErrorEnvelope"
+            "return_type": "ErrorEnvelope",
+            "type_parameters": []
           },
           "to_wire": {
             "complexity": 2,
@@ -4959,7 +5066,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -5075,7 +5183,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "identity": {
             "complexity": 1,
@@ -5099,7 +5208,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -5173,7 +5283,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "PackageRow | None"
+            "return_type": "PackageRow | None",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -5425,7 +5536,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "identity": {
             "complexity": 1,
@@ -5449,7 +5561,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -5633,7 +5746,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -5697,7 +5811,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "identity": {
             "complexity": 1,
@@ -5721,7 +5836,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "outcome": {
             "complexity": 1,
@@ -5745,7 +5861,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "Outcome"
+            "return_type": "Outcome",
+            "type_parameters": []
           },
           "to_wire": {
             "complexity": 1,
@@ -5769,7 +5886,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -5986,7 +6104,8 @@
                 "type_annotation": "bool"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "_analyze_complexity": {
             "complexity": 6,
@@ -6024,7 +6143,8 @@
                 "type_annotation": "ApiComponentType"
               }
             ],
-            "return_type": "LearnerLevel"
+            "return_type": "LearnerLevel",
+            "type_parameters": []
           },
           "_build_class_entry": {
             "complexity": 5,
@@ -6069,7 +6189,8 @@
                 "type_annotation": "bool"
               }
             ],
-            "return_type": "ApiIndexEntry"
+            "return_type": "ApiIndexEntry",
+            "type_parameters": []
           },
           "_build_function_entry": {
             "complexity": 2,
@@ -6114,7 +6235,8 @@
                 "type_annotation": "bool"
               }
             ],
-            "return_type": "ApiIndexEntry"
+            "return_type": "ApiIndexEntry",
+            "type_parameters": []
           },
           "_caller_parameters": {
             "complexity": 1,
@@ -6145,7 +6267,8 @@
                 "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "list"
+            "return_type": "list",
+            "type_parameters": []
           },
           "_cli_module_prefixes": {
             "complexity": 5,
@@ -6169,7 +6292,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "frozenset"
+            "return_type": "frozenset",
+            "type_parameters": []
           },
           "_determine_metadata_directory": {
             "complexity": 5,
@@ -6193,7 +6317,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "Path"
+            "return_type": "Path",
+            "type_parameters": []
           },
           "_find_package_directory": {
             "complexity": 1,
@@ -6217,7 +6342,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "Path | None"
+            "return_type": "Path | None",
+            "type_parameters": []
           },
           "_first_docstring_line": {
             "complexity": 1,
@@ -6248,7 +6374,8 @@
                 "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "_get_package_info": {
             "complexity": 12,
@@ -6272,7 +6399,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "PackageInfo"
+            "return_type": "PackageInfo",
+            "type_parameters": []
           },
           "_is_cli_path": {
             "complexity": 4,
@@ -6303,7 +6431,8 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "_is_cli_surface": {
             "complexity": 2,
@@ -6334,7 +6463,8 @@
                 "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "_load_metadata_json": {
             "complexity": 3,
@@ -6365,7 +6495,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "dict[str, Any] | None"
+            "return_type": "dict[str, Any] | None",
+            "type_parameters": []
           },
           "_planned_path": {
             "complexity": 3,
@@ -6396,7 +6527,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "Path"
+            "return_type": "Path",
+            "type_parameters": []
           },
           "_refresh_document_stamp": {
             "complexity": 2,
@@ -6427,7 +6559,8 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "_relative_source_path": {
             "complexity": 2,
@@ -6458,7 +6591,8 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "_should_skip_file": {
             "complexity": 6,
@@ -6489,7 +6623,8 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "generate_agent_readme": {
             "complexity": 10,
@@ -6513,7 +6648,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "generate_all_metadata": {
             "complexity": 3,
@@ -6570,7 +6706,8 @@
                 "type_annotation": "bool"
               }
             ],
-            "return_type": "dict[str, bool]"
+            "return_type": "dict[str, bool]",
+            "type_parameters": []
           },
           "generate_api_graph": {
             "complexity": 8,
@@ -6594,7 +6731,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "generate_discovery_module": {
             "complexity": 3,
@@ -6618,7 +6756,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "generate_lifecycle": {
             "complexity": 2,
@@ -6642,7 +6781,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "generate_sdk_manifest": {
             "complexity": 11,
@@ -6677,7 +6817,8 @@
                 "type_annotation": "bool"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "generate_usage_patterns": {
             "complexity": 7,
@@ -6723,7 +6864,8 @@
                 "type_annotation": "bool"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "plan_metadata": {
             "complexity": 4,
@@ -6780,7 +6922,8 @@
                 "type_annotation": "bool"
               }
             ],
-            "return_type": "tuple[PlannedDocument, ...]"
+            "return_type": "tuple[PlannedDocument, ...]",
+            "type_parameters": []
           },
           "recorded_version": {
             "complexity": 3,
@@ -6804,7 +6947,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -6919,7 +7063,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -7035,7 +7180,8 @@
             "type_annotation": "Any"
           }
         ],
-        "return_type": "None"
+        "return_type": "None",
+        "type_parameters": []
       },
       "atomic_write_text": {
         "complexity": 2,
@@ -7066,7 +7212,8 @@
             "type_annotation": "str"
           }
         ],
-        "return_type": "None"
+        "return_type": "None",
+        "type_parameters": []
       }
     },
     "global_variables": {},
@@ -7298,7 +7445,8 @@
                 "type_annotation": "AppConfig | None"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "_create_error_report": {
             "complexity": 1,
@@ -7336,7 +7484,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "LinterReport"
+            "return_type": "LinterReport",
+            "type_parameters": []
           },
           "_discover_packages": {
             "complexity": 8,
@@ -7374,7 +7523,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "list[Path]"
+            "return_type": "list[Path]",
+            "type_parameters": []
           },
           "_has_build_configuration": {
             "complexity": 2,
@@ -7405,7 +7555,8 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "_matches_pattern": {
             "complexity": 1,
@@ -7443,7 +7594,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "lint_package": {
             "complexity": 1,
@@ -7524,7 +7676,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "LinterReport"
+            "return_type": "LinterReport",
+            "type_parameters": []
           },
           "validate": {
             "complexity": 8,
@@ -7598,7 +7751,8 @@
                 "type_annotation": "Path | None"
               }
             ],
-            "return_type": "LinterReport"
+            "return_type": "LinterReport",
+            "type_parameters": []
           },
           "validate_batch": {
             "complexity": 6,
@@ -7651,7 +7805,8 @@
                 "type_annotation": "str | None"
               }
             ],
-            "return_type": "list[LinterReport]"
+            "return_type": "list[LinterReport]",
+            "type_parameters": []
           },
           "validate_directory": {
             "complexity": 2,
@@ -7682,7 +7837,8 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "LinterReport"
+            "return_type": "LinterReport",
+            "type_parameters": []
           },
           "validate_wheel": {
             "complexity": 2,
@@ -7713,7 +7869,8 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "LinterReport"
+            "return_type": "LinterReport",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -8134,7 +8291,8 @@
                 "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           },
           "validate_validation_level": {
             "complexity": 2,
@@ -8165,7 +8323,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -8243,7 +8402,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -8342,7 +8502,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "validate_tags": {
             "complexity": 2,
@@ -8373,7 +8534,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -8476,7 +8638,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "int"
+            "return_type": "int",
+            "type_parameters": []
           },
           "icon": {
             "complexity": 1,
@@ -8502,7 +8665,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "label": {
             "complexity": 1,
@@ -8528,7 +8692,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "numbered": {
             "complexity": 1,
@@ -8552,7 +8717,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[tuple[int, str], ...]"
+            "return_type": "tuple[tuple[int, str], ...]",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -8585,7 +8751,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "label": {
             "complexity": 1,
@@ -8611,7 +8778,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           }
         },
         "type_parameters": []
@@ -8668,7 +8836,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -8701,7 +8870,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           }
         },
         "type_parameters": []
@@ -8832,7 +9002,8 @@
                 "type_annotation": "list[str]"
               }
             ],
-            "return_type": "list[str]"
+            "return_type": "list[str]",
+            "type_parameters": []
           },
           "validate_name": {
             "complexity": 2,
@@ -8866,7 +9037,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "validate_package": {
             "complexity": 3,
@@ -8900,7 +9072,8 @@
                 "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "dict[str, Any]"
+            "return_type": "dict[str, Any]",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -8999,7 +9172,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "add_suggestion": {
             "complexity": 1,
@@ -9030,7 +9204,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "add_warning": {
             "complexity": 1,
@@ -9061,7 +9236,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "None"
+            "return_type": "None",
+            "type_parameters": []
           },
           "error_messages": {
             "complexity": 1,
@@ -9085,7 +9261,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[str, ...]"
+            "return_type": "tuple[str, ...]",
+            "type_parameters": []
           },
           "has_issues": {
             "complexity": 2,
@@ -9111,7 +9288,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "is_perfect": {
             "complexity": 2,
@@ -9137,7 +9315,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "labelled": {
             "complexity": 2,
@@ -9179,7 +9358,8 @@
                 "type_annotation": "bool"
               }
             ],
-            "return_type": "LabelledMessages"
+            "return_type": "LabelledMessages",
+            "type_parameters": []
           },
           "message_groups": {
             "complexity": 1,
@@ -9203,7 +9383,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "list[MessageGroup]"
+            "return_type": "list[MessageGroup]",
+            "type_parameters": []
           },
           "total_issues": {
             "complexity": 1,
@@ -9229,7 +9410,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "int"
+            "return_type": "int",
+            "type_parameters": []
           },
           "validate_compliance_consistency": {
             "complexity": 3,
@@ -9267,7 +9449,8 @@
                 "type_annotation": "dict[str, Any]"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "validate_compliance_level": {
             "complexity": 2,
@@ -9298,7 +9481,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "warning_messages": {
             "complexity": 1,
@@ -9322,7 +9506,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "tuple[str, ...]"
+            "return_type": "tuple[str, ...]",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -9355,7 +9540,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "is_perfect": {
             "complexity": 2,
@@ -9381,7 +9567,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "total_issues": {
             "complexity": 1,
@@ -9407,7 +9594,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "int"
+            "return_type": "int",
+            "type_parameters": []
           }
         },
         "type_parameters": []
@@ -9593,7 +9781,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "__init__": {
             "complexity": 1,
@@ -9631,7 +9820,8 @@
                 "type_annotation": "CheckProvenance"
               }
             ],
-            "return_type": null
+            "return_type": null,
+            "type_parameters": []
           },
           "__iter__": {
             "complexity": 1,
@@ -9655,7 +9845,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "Iterator[CheckDefinition]"
+            "return_type": "Iterator[CheckDefinition]",
+            "type_parameters": []
           },
           "__len__": {
             "complexity": 1,
@@ -9679,7 +9870,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "int"
+            "return_type": "int",
+            "type_parameters": []
           },
           "active": {
             "complexity": 1,
@@ -9703,7 +9895,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "list[CheckDefinition]"
+            "return_type": "list[CheckDefinition]",
+            "type_parameters": []
           },
           "get": {
             "complexity": 2,
@@ -9734,7 +9927,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "CheckDefinition"
+            "return_type": "CheckDefinition",
+            "type_parameters": []
           },
           "load": {
             "complexity": 7,
@@ -9760,7 +9954,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "CheckRegistry"
+            "return_type": "CheckRegistry",
+            "type_parameters": []
           },
           "total_active_weight": {
             "complexity": 1,
@@ -9784,7 +9979,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "int"
+            "return_type": "int",
+            "type_parameters": []
           },
           "verify_invariants": {
             "complexity": 5,
@@ -9808,7 +10004,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "list[str]"
+            "return_type": "list[str]",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -9874,7 +10071,8 @@
         "method_type": null,
         "name": "get_registry",
         "parameters": [],
-        "return_type": "CheckRegistry"
+        "return_type": "CheckRegistry",
+        "type_parameters": []
       }
     },
     "global_variables": {
@@ -10058,7 +10256,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "dist_info_directory": {
             "complexity": 1,
@@ -10082,7 +10281,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "has_build_tag": {
             "complexity": 1,
@@ -10108,7 +10308,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           },
           "of": {
             "complexity": 1,
@@ -10141,7 +10342,8 @@
                 "type_annotation": "Path"
               }
             ],
-            "return_type": "WheelFilename | None"
+            "return_type": "WheelFilename | None",
+            "type_parameters": []
           },
           "parse": {
             "complexity": 3,
@@ -10174,7 +10376,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "WheelFilename | None"
+            "return_type": "WheelFilename | None",
+            "type_parameters": []
           },
           "rendered": {
             "complexity": 2,
@@ -10198,7 +10401,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "str"
+            "return_type": "str",
+            "type_parameters": []
           },
           "with_build_tag": {
             "complexity": 1,
@@ -10229,7 +10433,8 @@
                 "type_annotation": "str"
               }
             ],
-            "return_type": "WheelFilename"
+            "return_type": "WheelFilename",
+            "type_parameters": []
           }
         },
         "mro": [
@@ -10262,7 +10467,8 @@
                 "type_annotation": null
               }
             ],
-            "return_type": "bool"
+            "return_type": "bool",
+            "type_parameters": []
           }
         },
         "type_parameters": []
@@ -10438,7 +10644,8 @@
             "type_annotation": "Path"
           }
         ],
-        "return_type": "bool"
+        "return_type": "bool",
+        "type_parameters": []
       },
       "names_a_wheel": {
         "complexity": 1,
@@ -10462,7 +10669,8 @@
             "type_annotation": "Path"
           }
         ],
-        "return_type": "bool"
+        "return_type": "bool",
+        "type_parameters": []
       }
     },
     "global_variables": {},

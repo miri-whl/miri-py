@@ -15,6 +15,8 @@ them were (reported as W5).
 from __future__ import annotations
 
 import ast
+import re
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Final
 
@@ -97,6 +99,17 @@ class DefinitionKind(StrEnum):
 
 
 QUOTE_CHARACTERS: Final[str] = "\"'"
+#: Where Python 3.12 and later keep a definition's type parameters.
+TYPE_PARAMS_FIELD: Final[str] = "type_params"
+#: A name that a bracket follows directly, which is where type parameters go.
+GENERIC_NAME: Final[re.Pattern[str]] = re.compile(r"[\w.]+(?=\[)")
+#: What matching brackets has to see: each bracket, and each string whole,
+#: so that a bracket inside `Literal["]"]` counts for nothing.
+BRACKET_OR_STRING: Final[re.Pattern[str]] = re.compile(
+    r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[\[\]]"""
+)
+#: How far each bracket moves the depth. A string moves it nowhere.
+BRACKET_DEPTH: Final[Mapping[str, int]] = {"[": 1, "]": -1}
 
 
 def signatures_agree(one: str, other: str) -> bool:
@@ -109,18 +122,79 @@ def signatures_agree(one: str, other: str) -> bool:
     check something that was never wrong (reported as W5, six of eight
     disputes).
 
-    Nothing cleverer than quoting and spacing is normalised. Comparing
-    two annotation dialects properly would mean resolving names, and a
-    false "they agree" is worse here than a false "they differ".
+    Type parameters are compared where both sides name them. Older
+    versions of the generator published `Box(item: T)` for `class Box[T]`,
+    and the list missing from one side doesn't change the call.
+
+    Nothing cleverer than that is normalised. Comparing two annotation
+    dialects properly would mean resolving names, and a false "they
+    agree" is worse here than a false "they differ".
 
     Args:
         one: A rendered signature.
         other: The other.
 
     Returns:
-        True when they differ only in quoting or spacing.
+        True when they differ only in quoting, spacing or a list of type
+        parameters that one of them leaves out.
     """
+    bare_one, bare_other = without_type_parameters(one), without_type_parameters(other)
+    if one == bare_one or other == bare_other:
+        return _comparable(bare_one) == _comparable(bare_other)
     return _comparable(one) == _comparable(other)
+
+
+def declared_type_parameters(
+    node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef,
+) -> list[str]:
+    """The type parameters a definition declares, as source spells them.
+
+    Args:
+        node: The definition.
+
+    Returns:
+        Each one, bound and all: `T: int`, `*Ts`, `**P`. Empty where it
+        declares none, and on Python 3.11, whose nodes have no such field
+        because its grammar has no such syntax.
+    """
+    declared: list[ast.AST] = getattr(node, TYPE_PARAMS_FIELD, [])
+    return [ast.unparse(parameter) for parameter in declared]
+
+
+def type_parameter_list(declared: Sequence[str]) -> str:
+    """Type parameters as they follow a definition's name.
+
+    Args:
+        declared: Each one, as source spells it.
+
+    Returns:
+        `[T: int, *Ts]`, or "" where there are none.
+    """
+    return f"[{', '.join(declared)}]" if declared else ""
+
+
+def without_type_parameters(signature: str) -> str:
+    """A signature with its list of type parameters taken out.
+
+    The brackets are matched rather than searched for, because a bound
+    may hold any expression: `Either[T: (int, str)](item: T)`.
+
+    Args:
+        signature: The rendered text.
+
+    Returns:
+        `Box(item: T)` for `Box[T: int](item: T)`; the text unchanged
+        where no complete list follows the name.
+    """
+    named = GENERIC_NAME.match(signature)
+    if named is None:
+        return signature
+    depth = 0
+    for token in BRACKET_OR_STRING.finditer(signature, named.end()):
+        depth += BRACKET_DEPTH.get(token.group(), 0)
+        if depth == 0:
+            return f"{named.group()}{signature[token.end() :]}"
+    return signature
 
 
 def _comparable(signature: str) -> str:
@@ -235,8 +309,9 @@ def _signature_of(
             parameter; a FUNCTION keeps every one it declares.
 
     Returns:
-        ``name(arg: ann = default, ...) -> ret``, annotations included
-        where the source carries them, keyword-only group included.
+        ``name[T](arg: ann = default, ...) -> ret``, type parameters and
+        annotations included where the source carries them, keyword-only
+        group included.
     """
     arguments = node.args
     rendered = _positional(arguments, kind)
@@ -250,7 +325,8 @@ def _signature_of(
     if arguments.kwarg is not None:
         rendered.append(f"**{_annotated(arguments.kwarg)}")
     returns = f" -> {ast.unparse(node.returns)}" if node.returns is not None else ""
-    return f"{node.name}({', '.join(rendered)}){returns}"
+    generic = type_parameter_list(declared_type_parameters(node))
+    return f"{node.name}{generic}({', '.join(rendered)}){returns}"
 
 
 #: The subset of `DefinitionKind` that `resolution.kind` may carry.
