@@ -13,10 +13,14 @@ import re
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Final
+from typing import Final, NamedTuple
 
+from pydantic import TypeAdapter
+
+from miri_framework.documents import ExpectedEntry, InstalledSurface
 from miri_framework.json_types import JsonValue
 
+from ..constants import FILE_SDK_MANIFEST
 from ..context import AGENT_METADATA_DIR, WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
@@ -25,6 +29,18 @@ from ..subprocess_runner import extract_wheel, run_probe, run_untrusted_code
 from ._shared import _single_violation, _unprovisioned
 from ._surface_gap import surface_gap_violation
 from .deprecation import _wheel_deprecation_markers
+
+#: Where the names MIRI-PY-036 looks for are written for its probe. A
+#: file, because an argument may not hold a large index: Linux stops one
+#: at 128 KB.
+EXPECTED_ENTRIES_FILE: Final[str] = "expected-entries.json"
+_EXPECTED_ENTRIES: Final[TypeAdapter[tuple[ExpectedEntry, ...]]] = TypeAdapter(
+    tuple[ExpectedEntry, ...]
+)
+
+ERROR_MANIFEST_UNREADABLE: Final[str] = (
+    f"{FILE_SDK_MANIFEST} unreadable in installed package"
+)
 
 # The package-level discovery functions the wheel-extensions spec §6.1
 # requires in the main __init__.py.
@@ -278,6 +294,44 @@ def _discovery_outcome(
     )
 
 
+class _IndexClaims(NamedTuple):
+    """What the extracted package's manifest says the package has.
+
+    Attributes:
+        entries: Each `api_index` entry to look for.
+        problems: What is wrong with the manifest itself.
+    """
+
+    entries: tuple[ExpectedEntry, ...] = ()
+    problems: tuple[str, ...] = ()
+
+
+def _index_claims(package_root: Path) -> _IndexClaims:
+    """Read the manifest an installed package would carry.
+
+    From the package's own folder, so a namespace package, whose manifest
+    sits in a package below it, claims nothing here.
+
+    Args:
+        package_root: The top-level package in the extracted wheel.
+
+    Returns:
+        Its claims; none when it ships no manifest.
+    """
+    manifest = package_root / AGENT_METADATA_DIR / FILE_SDK_MANIFEST
+    if not manifest.exists():
+        return _IndexClaims()
+    try:
+        surface = InstalledSurface.read(
+            json.loads(manifest.read_text(encoding="utf-8"))
+        )
+    except ValueError:
+        surface = None
+    if surface is None:
+        return _IndexClaims(problems=(ERROR_MANIFEST_UNREADABLE,))
+    return _IndexClaims(surface.expected())
+
+
 def check_discovery_apis(
     context: WheelContext, definition: CheckDefinition
 ) -> CheckOutcome:
@@ -321,9 +375,14 @@ def check_discovery_apis(
             definition, context, ["no importable package found"], gap
         )
     with tempfile.TemporaryDirectory(prefix="miri-exec-") as staging:
-        wheel_root = extract_wheel(context.wheel_path, Path(staging))
+        wheel_root = extract_wheel(context.wheel_path, Path(staging) / "wheel")
+        claims = _index_claims(wheel_root / package)
+        expected = Path(staging) / EXPECTED_ENTRIES_FILE
+        expected.write_bytes(_EXPECTED_ENTRIES.dump_json(claims.entries))
         result = run_probe(
-            discovery_apis, wheel_root, [package, list(DISCOVERY_FUNCTIONS)]
+            discovery_apis,
+            wheel_root,
+            [package, list(DISCOVERY_FUNCTIONS), list(claims.problems), str(expected)],
         )
     if not result.ok:
         return _discovery_outcome(

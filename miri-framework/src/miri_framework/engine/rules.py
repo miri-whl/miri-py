@@ -438,70 +438,126 @@ def load_rules(
     rules: dict[str, Rule] = {}
 
     for path in sorted(rules_dir.glob("*.yaml")):
-        source = path.name
-        document = yaml.safe_load(path.read_text())
-        errors = sorted(rule_validator.iter_errors(document), key=str)
-        if errors:
-            raise RuleError(f"{source}: {errors[0].message}")
-
-        try:
-            rule_file = _RuleFile.model_validate(document)
-        except ValidationError as error:
-            # The schemas admit any value to compare with, and YAML writes
-            # some that JSON can't, such as a date: nothing a subject prints
-            # could ever equal one.
-            raise RuleError(f"{source}: {error}") from error
-        check_id = rule_file.check
-        if check_id != path.stem:
-            raise RuleError(
-                f"{source}: file is named {path.stem} but declares "
-                f"{check_id} - one of them is lying"
-            )
-        if check_id not in active:
-            raise RuleError(
-                f"{source}: {check_id} is not an active check in the "
-                "vendored registry - the rule would verify nothing"
-            )
-        if check_id in rules:
-            raise RuleError(f"{source}: duplicate rule for {check_id}")
-
-        operator = _RuleHead.model_validate(rule_file.rule).operator
-        declared = vocabulary.operators.get(operator)
-        if declared is None:
-            raise RuleError(
-                f"{source}: operator {operator!r} is not in the "
-                f"vocabulary ({sorted(vocabulary.operators)}) - an unknown operator "
-                "must abort the run, never skip the check"
-            )
-        argument_errors = sorted(
-            jsonschema.Draft7Validator(declared.arguments).iter_errors(rule_file.rule),
-            key=str,
-        )
-        if argument_errors:
-            raise RuleError(f"{source}: {argument_errors[0].message}")
-
-        binding = ""
-        if operator == OPERATOR_NATIVE:
-            binding = _NativeRule.model_validate(rule_file.rule).binding
-            implementation = _resolve_native(binding, source)
-        elif operator == OPERATOR_CLI_INVOKE:
-            implementation = _CliInvokeRule.model_validate(rule_file.rule).compiled()
-        elif operator == OPERATOR_MCP_INVOKE:
-            implementation = _McpInvokeRule.model_validate(rule_file.rule).compiled()
-        else:
-            implementation = _SchemaValidRule.model_validate(rule_file.rule).compiled(
-                source
-            )
-
-        rules[check_id] = Rule(
-            check_id=check_id,
-            operator=operator,
-            implementation=implementation,
-            source=source,
-            binding=binding,
-        )
+        rule_file = _read_rule_file(path, rule_validator)
+        _refuse_misfiled(rule_file.check, path, active)
+        if rule_file.check in rules:
+            raise RuleError(f"{path.name}: duplicate rule for {rule_file.check}")
+        _refuse_bad_arguments(rule_file.rule, path.name, vocabulary)
+        rules[rule_file.check] = _compiled_rule(rule_file, path.name)
 
     return RuleSet(rules=rules)
+
+
+def _read_rule_file(path: Path, validator: jsonschema.Draft7Validator) -> _RuleFile:
+    """One rule file, held to the rule format.
+
+    Args:
+        path: The file.
+        validator: The rule format's validator.
+
+    Returns:
+        The rule file.
+
+    Raises:
+        RuleError: When the file breaks the format.
+    """
+    document = yaml.safe_load(path.read_text())
+    errors = sorted(validator.iter_errors(document), key=str)
+    if errors:
+        raise RuleError(f"{path.name}: {errors[0].message}")
+    try:
+        return _RuleFile.model_validate(document)
+    except ValidationError as error:
+        # The schemas admit any value to compare with, and YAML writes
+        # some that JSON can't, such as a date: nothing a subject prints
+        # could ever equal one.
+        raise RuleError(f"{path.name}: {error}") from error
+
+
+def _refuse_misfiled(check_id: str, path: Path, active: frozenset[str]) -> None:
+    """Refuse a rule filed under another name, or for no active check.
+
+    Args:
+        check_id: The check the rule declares.
+        path: The file it came from.
+        active: The checks a rule may verify.
+
+    Raises:
+        RuleError: On either.
+    """
+    if check_id != path.stem:
+        raise RuleError(
+            f"{path.name}: file is named {path.stem} but declares "
+            f"{check_id} - one of them is lying"
+        )
+    if check_id not in active:
+        raise RuleError(
+            f"{path.name}: {check_id} is not an active check in the "
+            "vendored registry - the rule would verify nothing"
+        )
+
+
+def _refuse_bad_arguments(
+    rule: JsonObject, source: str, vocabulary: _Vocabulary
+) -> None:
+    """Refuse an unknown operator, or arguments it does not declare.
+
+    Args:
+        rule: The operator and its arguments.
+        source: The rule file, for errors.
+        vocabulary: The operators a rule may name.
+
+    Raises:
+        RuleError: On either.
+    """
+    operator = _RuleHead.model_validate(rule).operator
+    declared = vocabulary.operators.get(operator)
+    if declared is None:
+        raise RuleError(
+            f"{source}: operator {operator!r} is not in the "
+            f"vocabulary ({sorted(vocabulary.operators)}) - an unknown operator "
+            "must abort the run, never skip the check"
+        )
+    errors = sorted(
+        jsonschema.Draft7Validator(declared.arguments).iter_errors(rule), key=str
+    )
+    if errors:
+        raise RuleError(f"{source}: {errors[0].message}")
+
+
+def _compiled_rule(rule_file: _RuleFile, source: str) -> Rule:
+    """One checked rule file as the rule the runner executes.
+
+    Args:
+        rule_file: The rule file.
+        source: Its name, for errors.
+
+    Returns:
+        The rule.
+
+    Raises:
+        RuleError: When a native rule's binding does not resolve.
+    """
+    operator = _RuleHead.model_validate(rule_file.rule).operator
+    binding = ""
+    if operator == OPERATOR_NATIVE:
+        binding = _NativeRule.model_validate(rule_file.rule).binding
+        implementation = _resolve_native(binding, source)
+    elif operator == OPERATOR_CLI_INVOKE:
+        implementation = _CliInvokeRule.model_validate(rule_file.rule).compiled()
+    elif operator == OPERATOR_MCP_INVOKE:
+        implementation = _McpInvokeRule.model_validate(rule_file.rule).compiled()
+    else:
+        implementation = _SchemaValidRule.model_validate(rule_file.rule).compiled(
+            source
+        )
+    return Rule(
+        check_id=rule_file.check,
+        operator=operator,
+        implementation=implementation,
+        source=source,
+        binding=binding,
+    )
 
 
 @lru_cache(maxsize=1)

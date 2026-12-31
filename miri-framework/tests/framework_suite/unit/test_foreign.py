@@ -13,7 +13,8 @@ from __future__ import annotations
 import pytest
 from pydantic import Field, StrictBool, StrictStr
 
-from miri_framework.foreign import Foreign
+from miri_framework.foreign import Child, Foreign, as_object, children, one_or_many
+from miri_framework.json_types import JsonValue
 from miri_framework.operators.cli_subject import CommandSelector
 from miri_framework.operators.described import Described, DescribedCommand
 
@@ -58,6 +59,40 @@ class Document(Foreign):
     nodes: tuple[Node, ...] = ()
     named: dict[str, Entry] = Field(default_factory=dict)
     lone: Entry | None = None
+
+
+@pytest.mark.unit
+class TestShapes:
+    """Three questions about a value nothing has modelled."""
+
+    @pytest.mark.parametrize("value", [None, "x", 3, True, [], [{}]])
+    def test_only_an_object_is_an_object(self, value: JsonValue) -> None:
+        """An empty object is one; a list of objects is not.
+
+        Args:
+            value: Something else.
+        """
+        assert as_object(value) is None
+        assert as_object({}) == {}
+
+    def test_one_thing_reads_as_a_list_of_it(self) -> None:
+        """A list stays as it is, and null is one thing."""
+        assert one_or_many("a") == ["a"]
+        assert one_or_many(["a", "b"]) == ["a", "b"]
+        assert one_or_many(None) == [None]
+
+    def test_children_are_named_or_numbered(self) -> None:
+        """An object gives names, a list gives indexes, a scalar nothing."""
+        assert list(children({"a": 1, "b": [2]})) == [("a", 1), ("b", [2])]
+        assert list(children(["x", None])) == [(0, "x"), (1, None)]
+        assert list(children("text")) == []
+
+    def test_a_child_says_where_it_sits(self) -> None:
+        """A field follows a dot, an item its number, a root field nothing."""
+        field, item = Child("version", "1"), Child(0, "1")
+        assert field.path_under("") == "version"
+        assert field.path_under("a[0]") == "a[0].version"
+        assert item.path_under("a") == "a[0]"
 
 
 @pytest.mark.unit

@@ -15,6 +15,8 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from miri_framework.foreign import children
+
 from .._version import package_version
 from ..constants.files import FILE_PYPROJECT_TOML
 from .pyproject import DeclaredVersion, PyprojectDocument
@@ -157,18 +159,12 @@ def _versions_in(value: JsonValue, path: str = "") -> Iterator[tuple[str, str]]:
     Yields:
         Each version's path in the document, and the version.
     """
-    if isinstance(value, list):
-        for index, item in enumerate(value):
-            yield from _versions_in(item, f"{path}[{index}]")
-        return
-    if not isinstance(value, dict):
-        return
-    for key, item in value.items():
-        location = f"{path}.{key}" if path else key
-        if key in JSON_VERSION_KEYS and isinstance(item, str):
-            yield location, item
+    for child in children(value):
+        location = child.path_under(path)
+        if child.at in JSON_VERSION_KEYS and isinstance(child.value, str):
+            yield location, child.value
             continue
-        yield from _versions_in(item, location)
+        yield from _versions_in(child.value, location)
 
 
 # Where this project states its version. A mutable class-level list of

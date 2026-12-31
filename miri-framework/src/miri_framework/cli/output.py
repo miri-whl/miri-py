@@ -8,7 +8,7 @@ drift between commands.
 
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from enum import StrEnum
 from typing import Final, NoReturn, ParamSpec, TypeVar
 
@@ -150,112 +150,100 @@ class ErrorCode(StrEnum):
             be suggested.
         """
         scope = f"miri {command}".strip() or "miri"
-        if self is ErrorCode.VALIDATION:
-            # The message already says which value was wrong; repeating it
-            # would be the padding MIRI-CLI-014 fires on.
-            return [f"run `{scope} --help` for the accepted options and values"]
-        if self is ErrorCode.USAGE_ERROR:
-            return [f"run `{scope} --help` for the accepted options and arguments"]
-        if self is ErrorCode.SURFACE_REMOVED:
-            # Suggestions are supplied by the caller from the removal
-            # record; a generic line here would be the boilerplate
-            # MIRI-CLI-014 fires on.
-            return []
-        if self is ErrorCode.INVALID_PACKAGE_PATH:
-            return [
-                "pass the path to an existing .whl file",
-                "build one first with `miri build`, then score `dist/*.whl`",
-            ]
-        if self is ErrorCode.EXECUTE_NOT_CONFIRMED:
-            return [
-                "re-run with `--yes` to consent explicitly, or set MIRI_EXECUTE=1",
-                "run untrusted wheels in a disposable container",
-            ]
-        if self is ErrorCode.UPDATE_CHECK_UNAVAILABLE:
-            return [
-                "retry when the network is available — this failure is transient",
-                "the release manifest could not be reached; nothing is wrong "
-                "with the installed package",
-            ]
-        if self is ErrorCode.RENDER_FAILED:
-            return [
-                "install Chrome, Chromium, or Edge (or set MIRI_CHROME) for "
-                "PDF rendering",
-                "use `--format json` to get the same data without a browser",
-            ]
-        if self is ErrorCode.VALIDATION_ERROR:
-            return [f"address the reported problem: {message}"]
-        if self is ErrorCode.CONFLICT:
-            # The message already names both versions; repeating it here
-            # would be the padding MIRI-CLI-014 fires on. What a caller
-            # needs is the two ways forward.
-            return [
-                "re-read the current state and retry with the version it reports",
-                "or drop --expected-version to write unconditionally",
-            ]
-        if self is ErrorCode.ANALYSIS_FAILED:
-            return [
-                f"the analysis did not complete: {message}",
-                "run `miri doctor` to see which external tools are installed",
-            ]
-        if self is ErrorCode.GENERATION_FAILED:
-            # NOT "written before the failure". Generation does not stop
-            # at one: each document is attempted, a failure is recorded,
-            # and the rest are still written. A caller told otherwise
-            # believes the tree is partially written up to a point when
-            # it is partially written throughout, and the envelope's
-            # `written` and `failed` lists say which is which
-            # (miri-py #29).
-            return [
-                f"generation did not complete: {message}",
-                "every document was attempted; see `written` and `failed` "
-                "for what is on disk",
-                "or re-run with `--dry-run` to see the plan without writing",
-            ]
-        if self is ErrorCode.BUILD_FAILED:
-            return [
-                f"the build did not produce an artifact: {message}",
-                "re-run with `--dry-run` to see what would be built",
-            ]
-        if self is ErrorCode.VERIFICATION_FAILED:
-            # Distinct from BUILD_FAILED because the build SUCCEEDED:
-            # the wheel is on disk by documented contract, and only the
-            # gate said no. The fix for miri-py #49 reported this case
-            # as BUILD_FAILED, so the envelope told a producer with a
-            # 6.3 MB wheel beside it that no artifact was produced.
-            # MIRI-CLI-013 asks that codes be added rather than
-            # repurposed, and this is why: one code cannot carry two
-            # conditions whose remedies are opposite.
-            return [
-                f"the artifact was built but did not pass the gate: {message}",
-                "the wheel was still written, so `miri score` on it reports "
-                "the fix for each failure",
-                "see `must_failures` for the checks that did not pass",
-            ]
-        if self is ErrorCode.NOT_IMPLEMENTED:
-            return [f"`{scope}` is not implemented in this release"]
-        if self is ErrorCode.CONFIRMATION_REQUIRED:
-            # The message names the plan tool and why this token failed;
-            # what a caller also needs is the order of the two calls.
-            return [
-                "call the plan tool the message names, with the same arguments",
-                "show the person its plan, and pass its `confirm` token only "
-                "once they agree",
-            ]
-        if self is ErrorCode.BUSY:
-            # The message names the run under way. The token is not spent,
-            # but the retry still checks it, and a run that wrote into the
-            # project (a build does) changes what it confirmed.
-            return [
-                f"follow the run the message names with run_status, or stop "
-                f"it with cancel_run: {message}",
-                "then call again with the same arguments and token; the "
-                "token was not used",
-                "if the retry is refused with CONFIRMATION_REQUIRED, that run "
-                "changed what the token confirmed: plan again",
-            ]
-        return []
+        return [
+            template.format(scope=scope, message=message)
+            for template in _SUGGESTION_TEMPLATES.get(self, ())
+        ]
 
+
+#: What each code tells a caller to do next. `{scope}` stands for the
+#: command as typed and `{message}` for the failure's own message. A code
+#: with no entry suggests nothing: `SURFACE_REMOVED` takes its suggestions
+#: from the removal record, and a generic line there would be the
+#: boilerplate MIRI-CLI-014 fires on.
+_SUGGESTION_TEMPLATES: Final[Mapping[ErrorCode, tuple[str, ...]]] = {
+    # The message already says which value was wrong; repeating it would be
+    # the padding MIRI-CLI-014 fires on.
+    ErrorCode.VALIDATION: ("run `{scope} --help` for the accepted options and values",),
+    ErrorCode.USAGE_ERROR: (
+        "run `{scope} --help` for the accepted options and arguments",
+    ),
+    ErrorCode.INVALID_PACKAGE_PATH: (
+        "pass the path to an existing .whl file",
+        "build one first with `miri build`, then score `dist/*.whl`",
+    ),
+    ErrorCode.EXECUTE_NOT_CONFIRMED: (
+        "re-run with `--yes` to consent explicitly, or set MIRI_EXECUTE=1",
+        "run untrusted wheels in a disposable container",
+    ),
+    ErrorCode.UPDATE_CHECK_UNAVAILABLE: (
+        "retry when the network is available — this failure is transient",
+        "the release manifest could not be reached; nothing is wrong "
+        "with the installed package",
+    ),
+    ErrorCode.RENDER_FAILED: (
+        "install Chrome, Chromium, or Edge (or set MIRI_CHROME) for PDF rendering",
+        "use `--format json` to get the same data without a browser",
+    ),
+    ErrorCode.VALIDATION_ERROR: ("address the reported problem: {message}",),
+    # The message already names both versions; repeating it here would be the
+    # padding MIRI-CLI-014 fires on. What a caller needs is the two ways
+    # forward.
+    ErrorCode.CONFLICT: (
+        "re-read the current state and retry with the version it reports",
+        "or drop --expected-version to write unconditionally",
+    ),
+    ErrorCode.ANALYSIS_FAILED: (
+        "the analysis did not complete: {message}",
+        "run `miri doctor` to see which external tools are installed",
+    ),
+    # NOT "written before the failure". Generation does not stop at one:
+    # each document is attempted, a failure is recorded, and the rest are
+    # still written. A caller told otherwise believes the tree is partially
+    # written up to a point when it is partially written throughout, and the
+    # envelope's `written` and `failed` lists say which is which
+    # (miri-py #29).
+    ErrorCode.GENERATION_FAILED: (
+        "generation did not complete: {message}",
+        "every document was attempted; see `written` and `failed` "
+        "for what is on disk",
+        "or re-run with `--dry-run` to see the plan without writing",
+    ),
+    ErrorCode.BUILD_FAILED: (
+        "the build did not produce an artifact: {message}",
+        "re-run with `--dry-run` to see what would be built",
+    ),
+    # Distinct from BUILD_FAILED because the build SUCCEEDED: the wheel is on
+    # disk by documented contract, and only the gate said no. The fix for
+    # miri-py #49 reported this case as BUILD_FAILED, so the envelope told a
+    # producer with a 6.3 MB wheel beside it that no artifact was produced.
+    # MIRI-CLI-013 asks that codes be added rather than repurposed, and this
+    # is why: one code cannot carry two conditions whose remedies are
+    # opposite.
+    ErrorCode.VERIFICATION_FAILED: (
+        "the artifact was built but did not pass the gate: {message}",
+        "the wheel was still written, so `miri score` on it reports "
+        "the fix for each failure",
+        "see `must_failures` for the checks that did not pass",
+    ),
+    ErrorCode.NOT_IMPLEMENTED: ("`{scope}` is not implemented in this release",),
+    # The message names the plan tool and why this token failed; what a
+    # caller also needs is the order of the two calls.
+    ErrorCode.CONFIRMATION_REQUIRED: (
+        "call the plan tool the message names, with the same arguments",
+        "show the person its plan, and pass its `confirm` token only once they agree",
+    ),
+    # The message names the run under way. The token is not spent, but the
+    # retry still checks it, and a run that wrote into the project (a build
+    # does) changes what it confirmed.
+    ErrorCode.BUSY: (
+        "follow the run the message names with run_status, or stop "
+        "it with cancel_run: {message}",
+        "then call again with the same arguments and token; the token was not used",
+        "if the retry is refused with CONFIRMATION_REQUIRED, that run "
+        "changed what the token confirmed: plan again",
+    ),
+}
 
 #: miri's codes for situations the standard's five cover, and the standard
 #: code each is published as (error-envelope.md §4 and §7). `VALIDATION_ERROR`

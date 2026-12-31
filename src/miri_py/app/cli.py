@@ -6,7 +6,7 @@ consolidating all MIRI tools under a single, intuitive command structure.
 
 import sys
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING, NoReturn, TypeAlias
 
 import click
 from pydantic import JsonValue
@@ -345,6 +345,74 @@ def _emit_removed_surface(record: "RemovedSurface") -> None:
     sys.exit(2)
 
 
+def _exit_usage_error(exc: click.UsageError) -> NoReturn:
+    """Report an invocation click could not parse, and exit.
+
+    Args:
+        exc: What click refused.
+    """
+    # MIRI-CLI-033: a surface an earlier release advertised must not
+    # fail the same way a typo does. An agent working from the old
+    # --describe needs "it is gone, and here is what replaced it".
+    removed = _removed_surface_in(sys.argv)
+    if removed is not None:
+        _emit_removed_surface(removed)
+    # Human-facing prose stays on stderr; machine callers get the
+    # envelope on stdout (MIRI-CLI-013).
+    exc.show()
+    if "--json" in sys.argv:
+        from miri_framework.cli.output import ErrorCode, MachineError, emit_error
+
+        # Name the command that actually failed, so the suggestion
+        # points at the right --help (MIRI-CLI-014: not boilerplate).
+        failing = exc.ctx.command_path if exc.ctx is not None else ""
+        failing = failing.removeprefix("miri").strip()
+        emit_error(
+            MachineError.for_code(
+                ErrorCode.USAGE_ERROR, exc.format_message(), command=failing
+            ),
+            exit_code=exc.exit_code,
+        )
+    sys.exit(exc.exit_code)
+
+
+def _exit_click_error(exc: click.ClickException) -> NoReturn:
+    """Report a failure click raised that is not a usage error, and exit.
+
+    Args:
+        exc: The failure.
+    """
+    exc.show()
+    if "--json" in sys.argv:
+        from miri_framework.cli.output import ErrorCode, MachineError, emit_error
+
+        emit_error(
+            MachineError.for_code(ErrorCode.INTERNAL_ERROR, exc.format_message()),
+            exit_code=exc.exit_code,
+        )
+    sys.exit(exc.exit_code)
+
+
+def _exit_unexpected(error: Exception) -> NoReturn:
+    """Report a failure nothing handled, and exit.
+
+    Args:
+        error: The failure.
+    """
+    # Diagnostics go to stderr so they never corrupt a JSON payload;
+    # in JSON mode the failure itself is reported as an error envelope.
+    console = Console(stderr=True)
+    if "--verbose" in sys.argv or "-v" in sys.argv:
+        console.print_exception()
+    else:
+        console.print(f"❌ [red]Unexpected error: {error}[/red]")
+    if "--json" in sys.argv:
+        from miri_framework.cli.output import ErrorCode, MachineError, emit_error
+
+        emit_error(MachineError.for_code(ErrorCode.INTERNAL_ERROR, str(error)))
+    sys.exit(1)
+
+
 def main() -> None:
     """Main entry point for the MIRI CLI.
 
@@ -371,56 +439,15 @@ def main() -> None:
         # Older click raises Exit through in non-standalone mode.
         sys.exit(exc.exit_code)
     except click.UsageError as exc:
-        # MIRI-CLI-033: a surface an earlier release advertised must not
-        # fail the same way a typo does. An agent working from the old
-        # --describe needs "it is gone, and here is what replaced it".
-        removed = _removed_surface_in(sys.argv)
-        if removed is not None:
-            _emit_removed_surface(removed)
-        # Human-facing prose stays on stderr; machine callers get the
-        # envelope on stdout (MIRI-CLI-013).
-        exc.show()
-        if "--json" in sys.argv:
-            from miri_framework.cli.output import ErrorCode, MachineError, emit_error
-
-            # Name the command that actually failed, so the suggestion
-            # points at the right --help (MIRI-CLI-014: not boilerplate).
-            failing = exc.ctx.command_path if exc.ctx is not None else ""
-            failing = failing.removeprefix("miri").strip()
-            emit_error(
-                MachineError.for_code(
-                    ErrorCode.USAGE_ERROR, exc.format_message(), command=failing
-                ),
-                exit_code=exc.exit_code,
-            )
-        sys.exit(exc.exit_code)
+        _exit_usage_error(exc)
     except click.ClickException as exc:
-        exc.show()
-        if "--json" in sys.argv:
-            from miri_framework.cli.output import ErrorCode, MachineError, emit_error
-
-            emit_error(
-                MachineError.for_code(ErrorCode.INTERNAL_ERROR, exc.format_message()),
-                exit_code=exc.exit_code,
-            )
-        sys.exit(exc.exit_code)
+        _exit_click_error(exc)
     except (KeyboardInterrupt, click.exceptions.Abort):
         console = Console(stderr=True)
         console.print("\n❌ [yellow]Operation cancelled by user[/yellow]")
         sys.exit(130)
     except Exception as e:
-        # Diagnostics go to stderr so they never corrupt a JSON payload;
-        # in JSON mode the failure itself is reported as an error envelope.
-        console = Console(stderr=True)
-        if "--verbose" in sys.argv or "-v" in sys.argv:
-            console.print_exception()
-        else:
-            console.print(f"❌ [red]Unexpected error: {e}[/red]")
-        if "--json" in sys.argv:
-            from miri_framework.cli.output import ErrorCode, MachineError, emit_error
-
-            emit_error(MachineError.for_code(ErrorCode.INTERNAL_ERROR, str(e)))
-        sys.exit(1)
+        _exit_unexpected(e)
 
 
 if __name__ == "__main__":

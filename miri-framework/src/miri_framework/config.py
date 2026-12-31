@@ -17,6 +17,9 @@ from pathlib import Path
 from typing import Final
 
 import yaml
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from .json_types import JsonObject
 
 FILE_CONFIG: Final[str] = "miri.yaml"
 
@@ -53,6 +56,11 @@ KEY_CONTENT_SHA256: Final[str] = "content_sha256"
 #: Substituted in a family's subject argv with the running interpreter,
 #: so the wiring file stays machine-portable.
 PYTHON_PLACEHOLDER: Final[str] = "{python}"
+
+
+#: How each block of `miri.yaml` is read. YAML writes a digest of nothing but
+#: digits as a number, and a path or an argument may be one too.
+_WIRING: Final[ConfigDict] = ConfigDict(frozen=True, coerce_numbers_to_str=True)
 
 
 class FrameworkConfigError(Exception):
@@ -134,6 +142,40 @@ class FrameworkConfig:
     families: dict[str, FamilyConfig]
     standard_pin: StandardPin | None = None
 
+    @classmethod
+    def from_wiring(cls, wiring: _Wiring, package: str, root: Path) -> FrameworkConfig:
+        """The configuration a product's `miri.yaml` describes.
+
+        Args:
+            wiring: The file.
+            package: The product package shipping the file.
+            root: Its directory.
+
+        Returns:
+            The configuration, its paths not yet checked.
+
+        Raises:
+            KeyError: When the file has no block for the family it scores.
+        """
+        scored = _ScoredFamily.model_validate(wiring.families[wiring.family])
+        return cls(
+            family=wiring.family,
+            definitions_dir=scored.definitions_under(root),
+            policy_dir=root / scored.policy,
+            rules_dir=root / scored.rules,
+            schemas_dir=root / scored.schemas,
+            expected_active_checks=scored.expected_active,
+            expected_total_weight=scored.expected_total_weight,
+            assets_package=wiring.engine.assets_package or package,
+            logo_filename=wiring.engine.logo or "",
+            product_distribution=wiring.engine.product_distribution or package,
+            families={
+                name: _FamilyWiring.model_validate(block).resolved(name, root)
+                for name, block in wiring.families.items()
+            },
+            standard_pin=wiring.standard,
+        )
+
     def family_config(self, name: str) -> FamilyConfig:
         """One family's wiring.
 
@@ -188,6 +230,140 @@ def current() -> FrameworkConfig:
     return _current
 
 
+class _FamilyWiring(BaseModel):
+    """One family's block in `miri.yaml`, as every family writes it.
+
+    Attributes:
+        rules: Where its rule files are.
+        definitions: Where its own check definitions are, when the product
+            ships them.
+        subject: How to invoke the artifact under test.
+        declarations: The subject's declarations file.
+    """
+
+    model_config = _WIRING
+
+    rules: str
+    definitions: str | None = None
+    subject: tuple[str, ...] = ()
+    declarations: str | None = None
+
+    def definitions_under(self, root: Path) -> Path:
+        """Where the family's check definitions are.
+
+        Args:
+            root: The product package's directory.
+
+        Returns:
+            The directory, or the sentinel for the standard's own package.
+        """
+        return (
+            root / self.definitions if self.definitions else DEFINITIONS_FROM_STANDARD
+        )
+
+    def resolved(self, name: str, root: Path) -> FamilyConfig:
+        """This block with its paths resolved.
+
+        Args:
+            name: The family.
+            root: The product package's directory.
+
+        Returns:
+            The family's wiring.
+        """
+        return FamilyConfig(
+            name=name,
+            definitions_dir=self.definitions_under(root),
+            rules_dir=root / self.rules,
+            subject=tuple(
+                sys.executable if part == PYTHON_PLACEHOLDER else part
+                for part in self.subject
+            ),
+            declarations=root / self.declarations if self.declarations else None,
+        )
+
+
+class _ScoredFamily(_FamilyWiring):
+    """The block of the family this product scores, which needs more.
+
+    Attributes:
+        policy: Where the family's policy files are.
+        schemas: Where its document schemas are.
+        expected_active: How many active checks there must be.
+        expected_total_weight: What their weights must sum to.
+    """
+
+    policy: str
+    schemas: str
+    expected_active: int
+    expected_total_weight: int
+
+
+class _EngineWiring(BaseModel):
+    """The `engine` block of `miri.yaml`.
+
+    Attributes:
+        assets_package: Package holding the report's branding.
+        logo: The report logo inside it.
+        product_distribution: The distribution whose version a report names.
+    """
+
+    model_config = _WIRING
+
+    assets_package: str | None = None
+    logo: str | None = None
+    product_distribution: str | None = None
+
+
+class _Wiring(BaseModel):
+    """`miri.yaml`, as a product writes it.
+
+    Attributes:
+        family: The family it scores.
+        families: Each family's block, read by `_FamilyWiring`.
+        engine: What the engine needs from the product.
+        standard: The checks package it was tested against.
+    """
+
+    model_config = _WIRING
+
+    family: str
+    families: dict[str, JsonObject]
+    engine: _EngineWiring = _EngineWiring()
+    standard: StandardPin | None = None
+
+
+def _refuse_missing(config: FrameworkConfig, path: Path) -> None:
+    """Refuse wiring that names a directory that is not there.
+
+    `definitions` is optional and omitting it is the normal case: the
+    check definitions belong to the standard and are read from its
+    published package, which a product depends on rather than copies.
+    A product that ships definitions of its own still names them, and
+    then the path must exist like any other.
+
+    Args:
+        config: The configuration.
+        path: The file it came from, for the message.
+
+    Raises:
+        FrameworkConfigError: On the first missing directory.
+    """
+    required = [
+        (KEY_POLICY, config.policy_dir),
+        (KEY_RULES, config.rules_dir),
+        (KEY_SCHEMAS, config.schemas_dir),
+    ]
+    if config.definitions_dir != DEFINITIONS_FROM_STANDARD:
+        required.append((KEY_DEFINITIONS, config.definitions_dir))
+    for label, directory in required:
+        if not directory.is_dir():
+            raise FrameworkConfigError(
+                f"{path}: {label} points at {directory}, which is not a "
+                "directory - the wiring names a place that does not exist"
+            )
+
+
 def configure_from_package(package: str) -> FrameworkConfig:
     """Load ``miri.yaml`` from a product package and install it.
 
@@ -201,87 +377,20 @@ def configure_from_package(package: str) -> FrameworkConfig:
         The installed configuration.
 
     Raises:
-        FrameworkConfigError: When the file is missing or malformed.
+        FrameworkConfigError: When the file is missing, malformed, or names
+            a place that does not exist.
     """
     root = Path(str(resources.files(package)))
     path = root / FILE_CONFIG
     if not path.is_file():
         raise FrameworkConfigError(f"{package} ships no {FILE_CONFIG}")
-    document = yaml.safe_load(path.read_text())
-    if not isinstance(document, dict):
-        raise FrameworkConfigError(f"{path} must be a mapping")
     try:
-        family = document[KEY_FAMILY]
-        blocks = document[KEY_FAMILIES]
-        block = blocks[family]
-        engine = document.get(KEY_ENGINE, {})
-        pinned = document.get(KEY_STANDARD)
-        standard_pin = (
-            StandardPin(
-                checks_commit_sha=str(pinned[KEY_CHECKS_COMMIT_SHA]),
-                content_sha256=str(pinned[KEY_CONTENT_SHA256]),
-            )
-            if pinned
-            else None
-        )
-        families = {}
-        for name, declared in blocks.items():
-            subject = tuple(
-                sys.executable if part == PYTHON_PLACEHOLDER else part
-                for part in declared.get(KEY_SUBJECT, [])
-            )
-            families[name] = FamilyConfig(
-                name=name,
-                definitions_dir=(
-                    root / declared[KEY_DEFINITIONS]
-                    if declared.get(KEY_DEFINITIONS)
-                    else DEFINITIONS_FROM_STANDARD
-                ),
-                rules_dir=root / declared[KEY_RULES],
-                subject=subject,
-                declarations=(
-                    root / declared[KEY_DECLARATIONS]
-                    if declared.get(KEY_DECLARATIONS)
-                    else None
-                ),
-            )
-        config = FrameworkConfig(
-            family=family,
-            definitions_dir=(
-                root / block[KEY_DEFINITIONS]
-                if block.get(KEY_DEFINITIONS)
-                else DEFINITIONS_FROM_STANDARD
-            ),
-            policy_dir=root / block[KEY_POLICY],
-            rules_dir=root / block[KEY_RULES],
-            schemas_dir=root / block[KEY_SCHEMAS],
-            expected_active_checks=int(block[KEY_EXPECTED_ACTIVE]),
-            expected_total_weight=int(block[KEY_EXPECTED_WEIGHT]),
-            assets_package=engine.get(KEY_ASSETS_PACKAGE, package),
-            logo_filename=engine.get(KEY_LOGO, ""),
-            product_distribution=engine.get(KEY_PRODUCT_DIST, package),
-            families=families,
-            standard_pin=standard_pin,
-        )
+        wiring = _Wiring.model_validate(yaml.safe_load(path.read_text()))
+        config = FrameworkConfig.from_wiring(wiring, package, root)
+    except ValidationError as error:
+        raise FrameworkConfigError(f"{path}: {error}") from error
     except KeyError as error:
-        raise FrameworkConfigError(f"{path}: missing key {error}")
-    # `definitions` is optional and omitting it is the normal case: the
-    # check definitions belong to the standard and are read from its
-    # published package, which a product depends on rather than copies.
-    # A product that ships definitions of its own still names them, and
-    # then the path must exist like any other.
-    required = [
-        (KEY_POLICY, config.policy_dir),
-        (KEY_RULES, config.rules_dir),
-        (KEY_SCHEMAS, config.schemas_dir),
-    ]
-    if block.get(KEY_DEFINITIONS):
-        required.append((KEY_DEFINITIONS, config.definitions_dir))
-    for label, directory in required:
-        if not directory.is_dir():
-            raise FrameworkConfigError(
-                f"{path}: {label} points at {directory}, which is not a "
-                "directory - the wiring names a place that does not exist"
-            )
+        raise FrameworkConfigError(f"{path}: missing key {error}") from error
+    _refuse_missing(config, path)
     configure(config)
     return config

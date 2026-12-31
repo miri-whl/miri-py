@@ -260,17 +260,16 @@ jobs:
       # `JsonDocument` say which of the three boundaries it is, and
       # `miri_framework/json_types.py` states them. Two files may declare
       # an alias rather than import one (`[exempt]` in house-rules.toml):
-      # json_types.py, and the probe that can't import it because it runs
-      # with the analysed wheel on `sys.path`.
+      # json_types.py, and house-rules' own reader, which depends on
+      # neither package.
       #
       # any-in-annotation: `Any` and `object` in an annotation are not
       # type errors, so mypy's ceiling never touches them and they
       # accumulate while the type checker reports success. `JsonValue` is
-      # not counted: it is a real recursive union. 7 -> 10 on 2026-11-02,
-      # all three in the discovery_apis probe, whose forward clause
-      # resolves whatever an `api_index` entry names at runtime (a module,
-      # class, function or constant), so `object` is the honest type
-      # there.
+      # not counted: it is a real recursive union. The one left is in the
+      # discovery_apis probe, which resolves whatever an `api_index` entry
+      # names at runtime (a module, class, function or constant), so
+      # `object` is the honest type there.
       #
       # bare-container-annotation: a container annotation with no
       # parameters (`-> dict`, `x: list`) means `Any` inside. From the
@@ -341,7 +340,7 @@ jobs:
       # trains the wrong reflex. Adding a fourth such annotation is what
       # broke the build; removing the class of them is the fix.
       - name: Index-position literals — at or below their pinned ceiling
-        run: poetry run python scripts/index_literal_audit.py --ceiling 31
+        run: poetry run python scripts/index_literal_audit.py --ceiling 29
 
       # The two gates below came from the type sweep
       # (docs/project/type-sweep/plan.md), as did the bare-container
@@ -358,7 +357,7 @@ jobs:
       # Ceilings that only fall. Each sweep step lowers them; 336 and 39
       # at T0 on 2026-12-23.
       - name: isinstance on Any or JsonValue — at or below the ceiling
-        run: poetry run python scripts/isinstance_audit.py --ceiling 118
+        run: poetry run python scripts/isinstance_audit.py --ceiling 99
 
       # CLAUDE.md states the ~700-line cap and says to split by
       # responsibility before crossing it. Nothing enforced it, so two

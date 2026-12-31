@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from typing import Final
 
+from miri_framework.foreign import as_object
 from miri_framework.json_types import JsonObject
 from miri_framework.mcp.envelope import (
     AbsentEnvelope,
@@ -114,12 +115,13 @@ def main() -> None:
         if isinstance(envelope, AbsentEnvelope):
             print(f"  {name}: absent — {envelope.reason} (ok={envelope.ok})")
             continue
+        if not isinstance(envelope, DocumentEnvelope):
+            continue
         # `document` is JsonValue: the wire admits any JSON, so a
         # reader narrows before indexing rather than assuming an object.
-        if isinstance(envelope, DocumentEnvelope) and isinstance(
-            envelope.document, dict
-        ):
-            keys = ", ".join(sorted(envelope.document))
+        document = as_object(envelope.document)
+        if document is not None:
+            keys = ", ".join(sorted(document))
             print(f"  {name}: present — top-level keys: {keys}")
 
     print(

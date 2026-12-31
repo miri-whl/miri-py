@@ -57,7 +57,7 @@ Check that it landed:
 
 ```bash
 poetry run miri version    # miri 0.14.0
-poetry run miri doctor     # 33 checks; System Status: HEALTHY
+poetry run miri doctor     # System Status: HEALTHY
 ```
 
 Run `miri doctor` when something behaves oddly. It reports the Python environment, the external analysis tools it can

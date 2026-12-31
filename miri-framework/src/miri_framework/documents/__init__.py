@@ -16,6 +16,7 @@ from .changelog import (
     ShippedChangelogRelease,
 )
 from .examples import ShippedExample, ShippedExampleIndex
+from .installed import ExpectedEntry, InstalledSurface
 from .lifecycle import (
     ShippedAdvisorySource,
     ShippedIdentity,
@@ -40,6 +41,8 @@ __all__ = [
     "ChangelogSection",
     "ApiEntry",
     "CodeIndexPointer",
+    "ExpectedEntry",
+    "InstalledSurface",
     "Nesting",
     "ShippedAdvisorySource",
     "ShippedChangelog",

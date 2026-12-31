@@ -28,7 +28,6 @@ from .....constants.metadata import (
     MIRI_MANIFEST_FILE,
 )
 from .....core.json_types import JsonObject
-from .....core.lifecycle import SupportBlock
 from .....core.pyproject import LifecycleTable, PyprojectDocument
 from ..api_index import ApiIndexEntry
 from ..builders.api_graph_builder import ApiGraphBuilder
@@ -184,22 +183,13 @@ class DocumentGeneration:
         by the builder before it is written.
         """
         package_info = read_package_info(self.package_dir, self.project_path)
-        # A declared security policy is where an agent — or a human —
-        # is told to report a vulnerability. Omitting the key entirely is
-        # better than pointing at a dead URL, so it is passed only when
-        # the project actually names one (MIRI-PY-027).
-        support = SupportBlock(security_policy=package_info.security_policy)
-        # Everything below `support` used to be left to the builder's
+        # Most of the document used to be left to the builder's
         # open-source defaults, so a wheel that is never published to
         # PyPI still claimed a PyPI registry, public OSV as an
         # authoritative advisory source, and the PyPI JSON API as its
         # update check. The lifecycle MUSTs passed on those claims.
         # `[tool.miri.lifecycle]` is where a producer states the truth;
         # the builder has always accepted every one of these.
-        # Imported here rather than at module scope: lifecycle_builder
-        # imports this package, so a top-level import closes a cycle.
-        from ..builders.lifecycle_builder import DISTRIBUTION_OPEN_SOURCE
-
         lifecycle = self._lifecycle_config()
         # A key either table does not define is accepted and ignored, so
         # a producer who misspelled `purl` — or the `lifecycle` table
@@ -209,19 +199,7 @@ class DocumentGeneration:
         # does not have to have validated first.
         for unknown in self._lifecycle_misspellings():
             print(f"Warning: {unknown}", file=sys.stderr)
-        document = self.lifecycle_builder.build(
-            package_name=package_info.name,
-            version=package_info.version,
-            source_repository=package_info.repository,
-            support=support.to_wire(),
-            distribution=lifecycle.distribution or DISTRIBUTION_OPEN_SOURCE,
-            purl=lifecycle.purl,
-            registry=lifecycle.registry,
-            advisory_sources=lifecycle.advisory_sources,
-            update_check=lifecycle.update_check,
-            vex=lifecycle.vex,
-            artifact_kind=lifecycle.artifact_kind,
-        )
+        document = self.lifecycle_builder.from_project(package_info, lifecycle)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         output_path = self.output_dir / "lifecycle.json"
         atomic_write_json(output_path, document)

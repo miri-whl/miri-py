@@ -33,6 +33,7 @@ from __future__ import annotations
 import ast
 import builtins
 import re
+from functools import singledispatch
 from typing import Final
 
 FENCED_PYTHON: Final[re.Pattern[str]] = re.compile(r"```python\n(.*?)```", re.DOTALL)
@@ -40,6 +41,107 @@ FENCED_PYTHON: Final[re.Pattern[str]] = re.compile(r"```python\n(.*?)```", re.DO
 _ALWAYS_BOUND: Final[frozenset[str]] = frozenset(
     set(dir(builtins)) | {"__name__", "__file__", "__doc__", "self", "cls"}
 )
+
+
+@singledispatch
+def _names_bound_by(node: ast.AST) -> tuple[str, ...]:
+    """The names one node binds, by the kind of node it is.
+
+    Args:
+        node: The node.
+
+    Returns:
+        The names; empty for a node of a kind that binds nothing.
+    """
+    return ()
+
+
+@_names_bound_by.register
+def _bound_by_import(node: ast.Import | ast.ImportFrom) -> tuple[str, ...]:
+    """The first part of each imported name, or its alias.
+
+    Args:
+        node: The node.
+
+    Returns:
+        The names.
+    """
+    return tuple((alias.asname or alias.name).split(".")[0] for alias in node.names)
+
+
+@_names_bound_by.register
+def _bound_by_name(node: ast.Name) -> tuple[str, ...]:
+    """The name, where it is assigned or deleted rather than read.
+
+    Args:
+        node: The node.
+
+    Returns:
+        The names.
+    """
+    return (node.id,) if isinstance(node.ctx, ast.Store | ast.Del) else ()
+
+
+@_names_bound_by.register
+def _bound_by_function(node: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[str, ...]:
+    """The function's name and every parameter's.
+
+    Args:
+        node: The node.
+
+    Returns:
+        The names.
+    """
+    arguments = node.args
+    parameters = [
+        *arguments.posonlyargs,
+        *arguments.args,
+        *arguments.kwonlyargs,
+        *filter(None, (arguments.vararg, arguments.kwarg)),
+    ]
+    return (node.name, *(parameter.arg for parameter in parameters))
+
+
+@_names_bound_by.register
+def _bound_by_class(node: ast.ClassDef) -> tuple[str, ...]:
+    """The class's name.
+
+    Args:
+        node: The node.
+
+    Returns:
+        The names.
+    """
+    return (node.name,)
+
+
+@_names_bound_by.register
+def _bound_by_optional_name(
+    node: ast.ExceptHandler | ast.MatchAs | ast.MatchStar,
+) -> tuple[str, ...]:
+    """The name an `except` or a `case` pattern gives, when it gives one.
+
+    Args:
+        node: The node.
+
+    Returns:
+        The names.
+    """
+    # `except E:` binds nothing; only `except E as name:` does.
+    return (node.name,) if node.name else ()
+
+
+@_names_bound_by.register
+def _bound_by_declaration(node: ast.Global | ast.Nonlocal) -> tuple[str, ...]:
+    """The names a `global` or `nonlocal` statement declares.
+
+    Args:
+        node: The node.
+
+    Returns:
+        The names.
+    """
+    return tuple(node.names)
 
 
 def _bound_names(tree: ast.AST) -> set[str]:
@@ -53,37 +155,7 @@ def _bound_names(tree: ast.AST) -> set[str]:
         comprehension targets, except-clause names, parameters, and
         anything a ``global``/``nonlocal`` statement declares.
     """
-    bound: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            for alias in node.names:
-                bound.add((alias.asname or alias.name).split(".")[0])
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store | ast.Del):
-            bound.add(node.id)
-        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            bound.add(node.name)
-            arguments = node.args
-            for argument in (
-                *arguments.posonlyargs,
-                *arguments.args,
-                *arguments.kwonlyargs,
-            ):
-                bound.add(argument.arg)
-            if arguments.vararg:
-                bound.add(arguments.vararg.arg)
-            if arguments.kwarg:
-                bound.add(arguments.kwarg.arg)
-        elif isinstance(node, ast.ClassDef):
-            bound.add(node.name)
-        elif isinstance(node, ast.ExceptHandler):
-            # `except E:` binds nothing; only `except E as name:` does.
-            if node.name is not None:
-                bound.add(node.name)
-        elif isinstance(node, ast.Global | ast.Nonlocal):
-            bound.update(node.names)
-        elif isinstance(node, ast.MatchAs | ast.MatchStar) and node.name:
-            bound.add(node.name)
-    return bound
+    return {name for node in ast.walk(tree) for name in _names_bound_by(node)}
 
 
 def _loaded_names(tree: ast.AST) -> list[str]:

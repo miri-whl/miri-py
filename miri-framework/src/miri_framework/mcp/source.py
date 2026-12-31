@@ -394,6 +394,153 @@ def _fingerprint(root: Path) -> tuple[int, float]:
     return count, newest
 
 
+class _Gathered:
+    """What each module of one package said, before the passes that join them.
+
+    Attributes:
+        root: The installed package directory.
+        definitions: Every definition, by name.
+        declared_bases: Class name to the bases it declares.
+        edges: Owner class to the attributes its `__init__` constructs.
+        star_exports: File to what a star import of it binds.
+        construction: What each class's own fields say about building it.
+        qualified: Each definition's site, in scan order.
+        paths_by_file: File to the dotted names its module answers to.
+        per_file: File to what its imports bind.
+        files_by_module: Dotted module name to its file.
+        unreadable: Whether any module failed to read or parse.
+    """
+
+    def __init__(self, root: Path) -> None:
+        """Start with nothing read.
+
+        Args:
+            root: The installed package directory.
+        """
+        self.root = root
+        self.definitions = DefinitionIndex()
+        self.declared_bases: dict[str, tuple[str, ...]] = {}
+        self.edges: dict[str, tuple[tuple[str, str], ...]] = {}
+        self.star_exports: dict[str, StarExport] = {}
+        self.construction: dict[Site, _FieldConstruction] = {}
+        self.qualified: list[Site] = []
+        self.paths_by_file: dict[str, tuple[str, ...]] = {}
+        self.per_file: dict[str, ModuleImports] = {}
+        self.files_by_module: dict[str, str] = {}
+        self.unreadable = False
+
+    def read(self, module: Path) -> None:
+        """Parse one module and file what it says.
+
+        Args:
+            module: The module's path.
+        """
+        try:
+            tree = ast.parse(module.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError, ValueError):
+            self.unreadable = True
+            return
+        inner = module.relative_to(self.root)
+        relative = str(inner)
+        self._file_module(inner)
+        for name, definition in _definitions_in(tree, relative):
+            # Deferred, not registered here. A qualified name has to
+            # point at the FINAL definition, and the passes in `joined`
+            # replace a class's record to attach its reconstructed
+            # constructor. Registered in the loop, the qualified form
+            # kept the record from before that, so
+            # `models.gateways.gateway.LegacyGatewayStats` resolved to
+            # the right file and line with an empty signature, which is
+            # the one thing the caller asked for (reported as W4).
+            # Site order, (name, file). This list held (file, name),
+            # the other way round from every other pair in the scan,
+            # which is the swap `Site` exists to make impossible.
+            self.qualified.append(Site(name, relative))
+            self.definitions.add(name, definition)
+        # The package parts CONTAINING this module, which is what a
+        # single leading dot refers to. A generated SDK writes almost
+        # every import that way.
+        containing = inner.parts[:-1]
+        self.per_file[relative] = ModuleImports(
+            import_sources(tree, self.root.name, containing)
+        )
+        self.star_exports[relative] = exported_names(tree)
+        for owner, attribute, made in read_attribute_edges(tree):
+            self.edges[owner] = self.edges.get(owner, ()) + ((attribute, made),)
+        aliases = import_aliases(tree)
+        for subclass, declared in _class_bases(tree, aliases):
+            self.declared_bases.setdefault(subclass, declared)
+        for name, node in classes_in(tree):
+            self.construction[Site(name, relative)] = _field_construction(node, aliases)
+
+    def _file_module(self, inner: Path) -> None:
+        """File one module under the dotted names it answers to.
+
+        Args:
+            inner: The module's path relative to the package root.
+        """
+        relative = str(inner)
+        self.paths_by_file[relative] = _module_names(self.root.name, inner)
+        for dotted in self.paths_by_file[relative]:
+            self.files_by_module.setdefault(dotted, relative)
+            self.definitions.add(
+                dotted, _Definition(kind=DefinitionKind.MODULE, file=relative, line=1)
+            )
+
+    def joined(self) -> _SourceScan:
+        """The scan, once what a class inherits is attached to it.
+
+        Returns:
+            The scan.
+        """
+        bases = DeclaredBases(self.declared_bases)
+        base_sites = resolve_base_sites(
+            self.construction,
+            ImportTable(self.per_file),
+            ModuleFiles(self.files_by_module, self.root.name),
+            StarExports(self.star_exports),
+        )
+        _field_constructors(self.definitions, bases, self.construction, base_sites)
+        # After the field pass and before the qualified aliases: a class
+        # may inherit its constructor from a base whose own constructor
+        # the field pass just built.
+        _inherit_constructors(self.definitions, bases, base_sites)
+        _inherit_members(self.definitions, bases, base_sites)
+        _register_qualified(
+            self.definitions, self.qualified, ModulePaths(self.paths_by_file)
+        )
+        return _SourceScan(
+            definitions={
+                name: tuple(sites) for name, sites in self.definitions.named()
+            },
+            unreadable=self.unreadable,
+            # The raw mapping, because this field is SERIALISED into the
+            # scan cache. A wrapper here would change the cache format
+            # for a type that is never read as a table.
+            external_bases=self.declared_bases,
+            attribute_edges=self.edges,
+            star_exports=self.star_exports,
+        )
+
+
+def _restored(stored: Path) -> _SourceScan | None:
+    """The scan an earlier process left on disk.
+
+    Args:
+        stored: Where it would be.
+
+    Returns:
+        The scan, or None when there is none that can be read.
+    """
+    held = scan_cache.read(stored)
+    if not held:
+        return None
+    try:
+        return _SourceScan.model_validate_json(held)
+    except ValidationError:
+        return None
+
+
 def _scan_source(root: Path) -> _SourceScan:
     """Every qualified name the package defines, by static parse.
 
@@ -416,93 +563,15 @@ def _scan_source(root: Path) -> _SourceScan:
     # the CLI, which parses the whole package to settle a dozen symbols
     # and then exits (reported as V8).
     stored = scan_cache.cache_path(root, fingerprint)
-    held = scan_cache.read(stored)
-    if held:
-        try:
-            scan = _SourceScan.model_validate_json(held)
-        except ValidationError:
-            pass
-        else:
-            _SCANS[key] = scan
-            return scan
-    definitions = DefinitionIndex()
-    declared_bases: dict[str, tuple[str, ...]] = {}
-    edges: dict[str, tuple[tuple[str, str], ...]] = {}
-    star_exports: dict[str, StarExport] = {}
-    construction: dict[Site, _FieldConstruction] = {}
-    qualified: list[Site] = []
-    paths_by_file: dict[str, tuple[str, ...]] = {}
-    per_file: dict[str, ModuleImports] = {}
-    files_by_module: dict[str, str] = {}
-    unreadable = False
+    restored = _restored(stored)
+    if restored is not None:
+        _SCANS[key] = restored
+        return restored
+    gathered = _Gathered(root)
     for module in sorted(root.rglob("*.py")):
-        if "__pycache__" in module.parts:
-            continue
-        try:
-            tree = ast.parse(module.read_text(encoding="utf-8"))
-        except (OSError, SyntaxError, ValueError):
-            unreadable = True
-            continue
-        relative = str(module.relative_to(root))
-        paths_by_file[relative] = _module_names(root.name, module.relative_to(root))
-        for dotted in paths_by_file[relative]:
-            files_by_module.setdefault(dotted, relative)
-            definitions.add(
-                dotted, _Definition(kind=DefinitionKind.MODULE, file=relative, line=1)
-            )
-        for name, _ in _definitions_in(tree, relative):
-            # Deferred, not registered here. A qualified name has to
-            # point at the FINAL definition, and the two passes below
-            # replace a class's record to attach its reconstructed
-            # constructor. Registered in the loop, the qualified form
-            # kept the record from before that, so
-            # `models.gateways.gateway.LegacyGatewayStats` resolved to
-            # the right file and line with an empty signature, which is
-            # the one thing the caller asked for (reported as W4).
-            # Site order, (name, file). This list held (file, name),
-            # the other way round from every other pair in the scan,
-            # which is the swap `Site` exists to make impossible.
-            qualified.append(Site(name, relative))
-        for name, definition in _definitions_in(tree, relative):
-            definitions.add(name, definition)
-        aliases = import_aliases(tree)
-        # The package parts CONTAINING this module, which is what a
-        # single leading dot refers to. A generated SDK writes almost
-        # every import that way.
-        containing = module.relative_to(root).parts[:-1]
-        per_file[relative] = ModuleImports(import_sources(tree, root.name, containing))
-        star_exports[relative] = exported_names(tree)
-        for owner, attribute, made in read_attribute_edges(tree):
-            edges[owner] = edges.get(owner, ()) + ((attribute, made),)
-        for subclass, declared in _class_bases(tree, aliases):
-            declared_bases.setdefault(subclass, declared)
-        for name, node in classes_in(tree):
-            construction[Site(name, relative)] = _field_construction(node, aliases)
-    imports = ImportTable(per_file)
-    bases = DeclaredBases(declared_bases)
-    base_sites = resolve_base_sites(
-        construction,
-        imports,
-        ModuleFiles(files_by_module, root.name),
-        StarExports(star_exports),
-    )
-    _field_constructors(definitions, bases, construction, base_sites)
-    # After the field pass and before the qualified aliases: a class
-    # may inherit its constructor from a base whose own constructor
-    # the field pass just built.
-    _inherit_constructors(definitions, bases, base_sites)
-    _inherit_members(definitions, bases, base_sites)
-    _register_qualified(definitions, qualified, ModulePaths(paths_by_file))
-    scan = _SourceScan(
-        definitions={name: tuple(sites) for name, sites in definitions.named()},
-        unreadable=unreadable,
-        # The raw mapping, because this field is SERIALISED into the
-        # scan cache. A wrapper here would change the cache format
-        # for a type that is never read as a table.
-        external_bases=declared_bases,
-        attribute_edges=edges,
-        star_exports=star_exports,
-    )
+        if "__pycache__" not in module.parts:
+            gathered.read(module)
+    scan = gathered.joined()
     # Only this root's latest scan is kept. The entries are large, a
     # session reads a handful of packages, and an unbounded cache in a
     # long-lived server is a leak rather than an optimisation.
