@@ -91,9 +91,7 @@ class PackageInfo(BaseModel):
         ...,
         description="Package version (PEP 440)",
     )
-    description: str | None = Field(
-        None, max_length=500, description="Package description"
-    )
+    description: str | None = Field(None, description="Package description")
     author: str | None = Field(
         None, max_length=100, description="Primary package author"
     )

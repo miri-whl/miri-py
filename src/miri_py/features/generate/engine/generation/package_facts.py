@@ -32,6 +32,24 @@ PYPROJECT_FILENAME: Final[str] = "pyproject.toml"
 PACKAGE_NAME_UNKNOWN: Final[str] = "unknown"
 DEFAULT_VERSION: Final[str] = "0.1.0"
 
+# What a URL has to start with for lifecycle.json to carry it. The
+# standard's schema accepts only https for the security policy.
+REPOSITORY_SCHEMES: Final[tuple[str, ...]] = ("https://", "http://")
+SECURITY_POLICY_SCHEMES: Final[tuple[str, ...]] = ("https://",)
+
+
+def _usable(url: str | None, schemes: tuple[str, ...]) -> str | None:
+    """A declared URL, if a document can carry it.
+
+    Args:
+        url: The URL as declared, or None.
+        schemes: What it has to start with.
+
+    Returns:
+        The URL, or None when it is undeclared or starts otherwise.
+    """
+    return url if url and url.startswith(schemes) else None
+
 
 class DeclaredIdentity(BaseModel):
     """What the project says it is, as tables are read in order.
@@ -83,8 +101,10 @@ class DeclaredIdentity(BaseModel):
     def as_package_info(self) -> PackageInfo:
         """This identity as the generator's package record.
 
-        Four fields are passed as None because nothing reads them from
-        pyproject yet, though it declares them — see the findings note.
+        Author, license, homepage and the Python version stay None: no
+        document the standard defines has a field for them, and the
+        wheel's METADATA already states them. A URL that no document can
+        carry is left out, and `unusable_urls` names it.
 
         Returns:
             The package record.
@@ -96,9 +116,25 @@ class DeclaredIdentity(BaseModel):
             author=None,
             license=None,
             homepage=None,
-            repository=self.repository,
-            security_policy=self.security_policy,
+            repository=_usable(self.repository, REPOSITORY_SCHEMES),
+            security_policy=_usable(self.security_policy, SECURITY_POLICY_SCHEMES),
             python_requires=None,
+        )
+
+    def unusable_urls(self) -> tuple[str, ...]:
+        """The declared URLs that `as_package_info` leaves out.
+
+        Returns:
+            One message per URL, empty when every declared URL is usable.
+        """
+        return tuple(
+            f"{label} {url!r} in pyproject.toml is left out of lifecycle.json: "
+            f"it has to start with {' or '.join(schemes)}"
+            for label, url, schemes in (
+                ("repository URL", self.repository, REPOSITORY_SCHEMES),
+                ("security policy", self.security_policy, SECURITY_POLICY_SCHEMES),
+            )
+            if url and _usable(url, schemes) is None
         )
 
 
@@ -142,26 +178,39 @@ def _declaration_tables(pyproject_path: Path) -> tuple[ProjectTable, ...]:
     return document.identity_tables()
 
 
-def read_package_info(package_dir: Path, project_path: Path) -> PackageInfo:
-    """What a project declares about itself.
+def read_identity(package_dir: Path, project_path: Path) -> DeclaredIdentity:
+    """What a project declares about itself, as it declares it.
 
     Args:
         package_dir: The package directory, used for the fallback name.
         project_path: The project root, which holds pyproject.toml.
 
     Returns:
-        The package record. Undeclared fields keep their defaults rather
+        The declared identity. Undeclared fields keep their defaults rather
         than failing — a project with no pyproject is a valid input.
     """
     identity = DeclaredIdentity(name=package_dir.name or PACKAGE_NAME_UNKNOWN)
 
     pyproject_path = project_path / PYPROJECT_FILENAME
     if not pyproject_path.exists():
-        return identity.as_package_info()
+        return identity
 
     for table in _declaration_tables(pyproject_path):
         identity = identity.updated_from(table)
         if table.declares_identity():
             break
 
-    return identity.as_package_info()
+    return identity
+
+
+def read_package_info(package_dir: Path, project_path: Path) -> PackageInfo:
+    """What a project declares about itself, as the documents use it.
+
+    Args:
+        package_dir: The package directory, used for the fallback name.
+        project_path: The project root, which holds pyproject.toml.
+
+    Returns:
+        The package record.
+    """
+    return read_identity(package_dir, project_path).as_package_info()

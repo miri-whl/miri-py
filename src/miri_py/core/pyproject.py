@@ -122,6 +122,8 @@ class ProjectTable(BaseModel):
             non-string here fails validation at the boundary, which is
             where a malformed file should be caught rather than being
             carried as `object` and re-checked at every read.
+        repository: Poetry's own key for the repository, which it keeps
+            outside `urls`.
         scripts: `[project.scripts]`, mapping a console-script name to
             its `module:function` target.
         classifiers: The declared trove classifiers. Read for one of
@@ -137,6 +139,7 @@ class ProjectTable(BaseModel):
     version: str = Field(default="")
     description: str | None = Field(default=None)
     urls: dict[str, str] = Field(default_factory=dict)
+    repository: str = Field(default="")
     scripts: dict[str, str] = Field(default_factory=dict)
     classifiers: tuple[str, ...] = Field(default=())
 
@@ -163,10 +166,13 @@ class ProjectTable(BaseModel):
     def repository_url(self) -> str | None:
         """The repository this table points at.
 
+        Poetry's `repository` key comes first: it says exactly what it
+        is, and an entry in `urls` is only matched by its name.
+
         Returns:
             The URL, or None when the table names none.
         """
-        return _url_named(self.urls, REPOSITORY_URL_KEYS)
+        return self.repository or _url_named(self.urls, REPOSITORY_URL_KEYS)
 
     def security_url(self) -> str | None:
         """The security policy this table points at.
