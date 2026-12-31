@@ -129,6 +129,18 @@ class SeveritySpec(BaseModel):
     # never invented by the implementation.
     population_unit: str | None = None
 
+    def population(self, count: int) -> int | None:
+        """The population an outcome of this check reports.
+
+        Args:
+            count: How many of the unit the check looked at.
+
+        Returns:
+            The count, or None when the standard defines no population
+            for the check, so the report leaves it out.
+        """
+        return count if self.population_unit is not None else None
+
 
 class CheckExamples(BaseModel):
     """Concrete violation / compliant examples from the definition.
@@ -292,6 +304,17 @@ class CheckDefinition(BaseModel):
             True when the check level is MUST.
         """
         return self.level is Level.MUST
+
+    def needs(self, requirement: Requirement) -> bool:
+        """Whether the check asks for a capability beyond static analysis.
+
+        Args:
+            requirement: The capability.
+
+        Returns:
+            True when the definition lists it.
+        """
+        return requirement in self.requirements
 
 
 class CheckProvenance(BaseModel):

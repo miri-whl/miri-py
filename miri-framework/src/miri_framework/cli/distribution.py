@@ -28,6 +28,7 @@ from pydantic import (
     field_validator,
 )
 
+from ..http import GITHUB_API_ROOT
 from .deprecations import DeprecatedSurface
 
 #: How a release tag spells its version: `v0.12.0` for 0.12.0.
@@ -140,6 +141,41 @@ class OsvEvent(BaseModel):
     fixed: str = Field(default="")
     last_affected: str = Field(default="")
 
+    def position(self) -> Version:
+        """Where the event sits on the version line, for sorting.
+
+        Returns:
+            Its version; "0" (every version) sorts first.
+
+        Raises:
+            InvalidVersion: When the event names no readable version.
+        """
+        spelled = self.introduced or self.fixed or self.last_affected or OSV_EARLIEST
+        return Version(spelled)
+
+    def leaves_affected(self, version: Version, affected: bool) -> bool:
+        """Whether a version is affected once this event is taken into account.
+
+        Args:
+            version: The version to test.
+            affected: Whether the events before this one left it affected.
+
+        Returns:
+            True when this event introduces the problem at or below the
+            version; False when it fixes it at or below the version, or
+            the last affected version is below it; otherwise `affected`.
+
+        Raises:
+            InvalidVersion: When the event names an unreadable version.
+        """
+        if self.introduced and Version(self.introduced) <= version:
+            affected = True
+        if self.fixed and Version(self.fixed) <= version:
+            affected = False
+        if self.last_affected and Version(self.last_affected) < version:
+            affected = False
+        return affected
+
 
 class OsvRange(BaseModel):
     """An OSV affected range.
@@ -168,13 +204,8 @@ class OsvRange(BaseModel):
         if self.type not in OSV_VERSION_RANGE_TYPES:
             return False
         affected = False
-        for event in sorted(self.events, key=_event_position):
-            if event.introduced and _at_or_below(event.introduced, version):
-                affected = True
-            if event.fixed and _at_or_below(event.fixed, version):
-                affected = False
-            if event.last_affected and Version(event.last_affected) < version:
-                affected = False
+        for event in sorted(self.events, key=OsvEvent.position):
+            affected = event.leaves_affected(version, affected)
         return affected
 
 
@@ -268,32 +299,6 @@ def covering_records(archive: bytes, version: str) -> list[str] | None:
     return sorted({record.id for record in records if record.covers(running)})
 
 
-def _event_position(event: OsvEvent) -> Version:
-    """Where an event sits on the version line, for sorting.
-
-    Args:
-        event: The event.
-
-    Returns:
-        Its version; "0" (every version) sorts first.
-    """
-    spelled = event.introduced or event.fixed or event.last_affected or OSV_EARLIEST
-    return Version(spelled)
-
-
-def _at_or_below(bound: str, version: Version) -> bool:
-    """Whether a bound is at or below a version.
-
-    Args:
-        bound: A version as an OSV record spells it; "0" is the earliest.
-        version: The version compared with it.
-
-    Returns:
-        True when `bound` <= `version`.
-    """
-    return Version(bound) <= version
-
-
 def _same_version(spelled: str, version: Version) -> bool:
     """Whether a listed version is this one.
 
@@ -324,6 +329,14 @@ class GitHubAsset(BaseModel):
 
     name: str = Field(default="")
     url: str = Field(default="")
+
+    def served_by_the_api(self) -> bool:
+        """Whether GitHub's API serves the file, the one host the token goes to.
+
+        Returns:
+            True when the URL is on the API host.
+        """
+        return self.url.startswith(GITHUB_API_ROOT)
 
 
 class GitHubRelease(BaseModel):

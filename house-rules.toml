@@ -4,8 +4,12 @@
 # `house-rules check` against the ceilings below, and the Claude hooks call
 # `house-rules hook`. Step H2 moved the gates onto it one rule per commit.
 
-# miri-py's two source trees.
-paths = ["src/miri_py", "miri-framework/src/miri_framework"]
+# miri-py's two source trees, and house-rules' own, which keeps its rules too.
+paths = [
+  "src/miri_py",
+  "miri-framework/src/miri_framework",
+  "house-rules/src/house_rules",
+]
 
 # The discovery modules `miri build` generates from
 # src/miri_py/templates/discovery_module.py.tmpl. No audit has counted them:
@@ -24,15 +28,18 @@ off = []
 
 [exempt]
 # Where the JSON aliases are declared. The probe runs inside the wheel under
-# analysis and can't import miri_framework, so it declares its own.
+# analysis and can't import miri_framework, so it declares its own, and
+# house-rules depends on neither package.
 raw-json-dict = [
+  "house-rules/src/house_rules/jsonio.py",
   "miri-framework/src/miri_framework/json_types.py",
   "src/miri_py/features/score/engine/probes/discovery_apis.py",
 ]
 # Where foreign JSON enters and is read into models, so testing a raw value's
 # shape is the module's job. The documents/ folder holds the readers of the
-# agent-metadata documents a wheel ships.
+# agent-metadata documents a wheel ships, and jsonio.py is house-rules' one reader.
 isinstance-shape-test = [
+  "house-rules/src/house_rules/jsonio.py",
   "miri-framework/src/miri_framework/foreign.py",
   "miri-framework/src/miri_framework/operators/expectations.py",
   "miri-framework/src/miri_framework/documents/**",
@@ -59,6 +66,7 @@ record-spill = { count = 15, revision = 1 }
 state-compare = { count = 0, revision = 1 }
 state-write = { count = 0, revision = 1 }
 complex-function = { count = 18, revision = 1 }
+tuple-record = { count = 94, revision = 1 }
 
 [serena]
 # A call Serena finds only when its analyser can resolve miri_framework.

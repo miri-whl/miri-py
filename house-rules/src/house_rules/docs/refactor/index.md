@@ -19,6 +19,7 @@ commands refuse to run.
 | `house-rules refactor uses FILE NAME` | Lists every use of a function, a class or a `Class/method` that FILE defines |
 | `house-rules refactor unused [PATHS] [--json]` | Lists the functions, methods, classes and constants nothing uses |
 | `house-rules refactor report [--unused] [--json]` | Ranks the files to refactor first, and says why |
+| `house-rules refactor outside [--top N] [--json]` | Lists the data classes whose logic is written outside them |
 | `house-rules refactor tree FILE CLASS` | Lists the classes built on a class, indented by generation |
 | `house-rules refactor move OLD NEW [--apply]` | Moves a Python file and fixes the imports that name it |
 
@@ -77,6 +78,45 @@ These options change what it does:
 | `--max-lines N` | The most lines a file should have. The default is 700 |
 | `--top N` | How many files the text shows. The default is 15 |
 | `--json` | Prints every file with its points and reasons |
+
+## Find logic written outside its class
+
+A dataclass, a model or an enum often starts as plain data. Other code then works things out from its fields, and each
+place writes the same expression again. `refactor outside` lists those classes, with the places:
+
+```
+$ house-rules refactor outside --top 1
+12 data classes, 5 without a method
+
+A  Logic written in several places, or taking several fields (2, 1 without a method):
+src/app/scoring.py:14: dataclass Limits, no methods
+  max(_.low, min(_.high, score))  in 2 functions
+    src/app/linear.py:30: score_linear: max(_.low, min(_.high, score))
+    src/app/tiered.py:41: score_tiered: max(_.low, min(_.high, score))
+and 1 more; --top shows them
+```
+
+The `_` stands for whatever variable holds the class. Here `Limits` needs a `clamp` method.
+
+| Grade | What it means |
+|---|---|
+| A | Several functions write the same calculation, one calculation combines several fields, or one function works things out from three or more of them |
+| B | Something is worked out once, from one field |
+
+ast-grep lists the fields that code calculates or compares with, and Pyrefly says which class owns each one, even where
+the variable has no type. A class with methods is listed too, because its logic can be outside all the same.
+
+Some uses don't count: asking a yes/no field, looping over one, giving one a default, and joining a path. Others need
+more places before they earn an A. Three functions have to write the same lookup, such as `row.name == name`. A test for
+`None` that only guards the next line has to be in six.
+
+An enum earns an A when two functions tell the same members apart, or when three test the same one. A test through the
+object that holds the member, such as `row.kind is Kind.CLASS`, counts for the class of `row`, which could have an
+`is_class` method.
+
+Read the code before you move it. On code the command had not been tuned on, about half of the A grades were false alarms,
+because two callers can test the same field for reasons of their own. The command changes nothing and exits with 0
+whatever it finds.
 
 Complexity is the number of paths through a function, counted as Ruff counts it for its rule C901. A function starts at
 1, and each `if`, `elif`, loop, `except` and `case` adds 1. To keep the number of complex functions from growing, turn

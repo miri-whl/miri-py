@@ -1,21 +1,75 @@
 """The coverage-lens vocabulary a report publishes beside its scores.
 
-These four models are what miri-py's score engine (`substance.py`) builds
+These models are what miri-py's score engine (`substance.py`) builds
 and its score command (`cli/render.py`) draws: the teaching artifacts a wheel
 ships, the layout it has against the layout the standard wants, and the
-aggregate over both. They are independent of the score and outcome wire
+aggregate over both, and one row's movement between two reports. They are
+independent of the score and outcome wire
 models, which is why they are the half that moved when `lint_report`
 crossed the ~700-line cap.
 
-`lint_report` re-exports all four, so every existing dotted path — and
+The questions the terminal, the HTML and the PDF all ask (what is owed, in
+which order, how far a lens got) are methods here, so the three give one
+answer.
+
+`lint_report` re-exports the models, so every existing dotted path — and
 the shim at `miri_py.features.score.engine.lint_report` — keeps resolving.
 """
 
 from __future__ import annotations
 
+import math
+from typing import Final
+
 from pydantic import Field
 
 from .report_model import ReportModel
+
+#: The shares each coverage lens is scored against, read by the rows, the
+#: bars and the terminal alike. Provisional: T2 calibration replaces them
+#: with committee numbers, and until then every row prints its target.
+TARGET_EXAMPLE_COVERAGE: Final[float] = 0.30
+TARGET_DOCS_COVERAGE: Final[float] = 0.30
+TARGET_DOCSTRING_COVERAGE: Final[float] = 0.90
+#: Usage patterns are counted, not shared: three naming real symbols.
+TARGET_PATTERNS: Final[int] = 3
+
+#: What `RowDelta` holds for a row that carried no score.
+UNSCORED: Final[float] = -1.0
+#: How a missing score and a missing count are printed.
+NO_SCORE: Final[str] = "n/a"
+NO_COUNT: Final[str] = "-"
+#: How the work order says what it is sorted by.
+ORDER_BLOCKED: Final[str] = "blockers first, then cheapest"
+ORDER_CHEAPEST: Final[str] = "cheapest first"
+
+
+def symbols_to_reach(target: float, total: int) -> int:
+    """How many symbols it takes to reach a coverage target.
+
+    Rounded up. The nearest whole number can fall short: 4 of 14 is the
+    nearest to 30%, and it is 28.6%.
+
+    Args:
+        target: The share to reach, 0..1.
+        total: How many symbols the surface has.
+
+    Returns:
+        The smallest count whose share is at least the target.
+    """
+    return math.ceil(target * total)
+
+
+def _percent(score: float) -> str:
+    """A 0..1 score as a reader sees it.
+
+    Args:
+        score: The score.
+
+    Returns:
+        The whole percentage, without a sign.
+    """
+    return f"{score * 100:.0f}"
 
 
 class SubstanceDocument(ReportModel):
@@ -60,6 +114,93 @@ class SubstanceDocument(ReportModel):
     #: Per-file breakdown lines - the evidence behind `measured`,
     #: each carrying its CONTRIBUTION to the row aggregate.
     details: list[str] = Field(default_factory=list)
+
+    def owes_a_fix(self) -> bool:
+        """Whether a reader is told to do something about this row.
+
+        Returns:
+            True when the row names a fix.
+        """
+        return bool(self.fix)
+
+    def is_work(self) -> bool:
+        """Whether the row belongs in the work order.
+
+        Returns:
+            True when it names a fix and says how much work it is.
+        """
+        return self.owes_a_fix() and self.effort != 0
+
+    def printed_score(self) -> str:
+        """The score as a reader sees it.
+
+        Returns:
+            The whole percentage, or "n/a" for a row with no score.
+        """
+        return NO_SCORE if self.score is None else _percent(self.score)
+
+
+class RowDelta(ReportModel):
+    """One substance row's movement between two runs.
+
+    Attributes:
+        name: The row.
+        before: Its score then, -1 when the row carried none.
+        after: Its score now, -1 when it carries none.
+    """
+
+    name: str = ""
+    before: float = UNSCORED
+    after: float = UNSCORED
+
+    @classmethod
+    def between(cls, before: SubstanceDocument, after: SubstanceDocument) -> RowDelta:
+        """The movement from one run's row to another's.
+
+        Args:
+            before: The row in the earlier run.
+            after: The same row now.
+
+        Returns:
+            The movement.
+        """
+        return cls(
+            name=after.name,
+            before=UNSCORED if before.score is None else before.score,
+            after=UNSCORED if after.score is None else after.score,
+        )
+
+    def gain(self) -> float:
+        """How far the score rose.
+
+        Returns:
+            The rise; negative when the score fell.
+        """
+        return self.after - self.before
+
+    def rose(self) -> bool:
+        """Whether the row does better now.
+
+        Returns:
+            True when the score rose.
+        """
+        return self.after > self.before
+
+    def printed_before(self) -> str:
+        """The earlier score as a reader sees it.
+
+        Returns:
+            The whole percentage, or "n/a" when the row carried none.
+        """
+        return NO_SCORE if self.before < 0 else _percent(self.before)
+
+    def printed_after(self) -> str:
+        """The score now, as a reader sees it.
+
+        Returns:
+            The whole percentage, or "n/a" when the row carries none.
+        """
+        return NO_SCORE if self.after < 0 else _percent(self.after)
 
 
 class LayoutNode(ReportModel):
@@ -150,3 +291,70 @@ class SubstanceMetrics(ReportModel):
     layout: WheelLayout = Field(default_factory=WheelLayout)
     #: The per-artifact breakdown the substance section renders.
     documents: list[SubstanceDocument] = Field(default_factory=list)
+
+    def shipped(self) -> int:
+        """How many of the artifacts the wheel carries.
+
+        Returns:
+            The count.
+        """
+        return sum(1 for row in self.documents if row.present)
+
+    def work_order(self) -> list[SubstanceDocument]:
+        """The rows to work on: blockers first, then the cheapest.
+
+        Sorting on effort alone put the one runtime-breaking move last,
+        because moving files costs more than generating a document, and a
+        document generated into a detached directory is as unreachable as
+        the old one.
+
+        Returns:
+            The rows that name a fix and its effort, in that order.
+        """
+        owed = [row for row in self.documents if row.is_work()]
+        return sorted(owed, key=lambda row: (not row.blocking, row.effort))
+
+    def work_order_rule(self) -> str:
+        """What the work order is sorted by, for its heading.
+
+        Returns:
+            One phrase. It mentions blockers only when a row is one.
+        """
+        blocked = any(row.blocking for row in self.work_order())
+        return ORDER_BLOCKED if blocked else ORDER_CHEAPEST
+
+    def docstring_coverage(self) -> float:
+        """The share of public definitions that have a docstring.
+
+        Returns:
+            0..1; 0 when the wheel has no public definition.
+        """
+        if not self.docstrings_total:
+            return 0.0
+        return self.docstrings_documented / self.docstrings_total
+
+    def printed_docstrings(self) -> str:
+        """The docstring count as a reader sees it.
+
+        Returns:
+            "documented/total", or "-" when there is nothing to document.
+        """
+        if not self.docstrings_total:
+            return NO_COUNT
+        return f"{self.docstrings_documented}/{self.docstrings_total}"
+
+    def patterns_progress(self) -> float:
+        """How far the usage patterns got toward their target.
+
+        Returns:
+            0..1, capped at the target.
+        """
+        return min(self.patterns_naming_real / TARGET_PATTERNS, 1.0)
+
+    def layout_drifted(self) -> bool:
+        """Whether any file installs where no importing reader finds it.
+
+        Returns:
+            True for a misplaced teaching file or detached package data.
+        """
+        return bool(self.layout_misplaced_files or self.layout_orphaned_payload)

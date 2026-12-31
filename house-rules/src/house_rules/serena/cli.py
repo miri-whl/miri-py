@@ -13,7 +13,7 @@ import click
 
 from house_rules.config import ConfigError, Settings, find_root, load_settings
 from house_rules.constants import DIST_NAME, EXIT_ERROR, TEXT_ENCODING, Command
-from house_rules.jsonio import ToolError, encode
+from house_rules.jsonio import ToolError
 from house_rules.serena import checkout, shared
 from house_rules.serena.guard import ToolCall, refusal
 
@@ -89,7 +89,7 @@ def _guard() -> None:
     with _failing():
         answer = refusal(ToolCall.read(sys.stdin.read()))
     if answer is not None:
-        click.echo(encode(answer))
+        click.echo(answer.encode())
 
 
 @_serena.command("remind", hidden=True)

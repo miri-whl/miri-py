@@ -118,6 +118,14 @@ class DeclaredPointer(BaseModel):
             return cls(disposition=PointerDisposition.ESCAPES_ROOT)
         return cls(value=normalized, disposition=PointerDisposition.CONFINED)
 
+    def is_confined(self) -> bool:
+        """Whether the declared path may be repeated to a reader.
+
+        Returns:
+            True when a path was declared and it stays inside the package.
+        """
+        return self.disposition is PointerDisposition.CONFINED
+
     def report_line(self, symbol: str) -> str:
         """How the pointer appears in the brief.
 

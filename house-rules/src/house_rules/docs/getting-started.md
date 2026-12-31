@@ -55,7 +55,7 @@ From now on `house-rules check` passes while every count stays at or under its c
 trees, with the shipped rules alone, it prints:
 
 ```
-house-rules 0.3.0: 9 rules, 9 on
+house-rules 0.3.0: 10 rules, 10 on
   any-in-annotation: 10 of 10 (within-ceiling)
   bare-container-annotation: 34 of 34 (within-ceiling)
   enum-no-str-alias: 7 of 7 (within-ceiling)
@@ -65,6 +65,7 @@ house-rules 0.3.0: 9 rules, 9 on
   record-spill: 45 of 45 (within-ceiling)
   state-compare: 0 of 0 (within-ceiling)
   state-write: 0 of 0 (within-ceiling)
+  tuple-record: 96 of 96 (within-ceiling)
 house-rules: check passed
 ```
 

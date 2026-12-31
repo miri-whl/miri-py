@@ -66,8 +66,8 @@ def _core_conforming(must_failures: list[str]) -> bool:
     Returns:
         True when no Core-subset MUST check failed.
     """
-    core_profile = get_policy().core_profile
-    return not any(check_id in core_profile for check_id in must_failures)
+    policy = get_policy()
+    return not any(policy.is_core(check_id) for check_id in must_failures)
 
 
 # An INTEGER string, matching the CLI and Discovery envelopes. The

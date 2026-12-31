@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Final
 
-PYTHON_SUFFIX: Final[str] = ".py"
+from house_rules.constants import PYTHON_SUFFIX
+
 #: A here-document. Its body is text being written, so it is left out.
 _HEREDOC: Final[re.Pattern[str]] = re.compile(
     r"<<-?\s*(['\"]?)(\w+)\1(.*?)\n.*?^\s*\2\s*$", flags=re.DOTALL | re.MULTILINE

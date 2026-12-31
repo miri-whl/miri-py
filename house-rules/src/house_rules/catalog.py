@@ -8,7 +8,6 @@ one rule per file, the file named for its id.
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -29,6 +28,7 @@ from house_rules.constants import (
     ManifestKey,
     Origin,
 )
+from house_rules.jsonio import Node, ToolError, decode
 
 _DOCUMENT_SEPARATOR: Final[str] = "---"
 _RULE_ID: Final[re.Pattern[str]] = re.compile(
@@ -240,17 +240,17 @@ def read_manifest(path: Path) -> tuple[Rule, ...]:
         ConfigError: The manifest is missing or malformed.
     """
     try:
-        document = json.loads(path.read_text(encoding=TEXT_ENCODING))
-    except (OSError, ValueError) as error:
+        document = decode(path.read_text(encoding=TEXT_ENCODING))
+    except (OSError, ValueError, ToolError) as error:
         raise ConfigError(f"{MANIFEST_FILE} can't be read: {error}") from error
-    entries = document.get(ManifestKey.RULES) if isinstance(document, dict) else None
-    if not isinstance(entries, list):
+    entries = document.at(ManifestKey.RULES)
+    if not entries.is_list:
         raise ConfigError(f"{MANIFEST_FILE} needs a `{ManifestKey.RULES}` list")
-    rules = [_manifest_rule(entry) for entry in entries]
+    rules = [_manifest_rule(entry) for entry in entries.each()]
     return tuple(sorted(rules, key=lambda rule: rule.id))
 
 
-def _manifest_rule(entry: object) -> Rule:
+def _manifest_rule(entry: Node) -> Rule:
     """Read one manifest entry.
 
     Args:
@@ -262,22 +262,22 @@ def _manifest_rule(entry: object) -> Rule:
     Raises:
         ConfigError: The entry lacks a field or has one of the wrong type.
     """
-    if not isinstance(entry, dict):
+    if not entry.is_object:
         raise ConfigError(f"{MANIFEST_FILE}: each rule must be an object")
-    rule_id = entry.get(ManifestKey.ID)
-    revision = entry.get(ManifestKey.REVISION)
-    severity = entry.get(ManifestKey.SEVERITY)
-    replaces = entry.get(ManifestKey.REPLACES, "")
-    if not isinstance(rule_id, str) or not isinstance(revision, int):
+    rule_id, revision = entry.at(ManifestKey.ID), entry.at(ManifestKey.REVISION)
+    severity, replaces = entry.at(ManifestKey.SEVERITY), entry.at(ManifestKey.REPLACES)
+    if not rule_id.is_text or not revision.is_count:
         raise ConfigError(f"{MANIFEST_FILE}: a rule needs a string id and int revision")
-    if not isinstance(severity, str) or not isinstance(replaces, str):
-        raise ConfigError(f"{MANIFEST_FILE}: {rule_id} needs string severity, replaces")
+    if not severity.is_text or not (replaces.is_empty or replaces.is_text):
+        raise ConfigError(
+            f"{MANIFEST_FILE}: {rule_id.text()} needs string severity, replaces"
+        )
     return Rule(
-        id=rule_id,
+        id=rule_id.text(),
         origin=Origin.SHIPPED,
-        revision=revision,
-        severity=severity,
-        replaces=replaces,
+        revision=revision.number(),
+        severity=severity.text(),
+        replaces=replaces.text(default=""),
     )
 
 

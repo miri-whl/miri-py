@@ -69,8 +69,9 @@ class WeightedLinearDeduction(ScoringMethod):
         metadata: ScoringMetadata | None = None,
     ) -> float:
         """Calculate score using weighted linear deduction."""
-        final_score = base_score - self.settings().weights.penalty_for(violations)
-        return max(self.config.min_score, min(self.config.max_score, final_score))
+        return self.config.clamp(
+            base_score - self.settings().weights.penalty_for(violations)
+        )
 
     def get_method_info(self) -> ScoringMethodInfo:
         """What this method says about itself.
@@ -139,9 +140,7 @@ class ExponentialDecaySystem(ScoringMethod):
 
         # Apply exponential decay
         decay_factor = math.exp(-k * weighted_sum)
-        final_score = base_score * decay_factor
-
-        return max(self.config.min_score, min(self.config.max_score, final_score))
+        return self.config.clamp(base_score * decay_factor)
 
     def get_method_info(self) -> ScoringMethodInfo:
         """What this method says about itself.
@@ -231,8 +230,7 @@ class TieredPenaltySystem(ScoringMethod):
             penalty = min(penalty, cap)
             total_penalty += penalty
 
-        final_score = base_score - total_penalty
-        return max(self.config.min_score, min(self.config.max_score, final_score))
+        return self.config.clamp(base_score - total_penalty)
 
     def get_method_info(self) -> ScoringMethodInfo:
         """What this method says about itself.
@@ -308,9 +306,7 @@ class RiskWeightedComposite(ScoringMethod):
         )
 
         # Apply logistic function to map risk to health score
-        health_score = base_score / (1 + risk_score / threshold)
-
-        return max(self.config.min_score, min(self.config.max_score, health_score))
+        return self.config.clamp(base_score / (1 + risk_score / threshold))
 
     def get_method_info(self) -> ScoringMethodInfo:
         """What this method says about itself.

@@ -54,6 +54,7 @@ from house_rules.history import (
     new_findings,
     new_since,
 )
+from house_rules.jsonio import ToolError, decode
 from house_rules.scan import (
     BareIgnore,
     Finding,
@@ -99,6 +100,22 @@ class HookInput:
     file_path: Path | None
     stop_hook_active: bool
 
+    def edited(self, root: Path) -> list[str]:
+        """The file the tool call names, if the repo has it.
+
+        Args:
+            root: The repo root.
+
+        Returns:
+            Its path relative to the root; none for a file outside it.
+        """
+        if self.file_path is None:
+            return []
+        path, top = (self.cwd / self.file_path).resolve(), root.resolve()
+        if not path.is_file() or not path.is_relative_to(top):
+            return []
+        return [path.relative_to(top).as_posix()]
+
 
 @dataclass(frozen=True)
 class HookOutcome:
@@ -126,20 +143,17 @@ def read_input(text: str, fallback_cwd: Path) -> HookInput | None:
         The input, or None when it isn't a JSON object.
     """
     try:
-        payload = json.loads(text or "{}")
-    except ValueError:
+        payload = decode(text or "{}")
+    except ToolError:
         return None
-    if not isinstance(payload, dict):
+    if not payload.is_object:
         return None
-    cwd = payload.get(PayloadKey.CWD)
-    tool_input = payload.get(PayloadKey.TOOL_INPUT)
-    file_path = (
-        tool_input.get(PayloadKey.FILE_PATH) if isinstance(tool_input, dict) else None
-    )
+    cwd = payload.at(PayloadKey.CWD).text(default="")
+    file_path = payload.at(PayloadKey.TOOL_INPUT, PayloadKey.FILE_PATH)
     return HookInput(
-        cwd=Path(cwd) if isinstance(cwd, str) and cwd else fallback_cwd,
-        file_path=Path(file_path) if isinstance(file_path, str) else None,
-        stop_hook_active=bool(payload.get(PayloadKey.STOP_HOOK_ACTIVE)),
+        cwd=Path(cwd) if cwd else fallback_cwd,
+        file_path=Path(file_path.text()) if file_path.is_text else None,
+        stop_hook_active=bool(payload.at(PayloadKey.STOP_HOOK_ACTIVE).value),
     )
 
 
@@ -205,18 +219,14 @@ def _edited_files(root: Path, hook_input: HookInput) -> list[str]:
     Returns:
         Their paths relative to the root; none for a file outside it.
     """
-    if hook_input.file_path is None:
-        since = time.time() - JUST_EDITED_SECONDS
-        return [
-            relative
-            for relative in _changed_files(root) or []
-            if (root / relative).is_file()
-            and (root / relative).stat().st_mtime >= since
-        ]
-    path = (hook_input.cwd / hook_input.file_path).resolve()
-    if not path.is_file() or not path.is_relative_to(root.resolve()):
-        return []
-    return [path.relative_to(root.resolve()).as_posix()]
+    if hook_input.file_path is not None:
+        return hook_input.edited(root)
+    since = time.time() - JUST_EDITED_SECONDS
+    return [
+        relative
+        for relative in _changed_files(root) or []
+        if (root / relative).is_file() and (root / relative).stat().st_mtime >= since
+    ]
 
 
 def _added(

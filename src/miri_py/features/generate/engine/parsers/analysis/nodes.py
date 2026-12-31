@@ -14,13 +14,15 @@ describe a coupling that did not need to exist.
 from __future__ import annotations
 
 import ast
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
 from pydantic.functional_serializers import SerializerFunctionWrapHandler
 
-from ......core.json_types import JsonDocument
+from ......constants.metadata import FIELD_DEFAULT, FIELD_REQUIRED, FIELD_TYPE
+from ......core.json_types import JsonDocument, JsonObject
 
 # What `type_annotation` reports when a node is not a form it can render.
 ANNOTATION_UNKNOWN: Final[str] = "Any"
@@ -31,7 +33,6 @@ ELLIPSIS_TEXT: Final[str] = "..."
 #: The keys `OpaqueValue` serializes. Named because a literal in
 #: index position fails silently: a renamed field would leave the
 #: old key being written and the new one never read.
-FIELD_TYPE: Final[str] = "type"
 FIELD_SPELLING: Final[str] = "spelling"
 FIELD_LITERAL: Final[str] = "literal"
 
@@ -47,6 +48,18 @@ FIELD_LITERAL: Final[str] = "literal"
 # boundary on purpose. Anything reading a *slice* of one of these
 # models that slice instead — see `AnalyzedDefinition`.
 AnalysisDocument = JsonDocument
+
+#: An empty sequence is fully described by its length, so it is the one
+#: sequence the analysis can reproduce. Keyed by the model's own closed
+#: `type` vocabulary.
+_EMPTY_SEQUENCES: Final[Mapping[str, str]] = {"List": "[]", "Dict": "{}"}
+
+#: What an unannotated parameter's `type` says, and an unannotated
+#: return. `parameter_info` REQUIRES `type`, and Python's own rule is
+#: that an unannotated parameter is implicitly `Any` — so this states
+#: the language's default rather than inventing a type the source does
+#: not give.
+UNANNOTATED_TYPE: Final[str] = "Any"
 
 Decorated = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
 
@@ -66,6 +79,15 @@ class ConstantValue(BaseModel):
     value: str | int | float | bool | None = Field(default=None)
     literal: Literal[True] = True
 
+    def as_source(self) -> str | None:
+        """The literal as source spells it.
+
+        Returns:
+            Its `repr`, which is the source spelling for every constant
+            the AST keeps: 'en' quotes, None capitalises, 1.5 stays 1.5.
+        """
+        return repr(self.value)
+
 
 class NameValue(BaseModel):
     """A bare name referring to something defined elsewhere.
@@ -82,6 +104,14 @@ class NameValue(BaseModel):
     name: str = Field(default="")
     literal: Literal[False] = False
 
+    def as_source(self) -> str | None:
+        """The name as source spells it.
+
+        Returns:
+            The identifier, or None when the analysis has none.
+        """
+        return self.name or None
+
 
 class SequenceValue(BaseModel):
     """A list or dict display, described by its length.
@@ -97,6 +127,16 @@ class SequenceValue(BaseModel):
     type: Literal["List", "Dict"] = "List"
     length: int = Field(default=0, ge=0)
     literal: Literal[False] = False
+
+    def as_source(self) -> str | None:
+        """The display as source spells it, when it is empty.
+
+        Returns:
+            `[]` or `{}`, which a length of zero describes completely.
+            None for any other, because the analysis keeps the length
+            and not the contents.
+        """
+        return None if self.length else _EMPTY_SEQUENCES[self.type]
 
 
 class OpaqueValue(BaseModel):
@@ -126,6 +166,14 @@ class OpaqueValue(BaseModel):
     #: an invention in a document a consumer reads as fact.
     spelling: str = Field(default="")
     literal: Literal[False] = False
+
+    def as_source(self) -> str | None:
+        """The expression as source spells it, where that is known.
+
+        Returns:
+            The spelling, or None for a genuine expression.
+        """
+        return self.spelling or None
 
     @model_serializer(mode="wrap")
     def _without_empty_spelling(
@@ -367,3 +415,42 @@ class AnalyzedParameter(BaseModel):
     kind: ParameterKind = Field(default=ParameterKind.POSITIONAL)
     position: int = Field(default=0, ge=0)
     default: AnalyzedValue | None = Field(default=None)
+
+    def as_source(self) -> str | None:
+        """The parameter as source spells it, or None if it cannot be.
+
+        PEP 8 spaces an annotated default and closes up a bare one —
+        `x: int = 1` against `x=1` — and the schema's own example is
+        `Greeter(language: str = 'en')`, so the spacing is part of
+        matching "as it appears in source" rather than a cosmetic choice.
+
+        Returns:
+            Its source spelling with any star prefix, or None when its
+            default cannot be reproduced.
+        """
+        rendered = self.kind.star_prefix + self.name
+        if self.type_annotation:
+            rendered += f": {self.type_annotation}"
+        if self.default is None:
+            return rendered
+        spelling = self.default.as_source()
+        if spelling is None:
+            return None
+        joiner = " = " if self.type_annotation else "="
+        return rendered + joiner + spelling
+
+    def as_info(self) -> JsonObject:
+        """The parameter as `sdk-manifest-v1` describes it.
+
+        Returns:
+            Its type, whether it is required, and its default where the
+            source states a reproducible one.
+        """
+        info: JsonObject = {
+            FIELD_TYPE: self.type_annotation or UNANNOTATED_TYPE,
+            FIELD_REQUIRED: self.default is None,
+        }
+        spelling = None if self.default is None else self.default.as_source()
+        if spelling is not None:
+            info[FIELD_DEFAULT] = spelling
+        return info

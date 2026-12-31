@@ -202,7 +202,7 @@ def previous_of(subject: CliSubject) -> Described | None:
     Returns:
         The document, or None.
     """
-    return subject.previous.document if subject.previous is not None else None
+    return subject.previous_document()
 
 
 def asked_since(subject: CliSubject, version: str) -> Changelog | None:
@@ -354,7 +354,7 @@ def check_changelog_coverage(
     releases = _releases(answer)
     moved = _moved(previous, current)
     problems = _uncovered(releases, moved, since)
-    bumped = previous.schema_version != current.schema_version
+    bumped = current.moves_the_schema(previous)
     stated = any(release.schema_version_change is not None for release in releases)
     if bumped and not stated:
         problems.append(
@@ -623,8 +623,7 @@ def _coherence_problem(
     Returns:
         The problem, or None when the entry lists it.
     """
-    block = surface.entry.lifecycle
-    deprecated = block.deprecated_since if block is not None else None
+    deprecated = surface.deprecated_since
     if not deprecated:
         return None
     before = _release_before(history, deprecated)
@@ -670,8 +669,7 @@ def check_changelog_coherence(
     dated = [
         surface
         for surface in deprecated_surfaces(reading.document.commands)
-        if surface.entry.lifecycle is not None
-        and surface.entry.lifecycle.deprecated_since
+        if surface.deprecated_since
     ]
     if not dated:
         return CheckOutcome.excluded(definition, NO_SINCE_FIELD)

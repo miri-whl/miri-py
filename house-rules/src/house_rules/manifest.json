@@ -43,6 +43,12 @@
       "replaces": "nothing; new in house-rules 0.1.1"
     },
     {
+      "id": "tuple-record",
+      "revision": 1,
+      "severity": "warning",
+      "replaces": "nothing; new in the release after house-rules 0.3.0"
+    },
+    {
       "id": "state-compare",
       "revision": 1,
       "severity": "warning",

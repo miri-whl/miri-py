@@ -16,6 +16,8 @@ from scripts.removed_names_audit import (
     main,
 )
 
+from miri_framework.engine.skips import SkipReason
+
 CHECK = "DEMO-REMOVALS"
 PREVIOUS = "1.0.0"
 WHEEL = f"demo-{PREVIOUS}-py3-none-any.whl"
@@ -86,7 +88,16 @@ class TestAudit:
     @pytest.mark.parametrize(
         "outcome",
         [
-            Outcome(id=CHECK, status="skipped", skip_reason="no previous release"),
+            Outcome(
+                id=CHECK,
+                status="skipped",
+                skip_reason=SkipReason.PREVIOUS_RELEASE_UNAVAILABLE,
+            ),
+            Outcome(
+                id=CHECK,
+                status="skipped",
+                skip_reason=SkipReason.COMPARISON_NOT_POSSIBLE,
+            ),
             Outcome(
                 id=CHECK,
                 status="fail",
@@ -94,7 +105,7 @@ class TestAudit:
             ),
             Outcome(id="DEMO-OTHER", status="pass"),
         ],
-        ids=["skipped", "reworded", "absent"],
+        ids=["unavailable", "not-comparable", "reworded", "absent"],
     )
     def test_no_comparison_is_an_error(self, outcome: Outcome) -> None:
         """A run that compared nothing never reads as nothing removed.
@@ -138,6 +149,29 @@ class TestCommand:
         assert _run(monkeypatch, tmp_path, _report("Old"), "--accept") == 0
         assert _run(monkeypatch, tmp_path, _report("Old", "Kept.name")) == 1
         assert "Kept.name" in capsys.readouterr().err
+
+    def test_a_release_that_removes_nothing_passes(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The check skips a release that removed nothing, which is no error.
+
+        Args:
+            tmp_path: Holds the report and the list.
+            monkeypatch: Sets the command line.
+            capsys: Reads what was printed.
+        """
+        nothing_gone = Outcome(
+            id=CHECK,
+            status="skipped",
+            skip_reason=SkipReason.CONDITION_NOT_APPLICABLE,
+        )
+        listed = AcceptedRemovals(previous_release=PREVIOUS, names=("Old.gone",))
+        (tmp_path / "accepted.json").write_text(listed.model_dump_json())
+        assert _run(monkeypatch, tmp_path, ScoreReport(outcomes=(nothing_gone,))) == 0
+        assert "0 public names removed" in capsys.readouterr().out
 
     def test_an_empty_report_fails(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

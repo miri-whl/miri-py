@@ -75,6 +75,29 @@ class Binding(NamedTuple):
     source: str = ""
     ambiguous: bool = False
 
+    def is_bound_before(self, line: int) -> bool:
+        """Whether the binding has run by the time a line reads the name.
+
+        Args:
+            line: The line reading it. Zero means no limit.
+
+        Returns:
+            True when its statement comes before that line.
+        """
+        return not line or self.line < line
+
+    def name_at_source(self, local: str) -> str:
+        """What the module it came from calls the name.
+
+        Args:
+            local: The name as this module binds it.
+
+        Returns:
+            The name before any `as`; the local one where the module is
+            already complete.
+        """
+        return self.source or local
+
 
 def import_sources(
     tree: ast.Module, package: str, parts: tuple[str, ...]
@@ -397,7 +420,7 @@ def bindings_at(
     Returns:
         The last line's bindings, in source order, or empty.
     """
-    applicable = [entry for entry in bindings if not before or entry.line < before]
+    applicable = [entry for entry in bindings if entry.is_bound_before(before)]
     if not applicable:
         return ()
     last = max(entry.line for entry in applicable)

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Final
 
 from house_rules.constants import DIST_NAME, PACKAGE_NAME, TEXT_ENCODING
-from house_rules.jsonio import ToolError, decode, plain
+from house_rules.jsonio import Message, Plain, ToolError, decode, plain
 from house_rules.serena.guard import ENABLED_FILE
 
 PROJECT_FILE: Final[str] = ".serena/project.yml"
@@ -17,13 +17,14 @@ IGNORE_FILE: Final[str] = ".serena/.gitignore"
 SKILL_FILE: Final[str] = ".claude/skills/serena-refactor/SKILL.md"
 CLAUDE_SETTINGS: Final[str] = ".claude/settings.json"
 _NAME_SLOT: Final[str] = "{project_name}"
+_HOOKS: Final[str] = "hooks"
 _EVENT: Final[str] = "PreToolUse"
 GUARD_COMMAND: Final[str] = "serena guard"
 REMIND_COMMAND: Final[str] = "serena remind"
 
 
 @dataclass(frozen=True)
-class Hook:
+class Hook(Message):
     """One command Claude Code runs."""
 
     command: str
@@ -32,7 +33,7 @@ class Hook:
 
 
 @dataclass(frozen=True)
-class HookGroup:
+class HookGroup(Message):
     """The commands for one set of tools."""
 
     matcher: str
@@ -133,13 +134,20 @@ def with_hooks(settings: str) -> str:
     ]
     if not missing:
         return settings
-    document = decode(settings or "{}").value
-    hooks = document.setdefault("hooks", {}) if isinstance(document, dict) else None
-    groups = hooks.setdefault(_EVENT, []) if isinstance(hooks, dict) else None
-    if not isinstance(groups, list):
+    document = decode(settings or "{}")
+    hooks = document.at(_HOOKS)
+    groups = hooks.at(_EVENT)
+    fits = (
+        document.is_object
+        and (hooks.is_empty or hooks.is_object)
+        and (groups.is_empty or groups.is_list)
+    )
+    if not fits:
         raise ToolError(f"{CLAUDE_SETTINGS} doesn't have the shape Claude Code reads")
-    groups.extend(plain(group) for group in missing)
-    return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+    events: dict[str, Plain] = {**hooks.named()}
+    events[_EVENT] = (*groups.each(), *missing)
+    merged = plain({**document.named(), _HOOKS: events})
+    return json.dumps(merged, indent=2, ensure_ascii=False) + "\n"
 
 
 def _write_ignore(root: Path) -> Written:

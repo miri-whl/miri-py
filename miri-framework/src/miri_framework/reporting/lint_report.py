@@ -24,8 +24,9 @@ from typing import Final
 from pydantic import Field, field_serializer
 
 from ..constants import CHECK_DOCS_BASE_URL
-from ..engine.findings import CheckOutcome, OutcomeStatus, ScoreDisposition, SkipReason
+from ..engine.findings import CheckOutcome, OutcomeStatus, SkipReason
 from ..engine.models import CheckDefinition, CheckProvenance
+from ..naming import escape_name
 from ..scoring import TwoScoreResult
 
 # Re-exported, not merely imported. This module crossed the ~700-line
@@ -42,6 +43,7 @@ from .report_scores import HealthDetail as HealthDetail
 from .report_scores import ReportScores as ReportScores
 from .report_scores import ReportSection as ReportSection
 from .substance_models import LayoutNode as LayoutNode
+from .substance_models import RowDelta as RowDelta
 from .substance_models import SubstanceDocument as SubstanceDocument
 from .substance_models import SubstanceMetrics as SubstanceMetrics
 from .substance_models import WheelLayout as WheelLayout
@@ -133,6 +135,50 @@ class ReportArtifact(ReportModel):
     license: str = ""
     requires_python: str = ""
     homepage: str = ""
+
+    def trimmed(self) -> ReportArtifact:
+        """The same artifact, its identity without stray whitespace.
+
+        Returns:
+            A copy whose names, version and purl can go into other text.
+        """
+        return self.model_copy(
+            update={
+                "name": self.name.strip(),
+                "import_name": self.import_name.strip(),
+                "version": self.version.strip(),
+                "purl": (self.purl or "").strip() or None,
+            }
+        )
+
+    def module_name(self) -> str:
+        """The name example code must import.
+
+        A hyphenated distribution name is not a Python identifier.
+        Substituting one into `except example_sdk.Error:` shipped a
+        SyntaxError as our own prescribed fix.
+
+        Returns:
+            The import package, or the distribution name spelled as one
+            when the wheel's import package isn't known.
+        """
+        return self.import_name or escape_name(self.name).lower()
+
+    def pure_wheel(self) -> str:
+        """The filename of this release as a pure Python wheel.
+
+        Returns:
+            The filename, in the spelling an installer accepts.
+        """
+        return f"{escape_name(self.name)}-{self.version}-py3-none-any.whl"
+
+    def file_stem(self) -> str:
+        """The name a report about this artifact is saved under.
+
+        Returns:
+            The distribution name and version, without a suffix.
+        """
+        return f"{self.name}-{self.version}"
 
     def has_description(self) -> bool:
         """Whether the wheel declares anything worth showing.
@@ -354,20 +400,15 @@ class ReportOutcome(ReportModel):
         # a skip is in neither sum. Publishing the contribution rather
         # than the share is what lets a reader add the column up and get
         # `scores.earned`.
-        scored = (
-            outcome.disposition() is ScoreDisposition.SCORED
-            and outcome.is_passed()
-            and not definition.gates
-        )
-        earned = round(definition.weight * outcome.earned_share, EARNED_PRECISION)
-        forfeited = outcome.disposition() is ScoreDisposition.FORFEITED
+        scored = outcome.is_passed() and not definition.gates
+        earned = round(outcome.earned_weight(definition.weight), EARNED_PRECISION)
         return cls(
             id=outcome.check_id,
             check_id=outcome.check_id,
             status=WireStatus.of(outcome.status),
             skip_reason=outcome.skip_reason,
             blocker=outcome.blocker or None,
-            forfeited=True if forfeited else None,
+            forfeited=True if outcome.is_forfeited() else None,
             tier_earned=outcome.tier_earned.value if outcome.tier_earned else None,
             tiers_unassessable=[tier.value for tier in outcome.tiers_unassessable]
             or None,
@@ -427,6 +468,18 @@ class RunRecord(ReportModel):
     profile: str = ""
     method: str = ""
 
+    def comparable_with(self, other: RunRecord) -> bool:
+        """Whether two runs could assess the same checks.
+
+        Args:
+            other: The other run.
+
+        Returns:
+            True when both ran, or neither ran, with execution and with
+            the network.
+        """
+        return self.execution == other.execution and self.network == other.network
+
     def describe(self) -> str:
         """The capability line a reader needs to compare two reports.
 
@@ -444,20 +497,6 @@ class RunRecord(ReportModel):
         if self.previous_releases:
             enabled.append(f"--previous-release x{self.previous_releases}")
         return ", ".join(enabled) if enabled else "offline defaults, nothing executed"
-
-
-class RowDelta(ReportModel):
-    """One substance row's movement between two runs.
-
-    Attributes:
-        name: The row.
-        before: Its score then, -1 when the row carried none.
-        after: Its score now, -1 when it carries none.
-    """
-
-    name: str = ""
-    before: float = -1.0
-    after: float = -1.0
 
 
 class ReportComparison(ReportModel):
@@ -488,6 +527,14 @@ class ReportComparison(ReportModel):
     cleared: list[str] = Field(default_factory=list)
     newly_owed: list[str] = Field(default_factory=list)
 
+    def moved_anything(self) -> bool:
+        """Whether any row moved, was cleared or became owed.
+
+        Returns:
+            True when there is a movement to list.
+        """
+        return bool(self.rows or self.cleared or self.newly_owed)
+
     @classmethod
     def from_earlier(
         cls,
@@ -514,35 +561,23 @@ class ReportComparison(ReportModel):
                 earlier.scores.substance.documents if earlier.scores.substance else []
             )
         }
-        rows: list[RowDelta] = []
-        for name, row in now.items():
-            prior = before.get(name)
-            if prior is None or prior.score == row.score:
-                continue
-            if prior.score is None and row.score is None:
-                continue
-            rows.append(
-                RowDelta(
-                    name=name,
-                    before=-1.0 if prior.score is None else prior.score,
-                    after=-1.0 if row.score is None else row.score,
-                )
-            )
-        owed_now = {name for name, row in now.items() if row.fix}
-        owed_before = {name for name, row in before.items() if row.fix}
+        rows = [
+            RowDelta.between(before[name], row)
+            for name, row in now.items()
+            if name in before and before[name].score != row.score
+        ]
+        owed_now = {name for name, row in now.items() if row.owes_a_fix()}
+        owed_before = {name for name, row in before.items() if row.owes_a_fix()}
         return cls(
             against=earlier.generated_at,
             against_run=earlier.run,
             # Capability drift makes the numbers incomparable: a run with
             # execution assesses checks the other forfeited. Say so rather
             # than presenting a delta that reads as progress.
-            comparable=(
-                earlier.run.execution == record.execution
-                and earlier.run.network == record.network
-            ),
+            comparable=earlier.run.comparable_with(record),
             conformance_before=earlier.scores.conformance,
             denominator_before=earlier.scores.effective_denominator,
-            rows=sorted(rows, key=lambda item: item.before - item.after),
+            rows=sorted(rows, key=RowDelta.gain, reverse=True),
             cleared=sorted(owed_before - owed_now),
             newly_owed=sorted(owed_now - owed_before),
         )

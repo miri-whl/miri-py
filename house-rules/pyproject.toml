@@ -52,6 +52,7 @@ house_rules = [
     "manifest.json",
     "rules/*.yml",
     "measured/*.yml",
+    "refactor/*.yml",
     "serena/templates/*",
     "agent-metadata/*.json",
     "agent-metadata/*.md",

@@ -15,19 +15,20 @@ from functools import cache
 from pathlib import Path
 from typing import Final
 
-from house_rules.refactor.mentions import PYTHON_SUFFIX, WordIndex
+from house_rules.constants import PYTHON_SUFFIX
+from house_rules.refactor.mentions import WordIndex
 from house_rules.refactor.names import (
     PROTOCOL,
+    Classes,
     Definition,
     Excuse,
-    Kind,
     base_names,
     is_protocol,
     members,
     protocol_methods,
 )
 from house_rules.refactor.server import Pyrefly
-from house_rules.refactor.source import NAME_SEPARATOR, read
+from house_rules.refactor.source import read
 from house_rules.refactor.wire import (
     AtPosition,
     Below,
@@ -71,9 +72,7 @@ class Lineage:
             index: The repo's text, which must have looked for `Protocol`.
             server: Pyrefly, with every file open that defines a name.
         """
-        self._classes = {
-            (one.path, one.name): one for one in defined if one.kind is Kind.CLASS
-        }
+        self._classes = Classes(defined)
         self._index = index
         self._server = server
         self._shapes = self._read_shapes()
@@ -88,8 +87,8 @@ class Lineage:
         Returns:
             The reason, or None when its class doesn't explain it.
         """
-        owner = self._classes.get((one.path, one.name.rpartition(NAME_SEPARATOR)[0]))
-        if one.kind is not Kind.METHOD or owner is None:
+        owner = self._classes.owner_of(one)
+        if owner is None:
             return None
         if owner not in self._chains:
             self._chains[owner] = await self._chain(owner)
@@ -129,14 +128,14 @@ class Lineage:
             libraries=frozenset(
                 item.place.path
                 for item in items
-                if item.place.path not in self._index.texts
+                if not self._index.has_read(item.place.path)
             ),
         )
         known = _SPECIAL_BASES | {node.name for node in chain.nodes}
         named = (
             base
             for item, node in zip(items, nodes, strict=True)
-            if node is not None and item.place.path in self._index.texts
+            if node is not None and self._index.has_read(item.place.path)
             for base in base_names(node)
         )
         if not items or len(chain.nodes) < len(items) or not known.issuperset(named):
@@ -174,12 +173,14 @@ def _class_at(item: TypeItem) -> ast.ClassDef | None:
         module = ast.parse(read(path))
     except (OSError, SyntaxError, ValueError):
         return None
-    found = (
+    found = [
         node
         for node in ast.walk(module)
         if isinstance(node, ast.ClassDef) and node.name == item.name
-    )
-    return min(found, key=lambda node: abs(node.lineno - item.place.line), default=None)
+    ]
+    if not found:
+        return None
+    return min(found, key=lambda node: abs(node.lineno - item.place.line))
 
 
 @cache

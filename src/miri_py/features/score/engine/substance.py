@@ -7,9 +7,9 @@ answer "how much does it teach", and they ride the report so the score
 can never be read alone. When T2 activates (25 wheels / 10 publishers,
 scoring-v1) these are the countables its floors price.
 
-The scanners live in `substance_lenses` (one walk, one frozen result
-each) and `substance_layout` (placement); this module only formats
-their results into report rows.
+The scanners live in `substance_surface` and `substance_lenses` (one
+walk, one frozen result each) and `substance_layout` (placement); this
+module only formats their results into report rows.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from miri_framework.reporting.lint_report import (
     SubstanceDocument,
     SubstanceMetrics,
 )
+from miri_framework.reporting.substance_models import TARGET_DOCSTRING_COVERAGE
 
 from .constants import (
     FILE_API_GRAPH,
@@ -65,10 +66,7 @@ FIX_CONTENT_MISPLACED: Final[str] = "content_misplaced"
 DOCSTRING_FLOOR: Final[float] = 0.5
 #: Below this purpose fraction the manifest row prescribes a fix.
 PURPOSES_FLOOR: Final[float] = 0.5
-#: Fewer declared patterns than this and the row prescribes a fix.
-PATTERNS_FLOOR: Final[int] = 3
 TARGET_PATTERNS: Final[int] = 3
-TARGET_DOCSTRINGS: Final[float] = 0.90
 TARGET_PURPOSES: Final[float] = 1.0
 
 
@@ -99,12 +97,12 @@ def _manifest_row(surface: SurfaceLens, fixes: dict[str, str]) -> SubstanceDocum
 
 def _docstrings_row(audit: DocstringAudit, fixes: dict[str, str]) -> SubstanceDocument:
     """The source-docstrings row, with per-module evidence."""
-    covered = audit.documented / audit.total if audit.total else 0.0
+    covered = audit.coverage()
     return SubstanceDocument(
         name="source docstrings",
         present=audit.total > 0,
-        score=round(min(covered / TARGET_DOCSTRINGS, 1.0), 2) if audit.total else 0.0,
-        target=f"docstrings on ≥{TARGET_DOCSTRINGS:.0%} of public definitions",
+        score=round(min(covered / TARGET_DOCSTRING_COVERAGE, 1.0), 2),
+        target=f"docstrings on ≥{TARGET_DOCSTRING_COVERAGE:.0%} of public definitions",
         tool="AST walk, interrogate-class",
         measured=(
             f"{audit.documented}/{audit.total} public definitions documented "
@@ -112,9 +110,7 @@ def _docstrings_row(audit: DocstringAudit, fixes: dict[str, str]) -> SubstanceDo
             if audit.total
             else "no public definitions found"
         ),
-        fix=fixes[FIX_DOCSTRINGS_THIN]
-        if audit.total and covered < TARGET_DOCSTRINGS
-        else "",
+        fix=fixes[FIX_DOCSTRINGS_THIN] if audit.is_thin() else "",
         details=list(audit.thinnest),
     )
 
@@ -129,7 +125,7 @@ def _layout_row(
         # Placement gates the rest. Until the files install inside the
         # package, MIRI-PY-014 and 015 cannot pass however much content
         # is added, so this outranks every cheaper row in the work order.
-        blocking=bool(layout.misplaced or layout.orphaned_payload),
+        blocking=layout.installs_outside(),
         score=layout.score,
         target=(
             "1.0 = every teaching file importlib-reachable in the "
@@ -143,8 +139,7 @@ def _layout_row(
             f"{layout.misplaced_total} teaching file(s), "
             f"{layout.misplaced_bytes // 1024}KB in the PEP 427 .data scheme"
             + (
-                f" · {sum(layout.orphaned_payload.values())} package data "
-                "file(s) orphaned there too"
+                f" · {layout.orphaned_files} package data file(s) orphaned there too"
                 if layout.orphaned_payload
                 else ""
             )
@@ -163,21 +158,13 @@ def _layout_row(
         # shipped AGENT_EXAMPLES.json to the package root, were told so
         # in a card that fires nothing, and read past it. A move is the
         # cheapest fix there is, so priced honestly it sorts to the top.
-        fix=(
-            fixes[FIX_CONTENT_MISPLACED]
-            if (layout.misplaced or layout.index_misplaced or layout.orphaned_payload)
-            else ""
-        ),
+        fix=fixes[FIX_CONTENT_MISPLACED] if layout.files_to_move() else "",
         # Every file the producer has to move, including the package
         # data the teaching lens does not measure. This counted two for
         # a wheel with three orphaned files, and the uncounted one was
         # the lookup table whose absence raises FileNotFoundError — so
         # the work order under-priced the only fix that mattered.
-        effort=(
-            layout.misplaced_total
-            + sum(layout.orphaned_payload.values())
-            + (1 if layout.index_misplaced else 0)
-        ),
+        effort=layout.files_to_move(),
         effort_unit="file(s) to move",
         details=list(layout.details),
     )
@@ -262,13 +249,13 @@ def _patterns_row(patterns: PatternsLens, fixes: dict[str, str]) -> SubstanceDoc
     """The usage-patterns row: declared count and how many are real."""
     return SubstanceDocument(
         name=FILE_USAGE_PATTERNS,
-        effort=0 if patterns.total >= PATTERNS_FLOOR else 1,
+        effort=1 if patterns.is_thin() else 0,
         effort_unit="document to regenerate",
         present=patterns.total > 0,
         measured=(
             f"{patterns.total} pattern(s), {patterns.naming_real} naming real symbols"
         ),
-        fix=fixes[FIX_PATTERNS_THIN] if patterns.total < PATTERNS_FLOOR else "",
+        fix=fixes[FIX_PATTERNS_THIN] if patterns.is_thin() else "",
     )
 
 
@@ -452,25 +439,24 @@ def measure_substance(
     metadata_missing = tuple(
         basename for basename in core_documents if basename not in metadata_present
     )
-    total = len(surface.names)
     return SubstanceMetrics(
         documents=rows,
         docs_code_blocks=docs.code_blocks,
-        api_symbols=total,
+        api_symbols=surface.size,
         example_files=len(context.example_files),
         symbols_exercised=examples.exercised,
-        example_coverage=round(examples.exercised / total, 4) if total else 0.0,
+        example_coverage=round(surface.share(examples.exercised), 4),
         doc_files=docs.files,
         docs_bytes=docs.total_bytes,
         symbols_mentioned=docs.mentioned,
-        docs_coverage=round(docs.mentioned / total, 4) if total else 0.0,
+        docs_coverage=round(surface.share(docs.mentioned), 4),
         patterns_total=patterns.total,
         patterns_naming_real=patterns.naming_real,
         docstrings_documented=audit.documented,
         docstrings_total=audit.total,
         purposes_fraction=surface.purpose_fraction,
         layout_misplaced_files=layout.misplaced_total,
-        layout_orphaned_payload=sum(layout.orphaned_payload.values()),
+        layout_orphaned_payload=layout.orphaned_files,
         layout_misplaced_bytes=layout.misplaced_bytes,
         layout=wheel_layout(
             context,

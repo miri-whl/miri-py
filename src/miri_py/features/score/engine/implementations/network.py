@@ -21,7 +21,6 @@ from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason
 from ..models import CheckDefinition
 from ._shared import (
-    DISTRIBUTION_PRIVATE,
     SimpleIndexResponse,
     VexDocument,
     _declared_identity,
@@ -100,8 +99,7 @@ def check_publish_attestations(
     Returns:
         The check outcome (pass, fail with violations, or skip).
     """
-    identity = _declared_identity(context)
-    if identity.distribution == DISTRIBUTION_PRIVATE:
+    if _declared_identity(context).is_private():
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
     if not context.network_allowed:
         return CheckOutcome.skipped(definition, SkipReason.NETWORK_UNAVAILABLE)

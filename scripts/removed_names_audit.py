@@ -27,6 +27,8 @@ from typing import Final
 from packaging.utils import parse_wheel_filename
 from pydantic import BaseModel, ConfigDict, Field
 
+from miri_framework.engine.skips import SkipReason
+
 ACCEPTED_FILE: Final[Path] = Path(__file__).with_name("accepted_removals.json")
 #: The statuses that mean the check compared the two wheels.
 ASSESSED: Final[frozenset[str]] = frozenset({"pass", "fail"})
@@ -69,6 +71,10 @@ class Outcome(BaseModel):
     def removed_names(self) -> frozenset[str]:
         """The public names this outcome says are gone.
 
+        The check skips a release that removed nothing, because there
+        was no removal to announce. That skip follows a comparison, so
+        it means no names. Every other skip means nobody compared.
+
         Returns:
             The names.
 
@@ -77,6 +83,8 @@ class Outcome(BaseModel):
                 names nothing. Reading either as "nothing was removed"
                 would pass a release that nobody compared.
         """
+        if self.skip_reason == SkipReason.CONDITION_NOT_APPLICABLE:
+            return frozenset()
         if self.status not in ASSESSED:
             raise ComparisonError(
                 f"{self.id} did not compare the releases: {self.skip_reason}"
@@ -210,6 +218,8 @@ def main() -> int:
     others = [check for check in report.must_failures if check != args.check]
     if others:
         print(f"  Also failing against {previous}, not gated: {', '.join(others)}.")
+    if not removed:
+        return 0
     if not unaccepted:
         print("  The owner accepted every one of them.")
         return 0

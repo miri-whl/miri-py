@@ -228,6 +228,17 @@ class ScoringConfig(BaseModel):
 
     model_config = ConfigDict(validate_assignment=True, extra="forbid")
 
+    def clamp(self, score: float) -> float:
+        """Keep a score inside the range this method can award.
+
+        Args:
+            score: What the method's formula came to.
+
+        Returns:
+            The score, moved to the nearest end when it lies outside.
+        """
+        return max(self.min_score, min(self.max_score, score))
+
 
 class ScoringMethod(ABC):
     """Abstract base class for all scoring methods."""
@@ -432,6 +443,35 @@ class ScoreExplanation(BaseModel):
     score_reduction: float = Field(default=0.0)
     methodology: ScoringMethodInfo | None = Field(default=None)
 
+    def count_of(self, severity: ViolationSeverity) -> int:
+        """How many violations of one severity were counted.
+
+        Args:
+            severity: The severity to look up.
+
+        Returns:
+            Their number, 0 when the explanation doesn't mention it.
+        """
+        return self.violations_by_severity.get(severity, 0)
+
+    def recommendations(self) -> list[str]:
+        """What to improve, the most severe first.
+
+        Returns:
+            One sentence per severity that needs work, and one more when
+            there are many violations in all.
+        """
+        advice = []
+        if self.count_of(ViolationSeverity.CRITICAL):
+            advice.append("🔴 Address critical violations immediately")
+        if self.count_of(ViolationSeverity.HIGH):
+            advice.append("🟠 Resolve high-severity issues promptly")
+        if self.count_of(ViolationSeverity.MEDIUM) > MEDIUM_VIOLATION_LIMIT:
+            advice.append("🟡 Reduce medium-severity violation count")
+        if self.total_violations > TOTAL_VIOLATION_LIMIT:
+            advice.append("📊 Consider systematic quality improvements")
+        return advice
+
 
 class ScoringResult(BaseModel):
     """Result of a scoring calculation with detailed breakdown."""
@@ -470,26 +510,17 @@ class ScoringResult(BaseModel):
         Returns:
             ScoringResult instance
         """
-        violations = explanation.violations_by_severity
-
-        recommendations = []
-        if violations.get(ViolationSeverity.CRITICAL, 0) > 0:
-            recommendations.append("🔴 Address critical violations immediately")
-        if violations.get(ViolationSeverity.HIGH, 0) > 0:
-            recommendations.append("🟠 Resolve high-severity issues promptly")
-        if violations.get(ViolationSeverity.MEDIUM, 0) > MEDIUM_VIOLATION_LIMIT:
-            recommendations.append("🟡 Reduce medium-severity violation count")
-        if explanation.total_violations > TOTAL_VIOLATION_LIMIT:
-            recommendations.append("📊 Consider systematic quality improvements")
-
         return cls(
             method_name=explanation.method,
             final_score=explanation.final_score,
             base_score=explanation.base_score,
             score_reduction=explanation.score_reduction,
             total_violations=explanation.total_violations,
-            violations_by_severity={str(k): v for k, v in violations.items()},
+            violations_by_severity={
+                str(severity): count
+                for severity, count in explanation.violations_by_severity.items()
+            },
             calculation_details=explanation.methodology,
             quality_level=QualityLevel.for_score(explanation.final_score),
-            recommendations=recommendations,
+            recommendations=explanation.recommendations(),
         )

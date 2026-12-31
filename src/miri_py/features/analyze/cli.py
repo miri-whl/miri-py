@@ -324,14 +324,13 @@ def display_rich_analysis(
             the same columns either way.
     """
     summary = report.summary
-    average = summary.average_score
-    shown = _reported_score(average, SUMMARY_PRECISION)
+    shown = _reported_score(summary.average_score, SUMMARY_PRECISION)
 
     console.print(
         Panel(
             (
                 f"Average Score: [bold green]{shown}/100[/bold green] "
-                f"([bold]{summary.overall_grade or SCORE_NOT_RUN}[/bold])\n"
+                f"([bold]{summary.grade_or(SCORE_NOT_RUN)}[/bold])\n"
                 f"Tools Completed: {summary.tools_completed}"
                 f"/{summary.tools_run}\n"
                 f"Score Range: "
@@ -343,11 +342,7 @@ def display_rich_analysis(
                 "standard's two numbers.[/dim]"
             ),
             title="📊 Analysis Summary (vendor metric)",
-            border_style=(
-                "green"
-                if average is not None and average >= GOOD_SUMMARY_SCORE
-                else "yellow"
-            ),
+            border_style="green" if summary.reaches(GOOD_SUMMARY_SCORE) else "yellow",
         )
     )
 
@@ -361,7 +356,7 @@ def display_rich_analysis(
         table.add_row(
             tool,
             _status_display(result.status),
-            f"{result.score:.1f}" if result.score else "-",
+            _reported_score(result.score, CONSOLE_PRECISION),
             result.detail(),
         )
 
@@ -470,7 +465,7 @@ def display_table_analysis(console: Console, report: AnalysisReport) -> None:
     console.print("=" * 50)
     average = _reported_score(report.summary.average_score, SUMMARY_PRECISION)
     console.print(f"Average Score: {average}/100")
-    console.print(f"Overall Grade: {report.summary.overall_grade or SCORE_NOT_RUN}")
+    console.print(f"Overall Grade: {report.summary.grade_or(SCORE_NOT_RUN)}")
     console.print("(vendor metric, not a MIRI Standard score; see `miri score`)")
 
 

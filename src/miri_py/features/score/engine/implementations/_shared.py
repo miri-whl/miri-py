@@ -319,7 +319,6 @@ class TemplatesIndex(Foreign):
         return cls.read(document) or cls()
 
 
-DISTRIBUTION_PRIVATE: Final[str] = "private"
 DEFAULT_REGISTRY_BASE: Final[str] = "https://pypi.org"
 
 

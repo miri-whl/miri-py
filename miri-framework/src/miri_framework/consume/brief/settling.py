@@ -27,7 +27,7 @@ from ...mcp.provider import MetadataProvider
 from ...mcp.reachability import ROOT_CALL
 from ...mcp.source import DefinitionKind, same_source_file
 from ..models import ReachRoot, SymbolFinding
-from ..pointers import DeclaredPointer, PointerDisposition
+from ..pointers import DeclaredPointer
 from ..vocabulary import SymbolStatus
 
 #: The manifest this consumer reads. Named here rather than imported
@@ -127,7 +127,7 @@ class IndexClaim(BaseModel):
         Returns:
             The path, or "" when it is not confined.
         """
-        if self.pointer().disposition is PointerDisposition.CONFINED:
+        if self.pointer().is_confined():
             return self.file
         return ""
 
@@ -207,7 +207,7 @@ class IndexClaim(BaseModel):
             # so reading it here would report a class attribute as
             # having no kind at all. This consumer ships beside the
             # surface and understands the richer field.
-            kind=resolution.member_kind or resolution.kind or "",
+            kind=resolution.precise_kind(),
             purpose=self.purpose,
             status=(
                 SymbolStatus.VERIFIED_ELSEWHERE

@@ -5,6 +5,7 @@ from importlib import resources
 
 import pytest
 
+from miri_framework.constants import SUPPORT_STATUSES_NEEDING_REPLACEMENT
 from miri_py.core.lifecycle import SupportStatus
 from miri_py.features.generate.engine.builders.lifecycle_builder import (
     DISTRIBUTION_PRIVATE,
@@ -13,10 +14,7 @@ from miri_py.features.generate.engine.builders.lifecycle_builder import (
     LifecycleBuilder,
     LifecycleBuildError,
 )
-from miri_py.features.score.engine.constants import (
-    SUPPORT_STATUSES,
-    SUPPORT_STATUSES_NEEDING_REPLACEMENT,
-)
+from miri_py.features.score.engine.constants import SUPPORT_STATUSES
 
 
 @pytest.fixture()

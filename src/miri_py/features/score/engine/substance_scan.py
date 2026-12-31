@@ -380,6 +380,28 @@ class LayoutLens:
     score: float | None
     details: tuple[str, ...]
 
+    @property
+    def orphaned_files(self) -> int:
+        """How many package data files the data scheme detached."""
+        return sum(self.orphaned_payload.values())
+
+    def installs_outside(self) -> bool:
+        """Whether any file installs where the package can't reach it.
+
+        Returns:
+            True for a misplaced teaching file or detached package data.
+        """
+        return bool(self.misplaced or self.orphaned_payload)
+
+    def files_to_move(self) -> int:
+        """How many files the producer has to move.
+
+        Returns:
+            Teaching files, detached package data and a misplaced
+            example index.
+        """
+        return self.misplaced_total + self.orphaned_files + int(self.index_misplaced)
+
 
 #: What the data scheme's `data/` key is legitimately for: files whose
 #: consumer is the ENVIRONMENT, not the package. A man page, a shell

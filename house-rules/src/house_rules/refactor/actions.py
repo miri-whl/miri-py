@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Final
 
 from house_rules.config import Settings
-from house_rules.constants import TEXT_ENCODING
+from house_rules.constants import PYTHON_SUFFIX, TEXT_ENCODING
 from house_rules.refactor.git import grep
 from house_rules.refactor.server import running
 from house_rules.refactor.source import (
@@ -31,6 +31,7 @@ from house_rules.refactor.wire import (
     Below,
     Document,
     FileEdits,
+    Landmark,
     Method,
     Place,
     RefactorError,
@@ -41,7 +42,6 @@ from house_rules.refactor.wire import (
     UsesOf,
 )
 
-PYTHON_SUFFIX: Final[str] = ".py"
 _GREP_LINE: Final[re.Pattern[str]] = re.compile(
     r"^(?P<path>[^\0]+)\0(?P<line>\d+)[:\0](?P<text>.*)$"
 )
@@ -136,7 +136,7 @@ async def find_uses(root: Path, path: Path, name: str) -> tuple[Place, ...]:
     """
     place = position_of(read(path), name)
     async with running(root) as server:
-        await server.open(path, last_name(name))
+        await server.open(Landmark(path, last_name(name)))
         answer = await server.ask(
             Method.REFERENCES, UsesOf(Document(path.as_uri()), place)
         )
@@ -159,7 +159,7 @@ async def find_family(root: Path, path: Path, name: str) -> Family:
     """
     place = position_of(read(path), name)
     async with running(root) as server:
-        await server.open(path, last_name(name))
+        await server.open(Landmark(path, last_name(name)))
         answer = await server.ask(
             Method.PREPARE_TREE, AtPosition(Document(path.as_uri()), place)
         )
@@ -228,7 +228,7 @@ async def plan_move(settings: Settings, old: Path, new: Path) -> Move:
             f"{PACKAGE_FILE} first"
         )
     async with running(root) as server:
-        await server.open(old, first_definition(read(old)))
+        await server.open(Landmark(old, first_definition(read(old))))
         answer = await server.ask(
             Method.WILL_RENAME, Renames((Rename(old.as_uri(), new.as_uri()),))
         )

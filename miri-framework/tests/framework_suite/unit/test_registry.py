@@ -143,6 +143,17 @@ class TestPopulationUnits:
         assert registry.get("MIRI-PY-001").severity.population_unit is None
         assert registry.get("MIRI-PY-023").severity.population_unit is None
 
+    def test_population_is_reported_only_when_defined(
+        self, registry: CheckRegistry
+    ) -> None:
+        """A count of zero is a population; a check without a unit has none.
+
+        Args:
+            registry: The vendored definitions.
+        """
+        assert registry.get("MIRI-PY-015").severity.population(0) == 0
+        assert registry.get("MIRI-PY-001").severity.population(3) is None
+
     def test_population_units_are_a_minority(self, registry: CheckRegistry):
         """Only per-instance checks define populations (16 at 0.6.0:
         the 0.5.0 fifteen plus 043's delta population)."""

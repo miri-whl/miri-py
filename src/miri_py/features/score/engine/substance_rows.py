@@ -12,9 +12,14 @@ from __future__ import annotations
 
 from typing import Final
 
-from miri_framework.reporting.lint_report import SubstanceDocument
+from miri_framework.reporting.substance_models import (
+    TARGET_DOCS_COVERAGE,
+    TARGET_EXAMPLE_COVERAGE,
+    SubstanceDocument,
+    symbols_to_reach,
+)
 
-from .substance_lenses import DocsLens, ExamplesLens, SurfaceLens
+from .substance_lenses import DocsLens, ExamplesLens, SurfaceLens, suggest_symbols
 
 #: Policy keys in policy/substance.yaml — one per situation.
 FIX_EXAMPLES_THIN: Final[str] = "examples_thin"
@@ -29,6 +34,7 @@ ORPHANED_CONTENT_POINTER: Final[str] = (
 )
 FIX_DOCS_NO_CODE: Final[str] = "docs_no_code"
 FIX_DOCS_NO_TEACHING_CODE: Final[str] = "docs_no_teaching_code"
+FIX_DOCS_NAME_TOO_LITTLE: Final[str] = "docs_name_too_little"
 DOCS_MENTION_FLOOR: Final[float] = 0.1
 #: Docs score split: mention coverage carries 0.6, per-teaching-file
 #: runnable code carries 0.4.
@@ -42,11 +48,6 @@ MODULES_NAMED: Final[int] = 4
 #: rather than a next step — the floors are provisional until T2
 #: calibration, and a number nobody can reach reads as noise.
 LONG_HAUL_EXAMPLES: Final[int] = 6
-#: Provisional targets each row is scored against (T2 calibration
-#: replaces them with committee numbers; until then they are printed
-#: on every row so the aim is explicit, not implied).
-TARGET_EXAMPLE_COVERAGE: Final[float] = 0.30
-TARGET_DOCS_COVERAGE: Final[float] = 0.30
 
 
 def examples_owed(examples: ExamplesLens, surface: SurfaceLens) -> int:
@@ -61,11 +62,7 @@ def examples_owed(examples: ExamplesLens, surface: SurfaceLens) -> int:
         nothing ships yet (something must be written before a median
         exists to divide by).
     """
-    owed = round(TARGET_EXAMPLE_COVERAGE * len(surface.names)) - examples.exercised
-    if owed <= 0:
-        return 0
-    density = examples.median_new()
-    return -(-owed // density) if density else 1
+    return examples.files_owed(surface)
 
 
 def examples_gap(examples: ExamplesLens, surface: SurfaceLens) -> str:
@@ -82,9 +79,9 @@ def examples_gap(examples: ExamplesLens, surface: SurfaceLens) -> str:
     Returns:
         One sentence stating the gap, the density, and the cost.
     """
-    total = len(surface.names)
-    owed = round(TARGET_EXAMPLE_COVERAGE * total) - examples.exercised
-    if owed <= 0:
+    total = surface.size
+    owed = examples.symbols_owed(surface)
+    if not owed:
         return ""
     density = examples.median_new()
     if not density:
@@ -92,7 +89,7 @@ def examples_gap(examples: ExamplesLens, surface: SurfaceLens) -> str:
             f"{examples.exercised} of {total} declared symbols covered; "
             f"the {TARGET_EXAMPLE_COVERAGE:.0%} target is {owed} more. "
         )
-    needed = -(-owed // density)
+    needed = examples.files_owed(surface)
     if needed > LONG_HAUL_EXAMPLES:
         return (
             f"{examples.exercised} of {total} declared symbols covered. "
@@ -124,15 +121,13 @@ def untouched_modules(examples: ExamplesLens, surface: SurfaceLens) -> str:
     Returns:
         One sentence naming the untouched subsystems, or "".
     """
-    untouched = [
-        (module, len(symbols))
-        for module, symbols in surface.by_module.items()
-        if not (symbols & examples.used)
-    ]
+    untouched = surface.untouched_modules(examples.used)
     if not untouched:
         return ""
-    ranked = sorted(untouched, key=lambda item: -item[1])[:MODULES_NAMED]
-    named = ", ".join(f"{module} ({count})" for module, count in ranked)
+    named = ", ".join(
+        f"{module} ({len(surface.by_module[module])})"
+        for module in untouched[:MODULES_NAMED]
+    )
     return f"No example touches these subsystems, symbol counts in brackets: {named}. "
 
 
@@ -145,10 +140,20 @@ def examples_row(
     executed: bool = False,
 ) -> SubstanceDocument:
     """The examples row: union coverage, orphaning noted, not hidden."""
-    total = len(surface.names)
-    coverage = examples.exercised / total if total else 0.0
+    total = surface.size
+    coverage = surface.share(examples.exercised)
+    owed = examples_owed(examples, surface)
+    if owed:
+        fix = fixes[FIX_EXAMPLES_THIN].format(
+            symbols=suggestions,
+            gap=examples_gap(examples, surface),
+            modules=untouched_modules(examples, surface),
+            package=package or "the import package",
+        )
+    else:
+        fix = ORPHANED_CONTENT_POINTER if examples.all_orphaned() else ""
     orphan_note = ""
-    if examples.orphaned and not examples.discoverable:
+    if examples.all_orphaned():
         orphan_note = (
             f" (ALL {len(examples.orphaned)} orphaned at install "
             "- see the layout row)"
@@ -164,7 +169,7 @@ def examples_row(
         target=(
             f"exercise ≥{TARGET_EXAMPLE_COVERAGE:.0%} of the "
             f"{surface.label} surface "
-            f"({round(TARGET_EXAMPLE_COVERAGE * total)} of {total} symbols) "
+            f"({symbols_to_reach(TARGET_EXAMPLE_COVERAGE, total)} of {total} symbols) "
             "— teaching value only; placement is the layout row's score"
         ),
         tool=(
@@ -177,26 +182,9 @@ def examples_row(
             else f"{examples.count} file(s){orphan_note} · exercises "
             f"{examples.exercised}/{total} {surface.label} symbols"
         ),
-        effort=(
-            0
-            if not total or coverage >= TARGET_EXAMPLE_COVERAGE
-            else examples_owed(examples, surface)
-        ),
+        effort=owed,
         effort_unit="example file(s) to write",
-        fix=(
-            ORPHANED_CONTENT_POINTER
-            if (not total or coverage >= TARGET_EXAMPLE_COVERAGE)
-            and examples.orphaned
-            and not examples.discoverable
-            else ""
-            if not total or coverage >= TARGET_EXAMPLE_COVERAGE
-            else fixes[FIX_EXAMPLES_THIN].format(
-                symbols=suggestions,
-                gap=examples_gap(examples, surface),
-                modules=untouched_modules(examples, surface),
-                package=package or "the import package",
-            )
-        ),
+        fix=fix,
         details=list(examples.details),
     )
 
@@ -215,26 +203,22 @@ def docs_row(
     had zero runnable code and 7% mention. The judgment is per
     teaching file now, and the direction names them.
     """
-    total = len(surface.names)
-    coverage = docs.mentioned / total if total else 0.0
-    if docs.teaching_without_code:
-        distinct: list[str] = []
-        for name in docs.teaching_without_code:
-            if name not in distinct:
-                distinct.append(name)
-        named = ", ".join(distinct[:TEACHING_FILES_NAMED])
-        overflow = len(distinct) - TEACHING_FILES_NAMED
+    total = surface.size
+    coverage = surface.share(docs.mentioned)
+    silent = docs.silent_files()
+    if silent:
+        named = ", ".join(silent[:TEACHING_FILES_NAMED])
+        overflow = len(silent) - TEACHING_FILES_NAMED
         if overflow > 0:
             named += f" (+{overflow} more)"
         # The cost, in the unit the maintainer spends: files to edit,
         # not symbols to chase. This is what makes the row comparable
         # with the examples row, where the unit is files to write.
-        cost = f"{len(distinct)} file(s) to edit"
-        blocks = docs.self_contained_blocks + docs.unbound_blocks
+        cost = f"{len(silent)} file(s) to edit"
         containment = ""
         if docs.unbound_blocks:
             containment = (
-                f"{docs.unbound_blocks} of {blocks} existing block(s) "
+                f"{docs.unbound_blocks} of {docs.code_blocks} existing block(s) "
                 "already assume a name the document never establishes, so "
                 "a reader cannot copy them as they stand. "
             )
@@ -247,18 +231,27 @@ def docs_row(
     elif docs.code_blocks == 0:
         fix = fixes[FIX_DOCS_NO_CODE]
     elif total and coverage < DOCS_MENTION_FLOOR:
-        fix = fixes[FIX_EXAMPLES_THIN].format(symbols=suggestions)
+        fix = fixes[FIX_DOCS_NAME_TOO_LITTLE].format(
+            mentioned=docs.mentioned,
+            total=total,
+            label=surface.label,
+            floor=f"{DOCS_MENTION_FLOOR:.0%}",
+            symbols=suggest_symbols(surface, docs.words),
+        )
     elif orphaned:
         fix = ORPHANED_CONTENT_POINTER
     else:
         fix = ""
+    # The layout row prices moving orphaned docs. Any other fix touches at
+    # least one file, and a row priced at nothing is left out of the work
+    # order.
+    effort = max(len(silent), 1) if fix and fix != ORPHANED_CONTENT_POINTER else 0
     return SubstanceDocument(
         name="docs/",
         present=docs.files > 0,
         score=round(
             DOCS_MENTION_WEIGHT * min(coverage / TARGET_DOCS_COVERAGE, 1.0)
-            + DOCS_TEACHING_WEIGHT
-            * (1.0 - (len(docs.teaching_without_code) / max(docs.teaching_total, 1))),
+            + DOCS_TEACHING_WEIGHT * docs.teaching_share(),
             2,
         )
         if docs.files
@@ -266,7 +259,7 @@ def docs_row(
         target=(
             f"mention ≥{TARGET_DOCS_COVERAGE:.0%} of the "
             f"{surface.label} surface "
-            f"({round(TARGET_DOCS_COVERAGE * total)} of {total}) AND "
+            f"({symbols_to_reach(TARGET_DOCS_COVERAGE, total)} of {total}) AND "
             "≥1 runnable block per teaching doc (60/40 split) — teaching "
             "value only; placement is the layout row's score"
         ),
@@ -279,8 +272,8 @@ def docs_row(
             if docs.files
             else "absent"
         ),
-        effort=len(set(docs.teaching_without_code)) if fix else 0,
-        effort_unit="doc file(s) to edit",
+        effort=effort,
+        effort_unit=("doc file(s) to edit" if docs.files else "doc file(s) to write"),
         fix=fix,
         details=list(docs.details),
     )

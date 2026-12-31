@@ -236,7 +236,7 @@ def _through_the_api(link: ReleaseLink, token: str) -> Lookup:
     if attached is None:
         why = NO_ASSET.format(tag=tag, owner=owner, repo=repo, asset=asset)
         return Lookup(Found.MISSING, why=why)
-    if not attached.url.startswith(GITHUB_API_ROOT):
+    if not attached.served_by_the_api():
         return Lookup(Found.UNKNOWN, why=_failure(attached.url, 0))
     content = http_fetch_bytes(attached.url, accept=OCTET_STREAM, bearer_token=token)
     if not content.ok():

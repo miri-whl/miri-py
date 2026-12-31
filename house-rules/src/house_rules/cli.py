@@ -57,8 +57,6 @@ from house_rules.constants import (
     EXIT_FAILED,
     EXIT_OK,
     GITIGNORE_FILE,
-    NO_CEILING_TEXT,
-    NOT_COUNTED_TEXT,
     REFACTOR_EXTRA,
     RULE_PAGE_COMMAND,
     SERENA_EXTRA,
@@ -400,8 +398,8 @@ def _row_cells(row: RuleRow) -> list[str]:
         row.rule.id,
         str(row.rule.origin),
         _ON if row.on else _OFF,
-        str(row.ceiling.count) if row.ceiling else NO_CEILING_TEXT,
-        NOT_COUNTED_TEXT if row.count is None else str(row.count),
+        row.ceiling_text,
+        row.count_text,
         str(row.rule.revision),
     ]
 

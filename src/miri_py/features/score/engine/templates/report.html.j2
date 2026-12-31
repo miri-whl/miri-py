@@ -297,10 +297,10 @@
         {{ report.scores.effective_denominator }}</li>
       {% endif %}
       {% for row in report.comparison.rows %}
-      <li class="{{ 'up' if row.after > row.before else 'down' }}">
-        {{ '▲' if row.after > row.before else '▼' }} {{ row.name }}:
-        {{ "n/a" if row.before < 0 else (row.before * 100) | round | int }} →
-        {{ "n/a" if row.after < 0 else (row.after * 100) | round | int }}</li>
+      <li class="{{ 'up' if row.rose() else 'down' }}">
+        {{ '▲' if row.rose() else '▼' }} {{ row.name }}:
+        {{ row.printed_before() }} →
+        {{ row.printed_after() }}</li>
       {% endfor %}
       {% if report.comparison.cleared %}
       <li class="up">no longer owed: {{ report.comparison.cleared | join(", ") }}</li>
@@ -502,9 +502,8 @@
   {% endif %}
 
   {% if report.scores.substance %}
-  {% set shipped = report.scores.substance.documents | selectattr("present") | list | length %}
   <h2>Substance — what the wheel teaches
-    <span class="sec-score">{{ shipped }}/{{ report.scores.substance.documents | length }}
+    <span class="sec-score">{{ report.scores.substance.shipped() }}/{{ report.scores.substance.documents | length }}
       artifacts shipped · report data, not score</span></h2>
   <div class="card" style="margin-bottom:8px">
     {% for bar in substance_bars %}
@@ -517,18 +516,10 @@
     </div>
     {% endfor %}
   </div>
-  {#- Blockers first, then cheapest. Sorting on effort alone put the one
-      runtime-breaking move last, behind optional metadata, because moving
-      files costs more than generating a document — and a document
-      generated into a detached directory is as unreachable as the old
-      one. Jinja's sort is stable, so sorting by effort and then by
-      blocking keeps cheapest-first within each group. -#}
-  {% set by_effort = report.scores.substance.documents | selectattr("fix") | selectattr("effort") | sort(attribute="effort") | list %}
-  {% set owed = by_effort | sort(attribute="blocking", reverse=true) | list %}
-  {% set blocked = by_effort | selectattr("blocking") | list %}
+  {%- set owed = report.scores.substance.work_order() %}
   {% if owed %}
   <div class="work-order">
-    <strong>Work order — {% if blocked %}blockers first, then cheapest{% else %}cheapest first{% endif %}</strong>
+    <strong>Work order — {{ report.scores.substance.work_order_rule() }}</strong>
     <ol>
       {% for row in owed %}
       <li>{% if row.blocking %}<strong>unblocks the rest —</strong> {% endif %}<code>{{ row.name }}</code> — {{ row.effort }} {{ row.effort_unit }}</li>
@@ -575,7 +566,7 @@
     {% for row in report.scores.substance.documents %}
     <tr>
       <td><code>{{ row.name }}</code></td>
-      <td>{{ "n/a" if row.score is none else (row.score * 100) | round | int }}</td>
+      <td>{{ row.printed_score() }}</td>
       <td>{{ row.measured }}{% if row.tool %} <span style="color:#999">({{ row.tool }})</span>{% endif %}{% for line in row.details %}<br/><span style="color:#777;font-size:8.5pt">{{ line }}</span>{% endfor %}</td>
       <td>{{ row.target }}</td>
       <td>{{ row.fix if row.fix else "nothing owed" }}</td>

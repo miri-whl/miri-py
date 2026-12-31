@@ -20,7 +20,7 @@ single implementation on its agreement with itself.
 from __future__ import annotations
 
 import pytest
-from tests.support.recorded_surface import RecordedSurface
+from tests.support.recorded_surface import RecordedDocument, RecordedSurface
 
 from miri_framework.consume import BriefBuilder
 from miri_framework.integration import (
@@ -104,6 +104,38 @@ class TestSilenceIsAbsence:
 
         assert response.is_silent()
         assert "findings" not in response.to_wire()
+
+    @pytest.mark.unit
+    @pytest.mark.conformance("MIRI-CONSUMER-050")
+    @pytest.mark.parametrize(
+        ("status", "silent"),
+        [("active", True), ("Active", True), ("EOL", False)],
+    )
+    def test_the_letter_case_of_a_status_is_not_a_finding(
+        self, status: str, silent: bool
+    ) -> None:
+        """A package that writes "Active" is as healthy as one that writes "active".
+
+        Args:
+            status: The support status the package ships.
+            silent: Whether the trigger has nothing to report.
+        """
+        surface = RecordedSurface("miri")
+        lifecycle = RecordedDocument(
+            outcome="served",
+            body={"purl": surface.recording.purl, "support": {"status": status}},
+        )
+        surface.recording = surface.recording.model_copy(
+            update={
+                "documents": {
+                    **surface.recording.documents,
+                    "lifecycle.json": lifecycle,
+                }
+            }
+        )
+        engine = TriggerEngine(builder=BriefBuilder(provider=surface))
+
+        assert engine.respond(event_for("greet_miri")).is_silent() is silent
 
     @pytest.mark.unit
     @pytest.mark.conformance("MIRI-CONSUMER-050")

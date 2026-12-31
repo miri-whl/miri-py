@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Iterable, Sequence
-from dataclasses import asdict, dataclass, replace
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
@@ -42,18 +42,11 @@ from house_rules.constants import (
 )
 from house_rules.scan import BareIgnore, Finding, ScanResult
 
-_GITHUB_DATA_ESCAPES: Final[tuple[tuple[str, str], ...]] = (
-    ("%", "%25"),
-    ("\r", "%0D"),
-    ("\n", "%0A"),
-)
-_GITHUB_PROPERTY_ESCAPES: Final[tuple[tuple[str, str], ...]] = (
-    *_GITHUB_DATA_ESCAPES,
-    (":", "%3A"),
-    (",", "%2C"),
-)
-_FAILING: Final[frozenset[Verdict]] = frozenset(
-    {Verdict.OVER, Verdict.NO_CEILING, Verdict.STALE}
+#: How a workflow command writes the characters that would end it.
+_ESCAPES: Final[Mapping[str, str]] = {"%": "%25", "\r": "%0D", "\n": "%0A"}
+_MESSAGE_ESCAPES: Final[dict[int, str]] = str.maketrans(dict(_ESCAPES))
+_PROPERTY_ESCAPES: Final[dict[int, str]] = str.maketrans(
+    {**_ESCAPES, ":": "%3A", ",": "%2C"}
 )
 
 
@@ -74,6 +67,116 @@ class RuleRow:
     count: int | None
     ceiling: Ceiling | None
     verdict: Verdict
+
+    @classmethod
+    def judged(cls, rule: Rule, count: int, ceiling: Ceiling | None) -> RuleRow:
+        """Judge one rule that is on.
+
+        Args:
+            rule: The rule.
+            count: Its findings that count.
+            ceiling: Its recorded ceiling, if any.
+
+        Returns:
+            Its standing.
+        """
+        if ceiling is None:
+            verdict = Verdict.NO_CEILING
+        elif ceiling.revision != rule.revision:
+            verdict = Verdict.STALE
+        else:
+            verdict = Verdict.OVER if count > ceiling.count else Verdict.WITHIN
+        return cls(rule, True, count, ceiling, verdict)
+
+    @property
+    def is_over(self) -> bool:
+        """Whether it found more than its ceiling allows.
+
+        Returns:
+            True when it did.
+        """
+        return self.verdict is Verdict.OVER
+
+    @property
+    def is_under(self) -> bool:
+        """Whether its count is below its ceiling, which can then be lowered.
+
+        Returns:
+            True when it is, and the rule passes.
+        """
+        if self.ceiling is None or self.count is None:
+            return False
+        return self.verdict is Verdict.WITHIN and self.count < self.ceiling.count
+
+    @property
+    def count_text(self) -> str:
+        """Its count, for a person.
+
+        Returns:
+            The number, or a word for a rule that is off.
+        """
+        return NOT_COUNTED_TEXT if self.count is None else str(self.count)
+
+    @property
+    def ceiling_text(self) -> str:
+        """Its ceiling, for a person.
+
+        Returns:
+            The number, or a word for a rule without one.
+        """
+        return str(self.ceiling.count) if self.ceiling else NO_CEILING_TEXT
+
+    def problem(self, version: str) -> str:
+        """Say why the rule fails the check.
+
+        Args:
+            version: The house-rules version.
+
+        Returns:
+            The message, naming the command that fixes it.
+        """
+        name = self.rule.id
+        fix = f"Run `{BASELINE_COMMAND} {name}` and commit the change in its own PR."
+        is_local = self.rule.origin is Origin.LOCAL
+        if self.is_over:
+            return (
+                f"{name}: {self.count_text} findings, above the ceiling of "
+                f"{self.ceiling_text}. Fix the new ones; the list is above. "
+                f"`{RULE_PAGE_COMMAND} {name}` says why the rule exists and how "
+                "to fix a finding."
+            )
+        if self.verdict is Verdict.STALE and self.ceiling is not None:
+            where = "here" if is_local else f"in house-rules {version}"
+            return (
+                f"{name} is at revision {self.rule.revision} {where}, and its "
+                f"ceiling was counted at revision {self.ceiling.revision}.\n{fix}"
+            )
+        if is_local:
+            return f"{name} is a local rule with no ceiling here.\n{fix}"
+        if name == COMPLEX_FUNCTION:
+            return f"{name} is on, and has no ceiling here.\n{fix}"
+        return f"{name} is new in house-rules {version} and has no ceiling here.\n{fix}"
+
+    def lower_note(self) -> str:
+        """Advise lowering a ceiling the count is under.
+
+        Returns:
+            The note.
+        """
+        return (
+            f"{self.rule.id}: {self.count_text} findings, under the ceiling of "
+            f"{self.ceiling_text}. Lower it: `{BASELINE_COMMAND} {self.rule.id}`."
+        )
+
+    def text(self) -> str:
+        """The rule's line in a report.
+
+        Returns:
+            Its id, count against ceiling, and verdict.
+        """
+        return (
+            f"{self.rule.id}: {self.count_text} of {self.ceiling_text} ({self.verdict})"
+        )
 
 
 @dataclass(frozen=True)
@@ -106,13 +209,40 @@ class Report:
     base: str | None = None
     new_findings: tuple[Finding, ...] = ()
 
+    @classmethod
+    def from_scan(
+        cls, result: ScanResult, rows: Sequence[RuleRow], notes: Iterable[str]
+    ) -> Report:
+        """Conclude from a scan and each rule's standing.
+
+        Args:
+            result: The scan.
+            rows: Each rule's standing.
+            notes: Advice that doesn't fail the check.
+
+        Returns:
+            The report.
+        """
+        version = package_version()
+        problems = tuple(row.problem(version) for row in rows if row.verdict.fails)
+        return cls(
+            version=version,
+            ok=not problems and not result.bare_ignores,
+            rules=tuple(rows),
+            findings=result.findings,
+            suppressed=result.suppressed,
+            bare_ignores=result.bare_ignores,
+            problems=problems,
+            notes=tuple(notes),
+        )
+
     def failing_findings(self) -> list[Finding]:
         """The findings of the rules above their ceilings.
 
         Returns:
             Those findings, in scan order.
         """
-        over = {row.rule.id for row in self.rules if row.verdict is Verdict.OVER}
+        over = {row.rule.id for row in self.rules if row.is_over}
         return [finding for finding in self.findings if finding.rule_id in over]
 
     def shown_findings(self) -> list[Finding]:
@@ -160,29 +290,8 @@ def rule_rows(
         if rule.id in rule_set.off:
             rows.append(RuleRow(rule, False, None, ceiling, Verdict.OFF))
             continue
-        count = counts[rule.id]
-        rows.append(RuleRow(rule, True, count, ceiling, _verdict(rule, count, ceiling)))
+        rows.append(RuleRow.judged(rule, counts[rule.id], ceiling))
     return rows
-
-
-def _verdict(rule: Rule, count: int, ceiling: Ceiling | None) -> Verdict:
-    """Judge one rule that is on.
-
-    Args:
-        rule: The rule.
-        count: Its findings that count.
-        ceiling: Its recorded ceiling, if any.
-
-    Returns:
-        The verdict.
-    """
-    if ceiling is None:
-        return Verdict.NO_CEILING
-    if ceiling.revision != rule.revision:
-        return Verdict.STALE
-    if count > ceiling.count:
-        return Verdict.OVER
-    return Verdict.WITHIN
 
 
 def evaluate(settings: Settings, rule_set: RuleSet, result: ScanResult) -> Report:
@@ -196,77 +305,15 @@ def evaluate(settings: Settings, rule_set: RuleSet, result: ScanResult) -> Repor
     Returns:
         The report.
     """
-    version = package_version()
     rows = rule_rows(settings, rule_set, result.counts())
-    problems = [_problem(row, version) for row in rows if row.verdict in _FAILING]
-    notes = [_lower_note(row) for row in rows if _is_under(row)]
+    notes = [row.lower_note() for row in rows if row.is_under]
     known = {rule.id for rule in rule_set.rules}
     notes += _stale_keys(ConfigKey.CEILINGS, settings.ceilings, known)
     notes += _stale_keys(ConfigKey.EXEMPT, settings.exempt, known)
     notes += [
         _leftover_note(settings.root, path) for path in leftover_files(settings.root)
     ]
-    return Report(
-        version=version,
-        ok=not problems and not result.bare_ignores,
-        rules=tuple(rows),
-        findings=result.findings,
-        suppressed=result.suppressed,
-        bare_ignores=result.bare_ignores,
-        problems=tuple(problems),
-        notes=tuple(notes),
-    )
-
-
-def _is_under(row: RuleRow) -> bool:
-    """Whether a passing rule's count is below its ceiling.
-
-    Args:
-        row: The rule's standing.
-
-    Returns:
-        True when the ceiling can be lowered.
-    """
-    return (
-        row.verdict is Verdict.WITHIN
-        and row.ceiling is not None
-        and row.count is not None
-        and row.count < row.ceiling.count
-    )
-
-
-def _problem(row: RuleRow, version: str) -> str:
-    """Say why a rule fails the check.
-
-    Args:
-        row: The failing rule's standing.
-        version: The house-rules version.
-
-    Returns:
-        The message, naming the command that fixes it.
-    """
-    rule_id = row.rule.id
-    fix = f"Run `{BASELINE_COMMAND} {rule_id}` and commit the change in its own PR."
-    if row.verdict is Verdict.OVER and row.ceiling is not None:
-        return (
-            f"{rule_id}: {row.count} findings, above the ceiling of "
-            f"{row.ceiling.count}. Fix the new ones; the list is above. "
-            f"`{RULE_PAGE_COMMAND} {rule_id}` says why the rule exists and how "
-            "to fix a finding."
-        )
-    if row.verdict is Verdict.STALE and row.ceiling is not None:
-        where = (
-            "here" if row.rule.origin is Origin.LOCAL else f"in house-rules {version}"
-        )
-        return (
-            f"{rule_id} is at revision {row.rule.revision} {where}, and its "
-            f"ceiling was counted at revision {row.ceiling.revision}.\n{fix}"
-        )
-    if row.rule.origin is Origin.LOCAL:
-        return f"{rule_id} is a local rule with no ceiling here.\n{fix}"
-    if rule_id == COMPLEX_FUNCTION:
-        return f"{rule_id} is on, and has no ceiling here.\n{fix}"
-    return f"{rule_id} is new in house-rules {version} and has no ceiling here.\n{fix}"
+    return Report.from_scan(result, rows, notes)
 
 
 def bare_problem(ignore: BareIgnore) -> str:
@@ -281,22 +328,6 @@ def bare_problem(ignore: BareIgnore) -> str:
     return (
         f"{ignore.path}:{ignore.line}: `# {IGNORE_TOKEN}` names no rule, so it "
         f"hides every rule on its line. Name one: `# {IGNORE_TOKEN}: <id>`."
-    )
-
-
-def _lower_note(row: RuleRow) -> str:
-    """Advise lowering a ceiling the count is under.
-
-    Args:
-        row: The rule's standing.
-
-    Returns:
-        The note.
-    """
-    ceiling = row.ceiling.count if row.ceiling else 0
-    return (
-        f"{row.rule.id}: {row.count} findings, under the ceiling of {ceiling}. "
-        f"Lower it: `{BASELINE_COMMAND} {row.rule.id}`."
     )
 
 
@@ -349,7 +380,7 @@ def render_text(report: Report, *, every: bool = False) -> str:
     total = len(report.rules)
     noun = "rule" if total == 1 else "rules"
     lines = [f"house-rules {report.version}: {total} {noun}, {on} on"]
-    lines += [f"  {_row_text(row)}" for row in report.rules]
+    lines += [f"  {row.text()}" for row in report.rules]
     lines += _every_text(report) if every else _shown_text(report)
     if report.suppressed:
         lines.append("Under an ignore comment (listed, not counted):")
@@ -401,20 +432,6 @@ def _shown_text(report: Report) -> list[str]:
     return []
 
 
-def _row_text(row: RuleRow) -> str:
-    """One rule's line in a report.
-
-    Args:
-        row: The rule's standing.
-
-    Returns:
-        Its id, count against ceiling, and verdict.
-    """
-    ceiling = str(row.ceiling.count) if row.ceiling else NO_CEILING_TEXT
-    count = NOT_COUNTED_TEXT if row.count is None else str(row.count)
-    return f"{row.rule.id}: {count} of {ceiling} ({row.verdict})"
-
-
 def _finding_text(finding: Finding) -> str:
     """One finding's line.
 
@@ -442,90 +459,83 @@ def render_github(report: Report, *, every: bool = False) -> str:
         The annotations, each shown finding of a failing rule and each bare
         comment marked on its line, followed by the text report.
     """
-    error, notice = AnnotationLevel.ERROR, AnnotationLevel.NOTICE
-    lines = [
-        _annotation(
-            error,
-            f"{ANNOTATION_TITLE} {finding.rule_id}",
-            finding.message,
-            _location(finding.path, finding.line, finding.column, finding.end_line),
-        )
-        for finding in report.shown_findings()
-    ]
-    lines += [
-        _annotation(
-            error,
-            ANNOTATION_TITLE,
-            bare_problem(ignore),
-            _location(ignore.path, ignore.line),
-        )
-        for ignore in report.bare_ignores
-    ]
-    lines += [_annotation(error, ANNOTATION_TITLE, p, ()) for p in report.problems]
-    lines += [_annotation(notice, ANNOTATION_TITLE, n, ()) for n in report.notes]
+    marks = [_Annotation.from_finding(finding) for finding in report.shown_findings()]
+    marks += [_Annotation.from_ignore(ignore) for ignore in report.bare_ignores]
+    marks += [_Annotation(problem) for problem in report.problems]
+    marks += [_Annotation(note, AnnotationLevel.NOTICE) for note in report.notes]
+    lines = [mark.command() for mark in marks]
     lines.append(render_text(report, every=every))
     return "\n".join(lines)
 
 
-def _location(
-    path: str, line: int, column: int | None = None, end_line: int | None = None
-) -> tuple[tuple[str, str], ...]:
-    """The location properties of an annotation.
+@dataclass(frozen=True)
+class _Annotation:
+    """A message GitHub Actions shows on a pull request.
 
-    Args:
-        path: The file.
-        line: The first line.
-        column: The first column, if known.
-        end_line: The last line, if known.
-
-    Returns:
-        The `file`, `line`, `col` and `endLine` properties that apply.
+    Attributes:
+        message: The text.
+        level: How serious it is.
+        title: What stands above the text.
+        where: The place it marks, by property; empty for the whole check.
     """
-    pairs = [(AnnotationKey.FILE, path), (AnnotationKey.LINE, str(line))]
-    if column is not None:
-        pairs.append((AnnotationKey.COLUMN, str(column)))
-    if end_line is not None:
-        pairs.append((AnnotationKey.END_LINE, str(end_line)))
-    return tuple((str(key), value) for key, value in pairs)
 
+    message: str
+    level: AnnotationLevel = AnnotationLevel.ERROR
+    title: str = ANNOTATION_TITLE
+    where: Mapping[AnnotationKey, str] = field(default_factory=dict)
 
-def _annotation(
-    level: AnnotationLevel,
-    title: str,
-    message: str,
-    where: Sequence[tuple[str, str]],
-) -> str:
-    """Write one GitHub Actions workflow command.
+    @classmethod
+    def from_finding(cls, finding: Finding) -> _Annotation:
+        """Mark a finding on its lines.
 
-    Args:
-        level: The annotation's level.
-        title: The annotation's title.
-        message: Its text.
-        where: Its location properties.
+        Args:
+            finding: The finding.
 
-    Returns:
-        The command line.
-    """
-    properties = [*where, (str(AnnotationKey.TITLE), title)]
-    written = ",".join(
-        f"{key}={_escape(value, _GITHUB_PROPERTY_ESCAPES)}" for key, value in properties
-    )
-    return f"::{level} {written}::{_escape(message, _GITHUB_DATA_ESCAPES)}"
+        Returns:
+            Its annotation.
+        """
+        return cls(
+            finding.message,
+            title=f"{ANNOTATION_TITLE} {finding.rule_id}",
+            where={
+                AnnotationKey.FILE: finding.path,
+                AnnotationKey.LINE: str(finding.line),
+                AnnotationKey.COLUMN: str(finding.column),
+                AnnotationKey.END_LINE: str(finding.end_line),
+            },
+        )
 
+    @classmethod
+    def from_ignore(cls, ignore: BareIgnore) -> _Annotation:
+        """Mark an ignore comment that names no rule.
 
-def _escape(text: str, escapes: Sequence[tuple[str, str]]) -> str:
-    """Escape text for a workflow command.
+        Args:
+            ignore: The comment.
 
-    Args:
-        text: The text.
-        escapes: The replacements, `%` first.
+        Returns:
+            Its annotation.
+        """
+        return cls(
+            bare_problem(ignore),
+            where={
+                AnnotationKey.FILE: ignore.path,
+                AnnotationKey.LINE: str(ignore.line),
+            },
+        )
 
-    Returns:
-        The escaped text.
-    """
-    for raw, escaped in escapes:
-        text = text.replace(raw, escaped)
-    return text
+    def command(self) -> str:
+        """The workflow command that shows it.
+
+        Returns:
+            One line, with the characters that would end it escaped.
+        """
+        properties = {**self.where, AnnotationKey.TITLE: self.title}
+        written = ",".join(
+            f"{key}={value.translate(_PROPERTY_ESCAPES)}"
+            for key, value in properties.items()
+        )
+        text = self.message.translate(_MESSAGE_ESCAPES)
+        return f"::{self.level} {written}::{text}"
 
 
 def render_json(report: Report) -> str:

@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from miri_framework.constants import DISTRIBUTION_PRIVATE
 from miri_framework.documents import ShippedIdentity
 from miri_framework.engine.policy import get_policy
 from miri_framework.engine.runner import LinterCapabilities
@@ -34,7 +35,6 @@ from miri_py.features.score.engine import (
     get_registry,
 )
 from miri_py.features.score.engine.context import WheelContext
-from miri_py.features.score.engine.implementations._shared import DISTRIBUTION_PRIVATE
 from miri_py.features.score.engine.implementations.history import _absent_prior_release
 from miri_py.features.score.engine.implementations.network import (
     check_publish_attestations,

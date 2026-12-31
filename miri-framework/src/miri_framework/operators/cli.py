@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict
 from ..engine.findings import CheckOutcome, SkipReason, Violation
 from ..engine.models import CheckDefinition
 from ..json_types import JsonObject, JsonValue
+from .cli_subject import EXIT_USAGE as EXIT_USAGE
 from .cli_subject import CliSubject, CommandSelector, Ran
 from .expectations import (
     OP_EQ,
@@ -48,9 +49,6 @@ DECLARED_CODES_TOKEN: Final[str] = "{declared_codes}"
 DESCRIBE_FIELD: Final[re.Pattern[str]] = re.compile(r"\{describe:([A-Za-z0-9_.]+)\}")
 #: How many invocations of one rule run at once.
 PARALLEL_RUNS: Final[int] = 8
-#: The exit status of a usage error, which is how a CLI refuses an
-#: invocation its parser doesn't accept.
-EXIT_USAGE: Final[int] = 2
 
 ERROR_NO_SUBJECT: Final[str] = (
     "no subject configured for this family - miri.yaml must declare "
@@ -365,7 +363,7 @@ def _run_case(
     except subprocess.TimeoutExpired as error:
         message = f"subject did not answer: {error}"
         return Judged([Violation.for_check(definition, message, location=location)])
-    refused = ran.returncode == EXIT_USAGE and case.expect.is_success()
+    refused = ran.refused() and case.expect.is_success()
     if refused and case.command:
         return unreached(ERROR_REFUSED.format(command=case.command))
     return Judged(_judge(definition, ran, case.expect, location))

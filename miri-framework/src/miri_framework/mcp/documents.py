@@ -309,6 +309,14 @@ class _GraphEdge(BaseModel):
     source: str = Field(default="", alias="from")
     target: str = Field(default="", alias="to")
 
+    def is_complete(self) -> bool:
+        """Whether the edge names both of its ends.
+
+        Returns:
+            False when the publisher left either end out or empty.
+        """
+        return bool(self.source and self.target)
+
     def connects(self, reached: frozenset[str]) -> bool:
         """Whether both ends of this edge are inside a neighbourhood.
 
@@ -509,7 +517,7 @@ class _ApiGraphSlice(BaseModel):
         """
         neighbours: dict[str, list[str]] = {}
         for edge in self.typed_edges():
-            if not edge.source or not edge.target:
+            if not edge.is_complete():
                 continue
             neighbours.setdefault(edge.source, []).append(edge.target)
             neighbours.setdefault(edge.target, []).append(edge.source)

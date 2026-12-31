@@ -188,9 +188,8 @@ def _show_failure(console: Console, documents: DocumentsOnDisk) -> None:
         documents: What the run wrote and what it did not.
     """
     console.print(_results_table(documents))
-    total = len(documents.written) + len(documents.failed)
     console.print(
-        f"\n[yellow]⚠ {len(documents.written)}/{total} metadata files "
+        f"\n[yellow]⚠ {len(documents.written)}/{documents.total()} metadata files "
         "generated[/yellow]"
     )
     # Not the next steps: "commit" and "build" after a failure would ship

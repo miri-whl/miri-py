@@ -18,19 +18,16 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..constants import SeverityTally
 from ..json_types import JsonObject
 from .models import CHECK_ID_PATTERN, CheckDefinition, Severity, Tier
+from .skips import INCOMPARABLE_TEXT as INCOMPARABLE_TEXT
+from .skips import NOT_APPLICABLE_TEXT as NOT_APPLICABLE_TEXT
+from .skips import NOT_ASSESSED_TEXT as NOT_ASSESSED_TEXT
+from .skips import NOT_IMPLEMENTED_TEXT as NOT_IMPLEMENTED_TEXT
+from .skips import SkipReason as SkipReason
 
-# How a skipped check reads in a report.
+# What an outcome that contradicts itself is refused with.
 SKIP_NEEDS_REASON: Final[str] = (
     "a skipped outcome must name its skip_reason: the reason decides "
     "whether the check forfeits its weight"
-)
-NOT_APPLICABLE_TEXT: Final[str] = "not applicable"
-NOT_ASSESSED_TEXT: Final[str] = "not assessed"
-NOT_IMPLEMENTED_TEXT: Final[str] = (
-    "not assessed — this linter implements no check for it"
-)
-INCOMPARABLE_TEXT: Final[str] = (
-    "not assessed — what was supplied could not answer the comparison"
 )
 #: `not_implemented` is the one skip the artifact cannot answer for, so
 #: the report must name what WE lack (schema: "a missing operator class,
@@ -52,111 +49,6 @@ EXCLUSION_ONLY_FOR_CONDITION: Final[str] = (
     "an exclusion reason says why a condition does not apply, so it belongs "
     "only on a condition_not_applicable outcome"
 )
-
-
-class SkipReason(str, Enum):
-    """Why a check did not execute, with its conformance-scoring treatment.
-
-    An EXCLUSION (`condition_not_applicable`) leaves both sums: the weight
-    enters neither `earned` nor `effective_denominator`, so the score reads
-    as though the check did not exist. A FORFEIT (the capability reasons,
-    and `not_implemented`) leaves the denominator in place and earns
-    nothing, which is what makes a forfeited MUST `undetermined`.
-
-    This said excluded checks "score their full weight automatically",
-    which describes a different model and an inflating one: adding weight
-    to both sums moves the ratio toward 100, where removing it from both
-    is neutral. `ConformanceScore` has always done the latter, and a
-    measured run confirms it — 100 total, 28 excluded, 16 forfeited, and
-    an `effective_denominator` of exactly 56. The sentence was read as
-    normative in an exchange with the standard body and produced a false
-    report of credited weight, so it is corrected rather than deleted.
-    """
-
-    CONDITION_NOT_APPLICABLE = "condition_not_applicable"
-    PREVIOUS_RELEASE_UNAVAILABLE = "previous_release_unavailable"
-    #: A FORFEIT, added at 0.8.0: the inputs a comparison needed were
-    #: SUPPLIED and could not support it, which is not the same as
-    #: their being unavailable. A pre-Miri predecessor carrying no
-    #: metadata, or an empty delta measured over an index whose
-    #: collisions make it meaningless (MIRI-PY-043). We asked for it
-    #: because we were emitting PREVIOUS_RELEASE_UNAVAILABLE knowingly
-    #: for want of a right answer, and that states something false: the
-    #: release was supplied and was readable.
-    COMPARISON_NOT_POSSIBLE = "comparison_not_possible"
-    NETWORK_UNAVAILABLE = "network_unavailable"
-    EXECUTION_DISABLED = "execution_disabled"
-    #: An implementation-COVERAGE forfeit: this linter ships no
-    #: verification for the check. Distinct in kind from the three
-    #: capability forfeits above, which describe the RUN — no flag
-    #: recovers this one, and the engine reported it as
-    #: EXECUTION_DISABLED, so a reader was told to "re-run with
-    #: --execute" for a check no amount of re-running would assess. The
-    #: wire has permitted this value all along; we simply never sent it.
-    NOT_IMPLEMENTED = "not_implemented"
-
-    @property
-    def forfeits_weight(self) -> bool:
-        """Whether the check's weight is lost from the conformance score.
-
-        Returns:
-            True for every reason except condition_not_applicable, which
-            scores full weight per the checklist.
-        """
-        return self is not SkipReason.CONDITION_NOT_APPLICABLE
-
-    def describe(self) -> str:
-        """Why the check did not run, for a person reading a report.
-
-        Two renderers said this differently about the same outcome. The
-        PDF said "not applicable" and "not assessed — re-run with
-        --network"; the terminal table printed the enum value with its
-        underscores swapped for spaces, giving "condition not
-        applicable" and "network" — the raw vocabulary, and no mention
-        of the flag that would answer it. The reason knows.
-
-        Returns:
-            "not applicable" when the check had nothing to examine, and
-            otherwise what to re-run with.
-        """
-        if self is SkipReason.CONDITION_NOT_APPLICABLE:
-            return NOT_APPLICABLE_TEXT
-        if self is SkipReason.COMPARISON_NOT_POSSIBLE:
-            # No flag recovers this one either, and for the opposite
-            # reason to NOT_IMPLEMENTED: the inputs arrived, and they
-            # cannot settle the question. Re-running with more of them
-            # changes nothing.
-            return INCOMPARABLE_TEXT
-        if self is SkipReason.NOT_IMPLEMENTED:
-            # Says whose gap it is. Every other reason describes the run
-            # or the artifact; this one describes us, and a reader who
-            # cannot tell the difference will go looking for a flag.
-            return NOT_IMPLEMENTED_TEXT
-        flag = self.recovery_flag
-        if flag:
-            return f"{NOT_ASSESSED_TEXT} — re-run with {flag}"
-        return self.name.lower().replace("_", " ")
-
-    @property
-    def recovery_flag(self) -> str:
-        """The `miri score` flag that would let the check run.
-
-        The PDF renderer held this as an `ENVIRONMENTAL_SKIP_FLAGS`
-        dict keyed by the reason's wire string, so a renamed reason
-        would have dropped its flag and rendered the raw reason with
-        its underscores swapped for spaces.
-
-        Returns:
-            The flag, or "" for a reason no flag recovers — a check
-            whose trigger is simply absent has nothing to enable.
-        """
-        if self is SkipReason.NETWORK_UNAVAILABLE:
-            return "--network"
-        if self is SkipReason.EXECUTION_DISABLED:
-            return "--execute"
-        if self is SkipReason.PREVIOUS_RELEASE_UNAVAILABLE:
-            return "--previous-release"
-        return ""
 
 
 def summarise(messages: Sequence[str]) -> str:
@@ -368,6 +260,56 @@ class CheckOutcome(BaseModel):
             return ScoreDisposition.FORFEITED
         return ScoreDisposition.EXCLUDED
 
+    def is_excluded(self) -> bool:
+        """Whether the check's condition did not apply to the artifact.
+
+        Returns:
+            True when the obligation never existed, so no score counts it.
+        """
+        return self.disposition() is ScoreDisposition.EXCLUDED
+
+    def is_forfeited(self) -> bool:
+        """Whether an obligation existed and went unchecked.
+
+        Returns:
+            True when something the run or this linter lacks kept the
+            check from being assessed.
+        """
+        return self.disposition() is ScoreDisposition.FORFEITED
+
+    def is_unimplemented(self) -> bool:
+        """Whether this linter ships no verification for the check.
+
+        Returns:
+            True for the one skip that carries a `blocker`.
+        """
+        return self.skip_reason is SkipReason.NOT_IMPLEMENTED
+
+    def earned_weight(self, weight: int) -> float:
+        """The points this outcome puts in the score's numerator.
+
+        Tiered checks (check-v3) report what fraction of the weight was
+        earned; every other outcome carries 1.0, so nothing changes.
+
+        Args:
+            weight: The check's conformance weight.
+
+        Returns:
+            The earned part of the weight; 0 unless the check passed.
+        """
+        return weight * self.earned_share if self.is_passed() else 0.0
+
+    def assessable_weight(self, weight: int) -> float:
+        """The points this outcome puts in the score's denominator.
+
+        Args:
+            weight: The check's conformance weight.
+
+        Returns:
+            The part of the weight this run could judge; 0 for a skip.
+        """
+        return 0.0 if self.is_skipped() else weight * self.assessable_share
+
     def detail(self) -> str:
         """One line explaining this outcome, for a reader.
 
@@ -422,7 +364,7 @@ class CheckOutcome(BaseModel):
         """
         if self.is_skipped() and self.skip_reason is None:
             raise ValueError(SKIP_NEEDS_REASON)
-        unimplemented = self.skip_reason is SkipReason.NOT_IMPLEMENTED
+        unimplemented = self.is_unimplemented()
         if unimplemented and not self.blocker:
             raise ValueError(BLOCKER_REQUIRED)
         if self.blocker and not unimplemented:

@@ -20,7 +20,6 @@ import io
 import pytest
 from rich.console import Console
 
-from miri_framework.consume.brief.builder import _settled
 from miri_framework.consume.models import ConsumptionBrief, SymbolFinding
 from miri_framework.consume.vocabulary import SymbolStatus
 from miri_py.features.consume.cli.render import render_brief
@@ -156,51 +155,45 @@ class TestTheStepDetailSaysWhatItEstablished:
 
     def test_a_member_lookup_reports_what_was_found(self) -> None:
         """Not the evidence value, which says nothing useful here."""
-        settled = _settled(
-            SymbolFinding(
-                name="create_tenant_alert",
-                evidence="not-in-source",
-                member_owners=(
-                    "AlertResource.create_tenant_alert",
-                    "TypedAlertResource.create_tenant_alert",
-                ),
-            )
-        )
+        settled = SymbolFinding(
+            name="create_tenant_alert",
+            evidence="not-in-source",
+            member_owners=(
+                "AlertResource.create_tenant_alert",
+                "TypedAlertResource.create_tenant_alert",
+            ),
+        ).established()
 
         assert settled == "no module-level definition; declared on 2 classes"
 
     def test_one_owner_is_not_pluralised(self) -> None:
         """A line that says "1 classes" reads as generated."""
-        settled = _settled(
-            SymbolFinding(
-                name="only_here",
-                evidence="not-in-source",
-                member_owners=("Holder.only_here",),
-            )
-        )
+        settled = SymbolFinding(
+            name="only_here",
+            evidence="not-in-source",
+            member_owners=("Holder.only_here",),
+        ).established()
 
         assert settled == "no module-level definition; declared on 1 class"
 
     def test_near_matches_are_reported_as_such(self) -> None:
         """A query that found nothing, with somewhere to go next."""
-        settled = _settled(
-            SymbolFinding(
-                name="tenant alert",
-                evidence="not-in-source",
-                near_matches=("AlertResource.create_tenant_alert",),
-            )
-        )
+        settled = SymbolFinding(
+            name="tenant alert",
+            evidence="not-in-source",
+            near_matches=("AlertResource.create_tenant_alert",),
+        ).established()
 
         assert "near matches offered" in settled
 
     def test_a_plain_miss_still_reports_its_evidence(self) -> None:
         """Nothing was established, so the evidence is what there is."""
-        settled = _settled(SymbolFinding(name="absent", evidence="not-in-source"))
+        settled = SymbolFinding(name="absent", evidence="not-in-source").established()
 
         assert settled == "not-in-source"
 
     def test_a_found_symbol_reports_its_evidence(self) -> None:
         """The ordinary path is untouched."""
-        settled = _settled(SymbolFinding(name="Greeter", evidence="static-source"))
+        settled = SymbolFinding(name="Greeter", evidence="static-source").established()
 
         assert settled == "static-source"

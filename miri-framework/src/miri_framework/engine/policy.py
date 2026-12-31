@@ -123,6 +123,19 @@ class DeclaredExclusion(BaseModel):
         declared = Foreign.read(document)
         return declared is not None and declared.written(self.field) == self.equals
 
+    def excludes(self, check_id: str, context: ArtifactContext) -> bool:
+        """Whether this declaration takes one check out of scope here.
+
+        Args:
+            check_id: The check about to run.
+            context: The artifact.
+
+        Returns:
+            True when the check is listed and the artifact makes the
+            declaration.
+        """
+        return check_id in self.checks and self.applies(context)
+
 
 class CheckPolicy(BaseModel):
     """What miri-py decides about the committee's checks.
@@ -173,9 +186,42 @@ class CheckPolicy(BaseModel):
             The reason, or an empty string when nothing excludes it.
         """
         for exclusion in self.declared_exclusions:
-            if check_id in exclusion.checks and exclusion.applies(context):
+            if exclusion.excludes(check_id, context):
                 return exclusion.reason
         return ""
+
+    def is_core(self, check_id: str) -> bool:
+        """Whether a check belongs to the ``core`` conformance profile.
+
+        Args:
+            check_id: The check.
+
+        Returns:
+            True when the profile lists it.
+        """
+        return check_id in self.core_profile
+
+    def has_offline_fallback(self, check_id: str) -> bool:
+        """Whether a check runs even when a capability it needs is missing.
+
+        Args:
+            check_id: The check.
+
+        Returns:
+            True when the standard says what such a run must do.
+        """
+        return check_id in self.offline_fallbacks
+
+    def judges_metadata(self, check_id: str) -> bool:
+        """Whether regenerating the metadata is what clears a check.
+
+        Args:
+            check_id: The check.
+
+        Returns:
+            True when its failure means the metadata artifacts are missing.
+        """
+        return check_id in self.metadata_artifact_checks
 
     def cascade_root(self, check_id: str, failed_ids: frozenset[str]) -> str:
         """The furthest failed prerequisite a failed check traces to.

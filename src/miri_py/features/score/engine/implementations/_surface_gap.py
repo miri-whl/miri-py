@@ -23,7 +23,7 @@ from typing import Final
 
 from miri_framework.documents import ShippedManifest
 
-from .....constants.metadata import KEY_METHOD_PATTERN, SurfaceCoverage
+from .....constants.metadata import KEY_METHOD_PATTERN
 from ..context import WheelContext
 from ..findings import Violation
 from ..models import CheckDefinition
@@ -115,23 +115,6 @@ def console_script_targets(context: WheelContext) -> frozenset[tuple[str, str]]:
     return frozenset(targets)
 
 
-def _excluded_patterns(manifest: ShippedManifest) -> tuple[str, ...]:
-    """The exclude patterns of a declared narrower surface.
-
-    Args:
-        manifest: The wheel's sdk-manifest.
-
-    Returns:
-        The patterns; empty unless `surface_coverage` is `declared`. An
-        absent `surface_coverage` means `complete`, so every manifest
-        written before 0.8.0 keeps its meaning.
-    """
-    scope = manifest.surface_scope
-    if manifest.surface_coverage != SurfaceCoverage.DECLARED or scope is None:
-        return ()
-    return scope.exclude
-
-
 def _excluded(
     definition: PublicDefinition, root: str, patterns: tuple[str, ...]
 ) -> bool:
@@ -201,7 +184,7 @@ def undescribed_definitions(
     root = context.described_package_root
     package = root.rstrip("/")
     reachable = manifest.addressable_names()
-    patterns = _excluded_patterns(manifest)
+    patterns = manifest.excluded_patterns()
     scripts = console_script_targets(context)
     missing: list[PublicDefinition] = []
     for definition in context.public_surface.definitions:

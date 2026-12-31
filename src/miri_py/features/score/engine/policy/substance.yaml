@@ -68,6 +68,11 @@ docs_no_teaching_code: >-
   AND refuses one that uses a declared symbol no block imports, so a
   block must bring in what it calls. {containment}Cover first:
   {symbols}
+docs_name_too_little: >-
+  the docs name {mentioned} of {total} {label} symbols, under the {floor}
+  floor. Cover more of the package in the pages it already ships: say
+  what each symbol is for and show the call, in a block that imports what
+  it uses (MIRI-PY-037). Cover first: {symbols}
 docstrings_thin: >-
   document the public surface in-source - purpose text is what agents
   read before signatures (interrogate-class lens; MIRI-PY-036 verifies

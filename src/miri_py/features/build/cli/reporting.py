@@ -14,7 +14,6 @@ markup on stdout.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Final
 
 from rich.console import Console
 from rich.panel import Panel
@@ -25,10 +24,6 @@ from miri_framework.cli.output import emit_success
 from ....core.pyproject import PyprojectDocument
 from ....core.wheel_path import names_a_wheel
 from ..service import BuildPayload, BuildPlan
-
-#: What `[tool.miri.lifecycle] distribution` says when the artifact is
-#: not published to a public index.
-PRIVATE_DISTRIBUTION: Final[str] = "private"
 
 
 def _declares_private(plan: BuildPlan) -> bool:
@@ -56,17 +51,7 @@ def _declares_private(plan: BuildPlan) -> bool:
         either statement.
     """
     document = PyprojectDocument.read(Path(plan.project_path))
-    if document is None:
-        return False
-    if any(
-        table is not None and table.forbids_upload()
-        for table in (document.project, document.poetry)
-    ):
-        return True
-    if document.miri is None:
-        return False
-    lifecycle = document.miri.lifecycle
-    return bool(lifecycle and lifecycle.distribution == PRIVATE_DISTRIBUTION)
+    return document is not None and document.forbids_upload()
 
 
 def _report_build_configuration(

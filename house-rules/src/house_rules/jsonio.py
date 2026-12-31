@@ -1,16 +1,25 @@
 """JSON at the edges: frozen dataclasses out, and one typed reader in.
 
-The tools that talk to another program (`house_rules.refactor` and
-`house_rules.serena`) write their messages with `encode` and read the answers
-through `Node`, so no other module handles a raw JSON value.
+A message to another program is a `Message`, which writes itself. Everything
+read, from ast-grep's matches to a repo's settings, comes in through `Node`, so
+no other module handles a raw JSON value.
 """
 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, fields, is_dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, fields
+from typing import TypeAlias
 
 from house_rules.constants import TEXT_ENCODING
+
+#: A JSON value, as the `json` and `tomllib` modules return it.
+JsonValue: TypeAlias = (
+    "str | int | float | bool | None | list[JsonValue] | dict[str, JsonValue]"
+)
+#: A JSON object.
+JsonObject: TypeAlias = dict[str, JsonValue]
 
 
 class ToolError(Exception):
@@ -25,7 +34,7 @@ class Node:
         value: The parsed JSON.
     """
 
-    value: object = None
+    value: JsonValue = None
 
     @property
     def is_empty(self) -> bool:
@@ -35,6 +44,46 @@ class Node:
             True when the value is None.
         """
         return self.value is None
+
+    @property
+    def is_object(self) -> bool:
+        """Whether it holds named fields.
+
+        Returns:
+            True for an object, an empty one included.
+        """
+        return isinstance(self.value, dict)
+
+    @property
+    def is_list(self) -> bool:
+        """Whether it holds items.
+
+        Returns:
+            True for a list, an empty one included.
+        """
+        return isinstance(self.value, list)
+
+    @property
+    def is_text(self) -> bool:
+        """Whether it is a string.
+
+        Returns:
+            True for a string, an empty one included.
+        """
+        return isinstance(self.value, str)
+
+    @property
+    def is_count(self) -> bool:
+        """Whether it is a whole number of zero or more.
+
+        Returns:
+            True for an int that isn't a bool and isn't negative.
+        """
+        return (
+            isinstance(self.value, int)
+            and not isinstance(self.value, bool)
+            and self.value >= 0
+        )
 
     def at(self, *names: str) -> Node:
         """Follow names down through nested objects.
@@ -60,15 +109,15 @@ class Node:
             return ()
         return tuple(Node(item) for item in self.value)
 
-    def named(self) -> tuple[tuple[str, Node], ...]:
+    def named(self) -> dict[str, Node]:
         """The fields of an object.
 
         Returns:
-            Each name with its value, none when the value isn't an object.
+            Each value by its name, none when the value isn't an object.
         """
         if not isinstance(self.value, dict):
-            return ()
-        return tuple((str(name), Node(item)) for name, item in self.value.items())
+            return {}
+        return {str(name): Node(item) for name, item in self.value.items()}
 
     def text(self, default: str | None = None) -> str:
         """The value as a string.
@@ -103,7 +152,35 @@ class Node:
 
 
 @dataclass(frozen=True)
-class NoFields:
+class Message:
+    """What we send another program. Each kind of message is a subclass."""
+
+    def body(self) -> JsonObject:
+        """The message as JSON's own types.
+
+        Returns:
+            Its fields, with camelCase names.
+        """
+        held = ((one.name, getattr(self, one.name)) for one in fields(self))
+        return {_camel(name): plain(value) for name, value in held}
+
+    def encode(self) -> bytes:
+        """The message as it is sent.
+
+        Returns:
+            Its JSON on one line.
+        """
+        return json.dumps(self.body()).encode(TEXT_ENCODING)
+
+
+#: What a message's field may hold.
+Plain: TypeAlias = (
+    "JsonValue | Node | Message | tuple[Plain, ...] | list[Plain] | Mapping[str, Plain]"
+)
+
+
+@dataclass(frozen=True)
+class NoFields(Message):
     """An empty object."""
 
 
@@ -125,35 +202,23 @@ def decode(body: bytes | str) -> Node:
         raise ToolError(f"JSON that doesn't read: {error}") from error
 
 
-def encode(message: object) -> bytes:
-    """Write one message.
+def plain(value: Plain) -> JsonValue:
+    """Turn a message, or what one holds, into what `json` can write.
 
     Args:
-        message: A dataclass.
-
-    Returns:
-        Its JSON on one line, with camelCase names.
-    """
-    return json.dumps(plain(message)).encode(TEXT_ENCODING)
-
-
-def plain(value: object) -> object:
-    """Turn a dataclass into what `json` can write.
-
-    Args:
-        value: A dataclass, a tuple of them, a `Node`, or a plain value.
+        value: A message, a `Node`, a plain value, or several of them.
 
     Returns:
         The same content as JSON's own types.
     """
     if isinstance(value, Node):
         return value.value
-    if isinstance(value, tuple):
+    if isinstance(value, Message):
+        return value.body()
+    if isinstance(value, list | tuple):
         return [plain(item) for item in value]
-    if is_dataclass(value):
-        return {
-            _camel(one.name): plain(getattr(value, one.name)) for one in fields(value)
-        }
+    if isinstance(value, Mapping):
+        return {name: plain(item) for name, item in value.items()}
     return value
 
 

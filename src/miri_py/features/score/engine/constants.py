@@ -5,6 +5,7 @@ from typing import Final
 
 # Engine constants moved to miri_framework (Stage B2); re-exported
 # so existing dotted paths keep working.
+from miri_framework.constants import ADVISORY_TYPE_PUBLIC_OSV, DISTRIBUTION_PRIVATE
 from miri_framework.constants import BRONZE_THRESHOLD as BRONZE_THRESHOLD
 from miri_framework.constants import CHECK_DOCS_BASE_URL as CHECK_DOCS_BASE_URL
 from miri_framework.constants import CHECK_DOCS_PAGE_SUFFIX as CHECK_DOCS_PAGE_SUFFIX
@@ -17,6 +18,9 @@ from miri_framework.constants import (
     CONFORMANCE_PROFILE_FULL as CONFORMANCE_PROFILE_FULL,
 )
 from miri_framework.constants import DEFAULT_HEALTH_PROFILE as DEFAULT_HEALTH_PROFILE
+from miri_framework.constants import (
+    DISTRIBUTION_OPEN_SOURCE as DISTRIBUTION_OPEN_SOURCE,
+)
 from miri_framework.constants import EXTENSION_ID_PREFIX as EXTENSION_ID_PREFIX
 from miri_framework.constants import GOLD_THRESHOLD as GOLD_THRESHOLD
 from miri_framework.constants import (
@@ -168,7 +172,7 @@ class AdvisorySourceType(StrEnum):
     # checker see the attribute `__new__` attaches.
     location_is_a_url: bool
 
-    OSV = ("osv", True)
+    OSV = (ADVISORY_TYPE_PUBLIC_OSV, True)
     OSV_INTERNAL = ("osv-internal", True)
     OSV_LOCAL = ("osv-local", False)
 
@@ -210,8 +214,6 @@ class AdvisorySourceType(StrEnum):
 
 
 ADVISORY_SOURCE_TYPES: Final[frozenset[str]] = AdvisorySourceType.values()
-ADVISORY_TYPE_PUBLIC_OSV: Final[str] = AdvisorySourceType.OSV.value
-PUBLIC_OSV_HOST: Final[str] = "api.osv.dev"
 #: How a consumer learns a newer version exists. The two the lifecycle
 #: schema admits, named rather than spelled inline, because MIRI-PY-023
 #: clause 2 asks a different question of each.
@@ -238,7 +240,6 @@ VCS_LISTING_SEGMENTS: Final[frozenset[str]] = frozenset({"tags", "releases", "la
 #: the same API satisfies it.
 PYPI_JSON_PATH_PATTERN: Final[str] = r"^/pypi/[^/]+/json/?$"
 PYPI_JSON_PREFIX: Final[str] = "pypi"
-DISTRIBUTION_PRIVATE: Final[str] = "private"
 
 
 class DocumentCondition(StrEnum):
@@ -260,7 +261,6 @@ class DocumentCondition(StrEnum):
     UNDETERMINED = "undetermined"
 
 
-DISTRIBUTION_OPEN_SOURCE: Final[str] = "open-source"
 #: The closed set MIRI-PY-020 clause 1 admits.
 DISTRIBUTION_VALUES: Final[frozenset[str]] = frozenset(
     {DISTRIBUTION_OPEN_SOURCE, DISTRIBUTION_PRIVATE}
@@ -431,9 +431,6 @@ FIELD_NAME: Final[str] = "name"
 # rather than left undefined: the denominator says why.
 
 SUPPORT_STATUSES: Final[frozenset[str]] = frozenset(SupportStatus)
-SUPPORT_STATUSES_NEEDING_REPLACEMENT: Final[frozenset[str]] = frozenset(
-    status for status in SupportStatus if status.needs_replacement()
-)
 
 # Docs-site URL convention for per-check deep explanations. The page names
 # derive from the stable check IDs (lowercased), so links never go stale as

@@ -21,6 +21,8 @@ from house_rules.refactor.actions import (
     plan_move,
 )
 from house_rules.refactor.listing import unused_json, unused_lines
+from house_rules.refactor.outside import find_outside
+from house_rules.refactor.outside_listing import outside_json, outside_lines
 from house_rules.refactor.ranking import Limits, rank
 from house_rules.refactor.report import report_json, report_lines
 from house_rules.refactor.unused import find_unused
@@ -115,6 +117,32 @@ def _unused(paths: tuple[Path, ...], as_json: bool) -> None:
         click.echo(unused_json(settings.root, found))
         return
     for line in unused_lines(settings.root, found):
+        click.echo(line)
+
+
+@_refactor.command("outside")
+@click.option(
+    "--top",
+    type=click.IntRange(min=1),
+    default=_TOP,
+    show_default=True,
+    help="How many classes of each grade the text shows. The JSON holds them all.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Print JSON, for a script.")
+def _outside(top: int, as_json: bool) -> None:
+    """List the data classes whose logic is written outside them.
+
+    A dataclass, a model or an enum is listed when other code calculates with its
+    fields or branches on them. A means that several functions write the same
+    calculation, or that one works with several fields; B means one calculation.
+    It exits with 0 whatever it finds.
+    """
+    settings = _settings_for(Path.cwd())
+    found = _run(find_outside(settings))
+    if as_json:
+        click.echo(outside_json(settings.root, found))
+        return
+    for line in outside_lines(settings.root, found, top):
         click.echo(line)
 
 

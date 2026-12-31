@@ -255,7 +255,9 @@ def test_each_name_gets_the_conclusion_its_evidence_supports(
         "bound": "named-as-text",
         "FileReader/shared": "named-as-text",
     }
-    excused = {name: count.number() for name, count in report.at("excused").named()}
+    excused = {
+        name: count.number() for name, count in report.at("excused").named().items()
+    }
     assert excused == {
         "dunder": 1,
         "decorated": 1,

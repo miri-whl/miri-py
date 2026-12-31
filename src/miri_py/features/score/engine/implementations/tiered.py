@@ -24,8 +24,7 @@ from typing import Final
 
 import jsonschema
 
-from miri_framework.documents import ShippedQuickReference
-from miri_framework.engine.findings import CheckOutcome, SkipReason
+from miri_framework.engine.findings import CheckOutcome
 from miri_framework.engine.models import CheckDefinition, Tier
 from miri_py.constants.files import ProjectDirectory
 
@@ -118,7 +117,7 @@ def check_manifest_tiered(
     def true() -> Rung:
         manifest = context.shipped.manifest
         assert manifest is not None
-        reference = manifest.quick_reference or ShippedQuickReference()
+        reference = manifest.first_names()
         index = manifest.index_names()
         problems: list[str] = []
         for line in reference.common_imports:
@@ -331,7 +330,7 @@ def check_examples_tiered(
         # That is not a defect in the examples, so the rung is
         # unassessable rather than failing, and T1 is the obligation
         # tier so the check forfeits with the probe's own blocker.
-        if outcome.skip_reason is SkipReason.NOT_IMPLEMENTED:
+        if outcome.is_unimplemented():
             return Rung.unimplemented(outcome.blocker)
         # T1 is "exits zero in a clean virtual environment holding only
         # the built wheel and its declared dependencies". Running the

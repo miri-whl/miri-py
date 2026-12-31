@@ -233,14 +233,7 @@ class DocumentGeneration:
             One message per key, empty when every key is recognised.
         """
         document = PyprojectDocument.read(self.project_path)
-        if document is None or document.miri is None:
-            return ()
-        lifecycle = document.miri.lifecycle
-        return tuple(
-            key.message()
-            for key in document.miri.unknown_keys()
-            + (lifecycle.unknown_keys() if lifecycle is not None else ())
-        )
+        return document.miri_settings().misspellings() if document is not None else ()
 
     def _lifecycle_config(self) -> LifecycleTable:
         """What `[tool.miri.lifecycle]` declares.
@@ -253,9 +246,9 @@ class DocumentGeneration:
             The declared table, or an empty one.
         """
         document = PyprojectDocument.read(self.project_path)
-        if document is None or document.miri is None:
+        if document is None:
             return LifecycleTable()
-        return document.miri.lifecycle or LifecycleTable()
+        return document.miri_settings().lifecycle_settings()
 
     def generate_sdk_manifest(self, include_complexity: bool = True) -> None:
         """Generate SDK manifest from source code.
@@ -604,9 +597,7 @@ class DocumentGeneration:
         # The directory name remains the fallback: a tree with no
         # pyproject still has to produce a README.
         document = PyprojectDocument.read(self.project_path)
-        declared = document.project.name if document and document.project else ""
-        if not declared and document and document.poetry:
-            declared = document.poetry.name or ""
+        declared = document.declared_name() if document is not None else ""
         package_name = declared or self.project_path.name
         # The import name is NOT the distribution name. The template
         # writes `files("${import_name}")`, and a hyphenated

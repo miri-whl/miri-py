@@ -47,6 +47,14 @@ class TestPattern(BaseModel):
     requires_network: bool = Field(default=False)
     requires_credentials: bool = Field(default=False)
 
+    def label(self) -> str:
+        """What to call the pattern when telling a caller about it.
+
+        Returns:
+            Its id, or its name where it declares no id.
+        """
+        return self.identifier or self.name
+
     def requires_decision(self) -> bool:
         """Whether this pattern may not run without an explicit decision.
 

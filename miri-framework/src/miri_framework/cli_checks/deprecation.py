@@ -78,10 +78,7 @@ def plan(surface: Marked) -> RunPlan:
     Returns:
         Its plan.
     """
-    bare = surface.command.declared_safe() and (
-        surface.flag is None or surface.flag.leaves_alone()
-    )
-    if bare:
+    if surface.runs_bare():
         return RunPlan(surface, (*surface.words, JSON_FLAG))
     if surface.command.offers_dry_run():
         return RunPlan(surface, (*surface.words, DRY_RUN, JSON_FLAG))
@@ -128,7 +125,7 @@ def verdict(surface: Marked, observed: Observed) -> list[str] | None:
     ]
     said = " ".join(observed.argv)
     if not warned and not on_stdout:
-        if ran.returncode != 0:
+        if not ran.succeeded():
             return None
         return [WARNED_NOWHERE.format(argv=said, surface=surface.said)]
     problems: list[str] = []

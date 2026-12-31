@@ -154,3 +154,32 @@ class TestFields:
 
         assert manifest.surface_coverage == "declared"
         assert scope.exclude == ("api/*",)
+        assert manifest.declares_a_subset()
+        assert manifest.excluded_patterns() == ("api/*",)
+
+    @pytest.mark.parametrize("coverage", [None, "complete"])
+    def test_a_complete_surface_excludes_nothing(self, coverage: str | None) -> None:
+        """A scope counts only beside `declared`; absent means complete.
+
+        Args:
+            coverage: The `surface_coverage` as written.
+        """
+        manifest = _manifest(
+            {"surface_coverage": coverage, "surface_scope": {"exclude": ["api/*"]}}
+        )
+
+        assert not manifest.declares_a_subset()
+        assert manifest.excluded_patterns() == ()
+
+    def test_a_declared_surface_with_no_scope_excludes_nothing(self) -> None:
+        """The producer chose a subset and named nothing it leaves out."""
+        assert _manifest({"surface_coverage": "declared"}).excluded_patterns() == ()
+
+    def test_the_first_names_are_classes_then_methods(self) -> None:
+        """No `quick_reference` reads as one that names nothing."""
+        manifest = _manifest(
+            {"quick_reference": {"key_methods": ["go"], "primary_classes": ["Client"]}}
+        )
+
+        assert manifest.first_names().headline_symbols() == ("Client", "go")
+        assert _manifest({}).first_names().headline_symbols() == ()

@@ -11,16 +11,14 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Iterator
-from pathlib import Path
 from typing import Final
 
-from house_rules.refactor.mentions import PYTHON_SUFFIX, Form, WordIndex
-from house_rules.refactor.names import Definition, Kind
-from house_rules.refactor.source import MODULE_SEPARATOR, NAME_SEPARATOR, module_name
+from house_rules.refactor.mentions import Form, WordIndex, WordPlace
+from house_rules.refactor.names import Classes, Definition
+from house_rules.refactor.source import MODULE_SEPARATOR, module_name
 from house_rules.refactor.wire import Spot
 
 _OWN: Final[tuple[str, ...]] = ("self.", "cls.")
-_CALL: Final[str] = "("
 
 
 class Glance:
@@ -35,15 +33,11 @@ class Glance:
         """
         known = tuple(defined)
         self._index = index
-        self._classes = {
-            (one.path, one.name): one for one in known if one.kind is Kind.CLASS
-        }
+        self._classes = Classes(known)
         self._written = {
             Spot(one.path, position) for one in known for position in one.positions
         }
-        self._sharing = Counter(
-            one.word for one in known if one.kind is not Kind.METHOD
-        )
+        self._sharing = Counter(one.word for one in known if not one.is_method)
 
     def is_used(self, one: Definition) -> bool:
         """Whether a use outside the tests is plain to see.
@@ -54,9 +48,9 @@ class Glance:
         Returns:
             True when it is; False when Pyrefly has to be asked.
         """
-        if one.kind is Kind.METHOD:
+        if one.is_method:
             return self._is_reached_through_self(one)
-        if NAME_SEPARATOR in one.name or self._sharing[one.word] > 1:
+        if one.class_name or self._sharing[one.word] > 1:
             return False
         return self._is_used_at_home(one) or self._is_imported_and_used(one)
 
@@ -69,14 +63,14 @@ class Glance:
         Returns:
             True for `self.<name>` in another part of the class.
         """
-        owner = self._classes.get((one.path, one.name.rpartition(NAME_SEPARATOR)[0]))
+        owner = self._classes.owner_of(one)
         if owner is None:
             return False
         text = self._index.texts[one.path]
         return any(
-            text.endswith(_OWN, 0, start)
-            for start, spot in self._places_at_home(one)
-            if owner.holds(spot)
+            text.endswith(_OWN, 0, place.offset)
+            for place in self._places_at_home(one)
+            if owner.holds(place.spot)
         )
 
     def _is_used_at_home(self, one: Definition) -> bool:
@@ -91,10 +85,9 @@ class Glance:
         """
         text = self._index.texts[one.path]
         return any(
-            not text.endswith(MODULE_SEPARATOR, 0, start)
-            and (one.kind is not Kind.FUNCTION or text.startswith(_CALL, end))
-            for start, _ in self._places_at_home(one)
-            for end in (start + len(one.word),)
+            not text.endswith(MODULE_SEPARATOR, 0, place.offset)
+            and one.is_used_by(text, place.offset + len(one.word))
+            for place in self._places_at_home(one)
         )
 
     def _is_imported_and_used(self, one: Definition) -> bool:
@@ -108,44 +101,27 @@ class Glance:
         """
         package = module_name(one.path).partition(MODULE_SEPARATOR)[0]
         return any(
-            found.name == one.word and found.used and found.package in ("", package)
+            found.is_use_of(one.word, package)
             for path in self._index.offsets[one.word]
-            if path != one.path and self._is_live_code(path)
+            if path != one.path and self._index.is_live_code(path)
             for found in self._index.code(path).imports
         )
 
-    def _places_at_home(self, one: Definition) -> Iterator[tuple[int, Spot]]:
+    def _places_at_home(self, one: Definition) -> Iterator[WordPlace]:
         """Where a name's own file writes it as code, outside its definition.
 
         Args:
             one: The name.
 
         Yields:
-            Each place, after its offset in the text.
+            Each place.
         """
-        if not self._is_live_code(one.path):
+        home = one.path
+        if not self._index.is_live_code(home):
             return
-        for start, place in self._index.placed(one.path, one.word):
-            spot = Spot(one.path, place)
-            if one.holds(spot):
+        for place in self._index.placed(home, one.word):
+            # A place among the written ones defines another name spelled the same.
+            if one.holds(place.spot) or place.spot in self._written:
                 continue
-            if spot in self._written:
-                # The place defines another name spelled the same.
-                continue
-            if self._index.code(one.path).form_of(place) is Form.CODE:
-                yield start, spot
-
-    def _is_live_code(self, path: Path) -> bool:
-        """Whether a file is Python that counts as a use.
-
-        Args:
-            path: The file.
-
-        Returns:
-            False for a test, and for a file the settings exclude.
-        """
-        return (
-            path.suffix == PYTHON_SUFFIX
-            and path not in self._index.tests
-            and path not in self._index.excluded
-        )
+            if self._index.form_of(place.spot) is Form.CODE:
+                yield place

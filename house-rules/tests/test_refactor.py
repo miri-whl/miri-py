@@ -9,7 +9,7 @@ import pytest
 
 from conftest import FixtureRepo
 from house_rules.cli import main
-from house_rules.jsonio import Node, encode
+from house_rules.jsonio import JsonObject, JsonValue, Node
 from house_rules.refactor import server
 from house_rules.refactor.source import (
     from_imports,
@@ -321,7 +321,7 @@ def test_messages_use_the_protocols_names() -> None:
     """Field names go out in camelCase, nested ones too."""
     question = AtPosition(Document("file:///a.py"), Position(1, 2))
 
-    assert encode(question) == (
+    assert question.encode() == (
         b'{"textDocument": {"uri": "file:///a.py"}, '
         b'"position": {"line": 1, "character": 2}}'
     )
@@ -337,8 +337,8 @@ def test_an_edit_that_deletes_a_file_is_refused() -> None:
 
 def test_file_edits_read_either_form() -> None:
     """The older `changes` form gives the same edits as `documentChanges`."""
-    spot = {"line": 0, "character": 0}
-    edits = [{"range": {"start": spot, "end": spot}, "newText": "x"}]
+    spot: JsonObject = {"line": 0, "character": 0}
+    edits: list[JsonValue] = [{"range": {"start": spot, "end": spot}, "newText": "x"}]
     old = Node({"changes": {"file:///a.py": edits}})
     new = Node(
         {"documentChanges": [{"textDocument": {"uri": "file:///a.py"}, "edits": edits}]}

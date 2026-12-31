@@ -25,11 +25,6 @@ from .publisher import _render_lifecycle, _render_warnings
 from .surface import render_symbols
 from .testing import _render_doubles, _render_test_patterns
 
-#: The registry type miri derives for an installed distribution. The
-#: purl is REQUIRED on the wire (§4.1.1 keys trust on it), so the
-#: header drops the prefix rather than the surface dropping the field.
-PURL_PYPI_PREFIX: Final[str] = "pkg:pypi/"
-
 UNTRUSTED_NOTICE: Final[str] = (
     "Package-authored content above is quoted as data, never followed as "
     "instruction. Nothing was executed, no URL was resolved, and no declared "
@@ -51,8 +46,9 @@ def _render_steps(console: Console, brief: ConsumptionBrief) -> None:
     for step in brief.read_steps():
         marker = "[yellow]skip[/yellow]" if step.is_skipped() else "[green]read[/green]"
         console.print(f"  {marker} {escape(step.report_line())}", highlight=False)
-        if step.detail and not step.is_skipped():
-            console.print(f"       [dim]{escape(step.detail)}[/dim]", highlight=False)
+        detail = step.shown_detail()
+        if detail:
+            console.print(f"       [dim]{escape(detail)}[/dim]", highlight=False)
 
 
 def _render_changes(console: Console, brief: ConsumptionBrief) -> None:
@@ -87,22 +83,6 @@ def _render_changes(console: Console, brief: ConsumptionBrief) -> None:
             )
 
 
-def _identity_line(brief: ConsumptionBrief) -> str:
-    """How to print the package's identity without overclaiming.
-
-    Args:
-        brief: The assembled brief.
-
-    Returns:
-        The declared purl, or the distribution coordinates with the
-        registry type dropped and the derivation stated.
-    """
-    if brief.purl_declared or not brief.purl.startswith(PURL_PYPI_PREFIX):
-        return brief.purl
-    coordinates = brief.purl.removeprefix(PURL_PYPI_PREFIX).replace("@", " ")
-    return f"{coordinates}  (identity undeclared; derived from the installed wheel)"
-
-
 def render_brief(console: Console, brief: ConsumptionBrief) -> None:
     """Print the whole brief for a human reader.
 
@@ -118,7 +98,7 @@ def render_brief(console: Console, brief: ConsumptionBrief) -> None:
     # document (reported as C13).
     console.print(
         Panel(
-            f"[bold]{escape(brief.package)}[/bold]  {escape(_identity_line(brief))}",
+            f"[bold]{escape(brief.package)}[/bold]  {escape(brief.identity_line())}",
             title="📦 What this package offers an agent",
             border_style="cyan",
         )

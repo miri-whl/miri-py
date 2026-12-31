@@ -21,6 +21,12 @@ from __future__ import annotations
 
 from pydantic import Field, StrictStr
 
+from ..constants import (
+    ADVISORY_TYPE_PUBLIC_OSV,
+    DISTRIBUTION_PRIVATE,
+    PUBLIC_OSV_HOST,
+    SUPPORT_STATUSES_NEEDING_REPLACEMENT,
+)
 from ..foreign import Foreign
 
 
@@ -36,6 +42,15 @@ class ShippedIdentity(Foreign):
     purl: StrictStr = ""
     distribution: StrictStr = ""
     registry: StrictStr = ""
+
+    def is_private(self) -> bool:
+        """Whether the wheel says it is distributed privately.
+
+        Returns:
+            True for `private` as the schema writes it. An absent or
+            unknown value is not private: MIRI-PY-020 reports it.
+        """
+        return self.distribution == DISTRIBUTION_PRIVATE
 
 
 class ShippedAdvisorySource(Foreign):
@@ -63,6 +78,15 @@ class ShippedAdvisorySource(Foreign):
         """
         return self.url
 
+    def is_public_osv(self) -> bool:
+        """Whether asking this source asks the public OSV database.
+
+        Returns:
+            True for type `osv` at the public host. A mirror of the same
+            type elsewhere can know about a private package.
+        """
+        return self.type == ADVISORY_TYPE_PUBLIC_OSV and PUBLIC_OSV_HOST in self.url
+
 
 class ShippedUpdateCheck(Foreign):
     """The `update_check` block.
@@ -88,6 +112,15 @@ class ShippedSupport(Foreign):
     status: StrictStr = ""
     replacement: StrictStr = ""
     security_policy: StrictStr = ""
+
+    def lacks_replacement(self) -> bool:
+        """Whether the status calls for a successor and none is named.
+
+        Returns:
+            True for a deprecated or ended package with no `replacement`.
+        """
+        needed = self.status in SUPPORT_STATUSES_NEEDING_REPLACEMENT
+        return needed and not self.replacement
 
 
 class ShippedLifecycle(Foreign):

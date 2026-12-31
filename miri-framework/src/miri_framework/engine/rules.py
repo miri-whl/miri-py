@@ -147,6 +147,17 @@ class Rule:
     source: str
     binding: str = ""
 
+    def native_function(self) -> str:
+        """The name of the function a native rule runs.
+
+        Returns:
+            The part of the binding after the colon; "" for a
+            declarative rule, which names no function.
+        """
+        if self.operator != OPERATOR_NATIVE:
+            return ""
+        return self.binding.rsplit(":", 1)[1]
+
 
 @dataclass(frozen=True)
 class RuleSet:
@@ -178,9 +189,9 @@ class RuleSet:
             The mapping the docstring-agreement test pins.
         """
         return {
-            rule.binding.rsplit(":", 1)[1]: rule.check_id
+            function: rule.check_id
             for rule in self.rules.values()
-            if rule.operator == OPERATOR_NATIVE
+            if (function := rule.native_function())
         }
 
 

@@ -206,6 +206,29 @@ def test_exempt_and_excluded_paths_are_not_counted(
     assert "no-print: 2 of 2" in out
 
 
+def test_a_string_that_quotes_a_bare_ignore_is_no_comment(
+    repo: FixtureRepo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A docstring that explains the comment passes, and a real one still fails.
+
+    Args:
+        repo: The fixture repo.
+        capsys: pytest's output capture.
+    """
+    quoted = (
+        '"""Write `# ast-grep-ignore` with an id.\n\nA bare # ast-grep-ignore."""\n'
+    )
+    repo.write("house-rules.toml", CEILING_TWO)
+    repo.write(SOURCE, quoted + PRINTS)
+    passed, _, _ = run_check(capsys)
+    repo.write(SOURCE, quoted + "x = '# ast-grep-ignore'  # ast-grep-ignore\n")
+    failed, out, _ = run_check(capsys)
+
+    assert (passed, failed) == (0, 1)
+    assert out.count("names no rule") == 1
+    assert "src/app.py:4: `# ast-grep-ignore` names no rule" in out
+
+
 def test_github_format_marks_the_lines(
     repo: FixtureRepo, capsys: pytest.CaptureFixture[str]
 ) -> None:

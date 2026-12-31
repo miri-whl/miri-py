@@ -14,5 +14,6 @@ prints a page from the installed wheel.
 | [`enum-no-str-alias`](enum-no-str-alias.md) | error | A `str` constant set to an enum member |
 | [`nested-if-in-loop`](nested-if-in-loop.md) | warning | An `if` three deep inside a loop |
 | [`record-spill`](record-spill.md) | warning | A call that passes two or more fields of one object as separate arguments |
+| [`tuple-record`](tuple-record.md) | warning | A tuple type with two or more places, such as `tuple[int, str]` |
 | [`state-compare`](state-compare.md) | warning | A `status`, `state` or `phase` compared with an enum member from outside its holder |
 | [`state-write`](state-write.md) | warning | A `status`, `state` or `phase` set from outside its holder |

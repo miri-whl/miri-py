@@ -226,9 +226,7 @@ def _annotations(spec: ToolSpec) -> ToolAnnotations:
     effects = spec.effects()
     return ToolAnnotations(
         title=spec.title,
-        # Running project code can change anything, so a destructive tool
-        # is never advertised as read-only, whatever it writes itself.
-        read_only_hint=not (effects.mutating or effects.destructive),
+        read_only_hint=effects.read_only(),
         destructive_hint=effects.destructive,
         idempotent_hint=spec.idempotent(),
         open_world_hint=spec.reaches(),

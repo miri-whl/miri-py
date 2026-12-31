@@ -1,0 +1,127 @@
+# A tuple of a fixed shape written as a type: `tuple[Path, str]`. Its places
+# have meanings that only the code around it knows, so it is a record with
+# neither field names nor methods. `tuple[Path, ...]` is a sequence, and a key
+# such as `dict[tuple[str, str], int]` is only looked up: both are left alone.
+id: tuple-record
+language: python
+severity: warning
+message: A tuple of a fixed shape is a record without field names; give it a class.
+note: |
+  Write a frozen dataclass with a field for each place, return that, and move
+  the code that works on those places into its methods:
+
+  ```python
+  @dataclass(frozen=True)
+  class Scan:
+      findings: tuple[Finding, ...]
+      notes: tuple[str, ...]
+  ```
+
+  Naming the tuple with an alias, such as `Scan = tuple[int, str]`, keeps the
+  problem, and the rule finds the alias too. When a function returns a value
+  or the reason there is none, the class can answer which one it holds.
+metadata:
+  revision: 1
+  # The rule's page, docs/rules/<id>.md, which scripts/rule_docs.py renders
+  # from these fields, the message and note above, and the rule's tests:
+  # `finds` and `why-short` fill the index's table, `details` says what the
+  # rule flags, `why` says what bug it stops, and `diagram` draws the call
+  # path that bug travels (scripts/rule_diagram.py).
+  finds: "A tuple type with two or more places, such as `tuple[int, str]`"
+  why-short: "Its places have no names, so a reader has to guess them, and two of one type can be swapped unseen"
+  details: |
+    It finds `tuple[...]` or `typing.Tuple[...]` with two or more places,
+    wherever the type is written: a parameter, a return, a variable, a type
+    alias or an argument such as `cast(tuple[int, str], row)`. A tuple inside
+    another type counts too, as in `list[tuple[int, str]]`, and each tuple is
+    one finding. It skips `tuple[Path, ...]`, which is a sequence, and a tuple
+    that is the key of a `dict`, `Mapping`, `defaultdict` or `Counter`. It
+    does not read quoted annotations, and it can't see a tuple that no type
+    names, such as the one `return low, high` builds.
+  why: |
+    `tuple[int, int]` says how many values there are and not what they mean.
+    Every caller has to know the order, and a caller that unpacks two values
+    of one type the wrong way round passes the type checker. A third value
+    breaks each place that unpacks two. The tuple also has nowhere to put a
+    method, so code that works on the values is written again in each
+    function that receives them.
+  diagram:
+    nodes:
+      finding:
+        row: 0
+        tone: finding
+        code: |
+          def tally(run: Run) -> tuple[int, int]:
+              return run.failed, run.passed
+        note: "The finding: two counts of one type. Only the body says which comes first."
+      caller:
+        row: 1
+        code: |
+          passed, failed = tally(run)
+        note: The caller guesses the other order. Both are ints, so the type checker accepts it.
+      bug:
+        row: 2
+        tone: bug
+        code: |
+          if failed == 0:
+              publish(run)
+        note: A run where every test failed has 0 here, so it is published.
+      fix:
+        row: 3
+        tone: fix
+        code: |
+          @dataclass(frozen=True)
+          class Tally:
+              passed: int
+              failed: int
+
+              def is_clean(self) -> bool:
+                  return self.failed == 0
+        note: The fields have names, and the question about them is asked in one place.
+    calls:
+      - {from: finding, to: caller, passes: "(failed, passed)"}
+      - {from: caller, to: bug, passes: "failed: the passes"}
+utils:
+  tuple-name:
+    any:
+      - { kind: identifier, regex: '^(tuple|Tuple)$' }
+      - { kind: attribute, regex: '^(typing|t)\.Tuple$' }
+  # The head of a type whose first parameter is a key.
+  keyed-name:
+    regex: '^((typing|collections|collections\.abc)\.)?(dict|Dict|Mapping|MutableMapping|defaultdict|DefaultDict|OrderedDict|Counter)$'
+  # The first place inside the brackets. ast-grep reads `dict[...]` as a
+  # `generic_type` in an annotation and as a `subscript` in an expression.
+  first-place:
+    not:
+      follows: { kind: type, stopBy: end }
+rule:
+  any:
+    - kind: generic_type
+      all:
+        - has: { matches: tuple-name }
+        - has:
+            kind: type_parameter
+            has:
+              kind: type
+              follows: { kind: type, stopBy: end }
+            not:
+              has: { kind: type, regex: '^\.\.\.$' }
+      not:
+        inside:
+          kind: type
+          matches: first-place
+          inside:
+            kind: type_parameter
+            inside:
+              kind: generic_type
+              has: { matches: keyed-name }
+    - kind: subscript
+      all:
+        - has: { field: value, matches: tuple-name }
+        - has: { follows: { regex: '^,$' } }
+      not:
+        any:
+          - has: { kind: ellipsis }
+          - all:
+              - inside: { kind: subscript, has: { field: value, matches: keyed-name } }
+              - not: { follows: { regex: '^,$' } }

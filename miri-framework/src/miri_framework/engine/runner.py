@@ -18,20 +18,16 @@ from typing import TYPE_CHECKING, Final
 from pydantic import BaseModel, ConfigDict
 
 from ..artifact import ArtifactContext
-from .findings import CheckOutcome, SkipReason
-from .models import Requirement
+from .findings import CheckOutcome
+from .models import CheckDefinition, Requirement
 from .policy import get_policy
 from .registry import CheckRegistry
 from .rules import get_rules
+from .skips import REQUIREMENT_SKIP_REASONS as REQUIREMENT_SKIP_REASONS
+from .skips import SkipReason
 
 if TYPE_CHECKING:
     from ..operators.cli_subject import CliSubject
-
-REQUIREMENT_SKIP_REASONS: Final[dict[Requirement, SkipReason]] = {
-    Requirement.NETWORK: SkipReason.NETWORK_UNAVAILABLE,
-    Requirement.PREVIOUS_RELEASE: SkipReason.PREVIOUS_RELEASE_UNAVAILABLE,
-    Requirement.EXECUTION: SkipReason.EXECUTION_DISABLED,
-}
 
 #: The blocker for a check the rule set has no implementation for. It
 #: names the check because the report lists outcomes by id and a blocker
@@ -86,6 +82,21 @@ class LinterCapabilities(BaseModel):
             Requirement.EXECUTION: self.execution,
         }[requirement]
 
+    def reason_to_skip(self, definition: CheckDefinition) -> SkipReason | None:
+        """Why this run can't judge a check, by the standard's reasons.
+
+        Args:
+            definition: The check about to run.
+
+        Returns:
+            The reason for the first capability the check needs and this
+            run lacks, or None when it has them all.
+        """
+        for requirement in definition.requirements:
+            if not self.satisfies(requirement):
+                return SkipReason.for_missing(requirement)
+        return None
+
 
 def run_checks(
     context: ArtifactContext,
@@ -110,11 +121,6 @@ def run_checks(
     """
     capabilities = capabilities or LinterCapabilities()
     rule_set = get_rules()
-    # Checks with a normative offline fallback are handed to their
-    # implementation even when a capability is missing — the full
-    # precedence-rule rationale lives with the data, in the family's
-    # policy/capabilities.yaml.
-    offline_fallbacks = get_policy().offline_fallbacks
     outcomes: list[CheckOutcome] = []
     policy = get_policy()
     for definition in registry.active():
@@ -125,18 +131,14 @@ def run_checks(
         if exclusion:
             outcomes.append(CheckOutcome.excluded(definition, exclusion))
             continue
-        unsatisfied = [
-            requirement
-            for requirement in definition.requirements
-            if not capabilities.satisfies(requirement)
-        ]
+        missing = capabilities.reason_to_skip(definition)
         implementation = rule_set.implementation_for(definition.id)
-        if unsatisfied and definition.id not in offline_fallbacks:
-            outcomes.append(
-                CheckOutcome.skipped(
-                    definition, REQUIREMENT_SKIP_REASONS[unsatisfied[0]]
-                )
-            )
+        # A check with a normative offline fallback is handed to its
+        # implementation even when a capability is missing — the full
+        # precedence-rule rationale lives with the data, in the family's
+        # policy/capabilities.yaml.
+        if missing is not None and not policy.has_offline_fallback(definition.id):
+            outcomes.append(CheckOutcome.skipped(definition, missing))
         elif implementation is None:
             # An implementation-coverage forfeit, and it used to report
             # as EXECUTION_DISABLED — which renders "re-run with
@@ -199,17 +201,9 @@ def run_family_checks(
             continue
         definition = definitions[check_id]
         implementation = rule_set.implementation_for(check_id)
-        unsatisfied = [
-            requirement
-            for requirement in definition.requirements
-            if not capabilities.satisfies(requirement)
-        ]
-        if unsatisfied:
-            outcomes.append(
-                CheckOutcome.skipped(
-                    definition, REQUIREMENT_SKIP_REASONS[unsatisfied[0]]
-                )
-            )
+        missing = capabilities.reason_to_skip(definition)
+        if missing is not None:
+            outcomes.append(CheckOutcome.skipped(definition, missing))
         elif implementation is None:
             outcomes.append(
                 CheckOutcome.unimplemented(

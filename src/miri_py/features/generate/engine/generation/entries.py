@@ -28,6 +28,7 @@ from ..api_index import (
     LearnerLevel,
     render_signature,
 )
+from ..parsers.analysis.nodes import UNANNOTATED_TYPE
 from ..parsers.analysis.results import ClassAnalysis, FunctionAnalysis
 
 # Complexity heuristic thresholds (methods for classes, params for
@@ -64,8 +65,6 @@ CONSTRUCTOR: Final[str] = "__init__"
 #: without it, so it is stripped rather than letting one field carry
 #: two spellings (C14).
 CONSTRUCTOR_RETURN: Final[str] = " -> None"
-
-RETURN_TYPE_UNKNOWN: Final[str] = "Any"
 
 # No package directory was located. The generator's field is `Path |
 # None` and its guard was `if self.package_dir:` — which, since every
@@ -112,6 +111,14 @@ class AnalyzedDefinition(BaseModel):
     parameters: list[ApiParameter] = Field(default_factory=list)
     return_type: str | None = Field(default=None)
     methods: dict[str, AnalyzedDefinition] = Field(default_factory=dict)
+
+    def returns(self) -> str:
+        """What the callable returns, as an index entry states it.
+
+        Returns:
+            The return annotation, or `Any` where the source is silent.
+        """
+        return self.return_type or UNANNOTATED_TYPE
 
     @classmethod
     def of(cls, analysis: Mapping[str, JsonValue]) -> AnalyzedDefinition:
@@ -312,9 +319,7 @@ class ApiEntryBuilder(BaseModel):
         resolved = _scan_source(self.package_dir).resolve(
             name, self.source_path(source_file)
         )
-        if not resolved.found or not resolved.signature:
-            return None
-        return resolved.signature.removesuffix(CONSTRUCTOR_RETURN) or None
+        return resolved.known_signature().removesuffix(CONSTRUCTOR_RETURN) or None
 
     def purpose_of(self, info: DefinitionLike) -> str:
         """The first line of an analyzed item's docstring.
@@ -431,7 +436,7 @@ class ApiEntryBuilder(BaseModel):
             name: ApiMethodEntry(
                 purpose=self.purpose_of(info),
                 parameters=self.caller_parameters(info),
-                returns=info.return_type or RETURN_TYPE_UNKNOWN,
+                returns=info.returns(),
             )
             for name, info in class_info.methods.items()
             if self.is_public_method(name)
@@ -472,7 +477,7 @@ class ApiEntryBuilder(BaseModel):
             purpose=self.purpose_of(func_info),
             file=self.source_path(source_file),
             parameters=self.caller_parameters(func_info, bound=False),
-            returns=func_info.return_type or RETURN_TYPE_UNKNOWN,
+            returns=func_info.returns(),
             # The RAW return annotation, not the defaulted one: `returns`
             # reads `Any` where the source is silent, and a signature
             # claiming `-> Any` would be an invention rather than a fact.

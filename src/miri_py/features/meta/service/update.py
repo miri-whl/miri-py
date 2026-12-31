@@ -31,7 +31,6 @@ from miri_framework.cli.distribution import (
 from miri_framework.config import current as _framework_config
 from miri_framework.http import (
     GITHUB_API_ACCEPT,
-    GITHUB_API_ROOT,
     GITHUB_TOKEN_VARIABLES,
     OCTET_STREAM,
     github_token,
@@ -210,7 +209,7 @@ def _query_archive(
     asset = release.asset_named(name) if release is not None else None
     if asset is None:
         return None
-    token = github_token() if asset.url.startswith(GITHUB_API_ROOT) else None
+    token = github_token() if asset.served_by_the_api() else None
     result = http_fetch_bytes(asset.url, accept=OCTET_STREAM, bearer_token=token)
     return covering_records(result.content, version) if result.ok() else None
 

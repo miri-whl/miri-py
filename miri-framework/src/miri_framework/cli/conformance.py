@@ -350,9 +350,7 @@ def build_report(
     ]
     executed = [o for o in judged if not o.is_skipped() and o.ran_on_subject()]
     failed = sum(1 for o in executed if o.is_failed())
-    not_applicable = [
-        o for o in judged if o.skip_reason is SkipReason.CONDITION_NOT_APPLICABLE
-    ]
+    not_applicable = [o for o in judged if o.is_excluded()]
     covered_ids = {o.check_id for o in (*executed, *not_applicable)}
     must_forfeited = sum(
         1

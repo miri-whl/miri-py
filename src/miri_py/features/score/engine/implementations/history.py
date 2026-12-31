@@ -123,9 +123,7 @@ def check_no_silent_removals(
         if not any(_names_match(listed, name) for listed in announced)
     ]
     if violations:
-        population = (
-            len(removed) if definition.severity.population_unit is not None else None
-        )
+        population = definition.severity.population(len(removed))
         return CheckOutcome.failed(definition, violations, population=population)
     return CheckOutcome.passed(definition)
 
@@ -181,8 +179,6 @@ def check_grace_period(
         )
     ]
     if violations:
-        population = (
-            len(removed) if definition.severity.population_unit is not None else None
-        )
+        population = definition.severity.population(len(removed))
         return CheckOutcome.failed(definition, violations, population=population)
     return CheckOutcome.passed(definition)

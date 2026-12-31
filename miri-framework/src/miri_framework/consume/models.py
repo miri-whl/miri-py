@@ -14,10 +14,8 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..constants import SupportStatus
-from ..mcp.construction import signatures_agree
-from ..mcp.source import same_source_file
 from .directives import DirectiveScan
-from .pointers import DeclaredPointer
+from .symbol_findings import SymbolFinding
 from .testing_models import TestDouble, TestPattern
 from .urls import GuardedUrl
 from .vocabulary import (
@@ -25,16 +23,30 @@ from .vocabulary import (
     RetrievalMode,
     SkipReason,
     StepStatus,
-    SymbolStatus,
     TaskId,
     Vehicle,
 )
 
+__all__ = [
+    "BLOCKING_SEVERITIES",
+    "Antipattern",
+    "ConsumptionBrief",
+    "DocumentState",
+    "LifecycleFacts",
+    "QuotedAntipattern",
+    "ReachRoot",
+    "ReleaseChanges",
+    "StepOutcome",
+    "SymbolFinding",
+]
+
 # Antipattern severities that must be surfaced before any matching code
 # is offered (MIRI-CONSUMER-040).
 BLOCKING_SEVERITIES: Final[frozenset[str]] = frozenset({"correctness", "security"})
-#: What joins a file to a line number in a reported location.
-LOCATION_SEPARATOR: Final[str] = ":"
+#: The registry type miri derives for an installed distribution. The
+#: purl is REQUIRED on the wire (§4.1.1 keys trust on it), so the
+#: header drops the prefix rather than the surface dropping the field.
+PURL_PYPI_PREFIX: Final[str] = "pkg:pypi/"
 
 
 class StepOutcome(BaseModel):
@@ -77,6 +89,15 @@ class StepOutcome(BaseModel):
             True when the step was skipped for any reason.
         """
         return self.status is StepStatus.SKIPPED
+
+    def shown_detail(self) -> str:
+        """The note to print under the step.
+
+        Returns:
+            The detail, or "" for a skipped step: its line already
+            carries the reason.
+        """
+        return "" if self.is_skipped() else self.detail
 
     def report_line(self) -> str:
         """The step's one-line report.
@@ -152,165 +173,6 @@ class QuotedAntipattern(BaseModel):
     right_code_declared: bool = Field(default=False)
 
 
-class SymbolFinding(BaseModel):
-    """One api-index entry, checked against the installed source.
-
-    Attributes:
-        purpose: The publisher's description — their claim, not ours.
-        status: What resolve established.
-        evidence: The resolve evidence value, carried verbatim so a
-            reader can see WHY a symbol is unverified.
-        location: file:line when statically defined.
-        signature: The declaration as the installed source writes it,
-            reconstructed from the AST. Ours, not the publisher's: the
-            index may declare a signature too, and that one is a claim.
-        declared_file: The ``file`` the index named, kept beside
-            ``location`` so the two can be compared rather than both
-            reported as if they agreed.
-        pointer: The ``file`` pointer the publisher declared, classified
-            and never opened (MIRI-CONSUMER-021): a pointer is not a
-            permission, and dereferencing it would spend the consumer's
-            own filesystem privileges on a publisher's instruction.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    name: str = Field(default="")
-    kind: str = Field(default="")
-    purpose: str = Field(default="")
-    status: SymbolStatus = Field(default=SymbolStatus.UNVERIFIED)
-    evidence: str = Field(default="")
-    location: str = Field(default="")
-    #: The call signature, from the source this consumer parsed.
-    #:
-    #: There was no field for one. `resolve` computed a full signature
-    #: and `_verify_symbol` discarded it, so the flagship command could
-    #: never answer "how do I call this" — the question the whole
-    #: product exists to answer — while the MCP operation beside it
-    #: answered in one call. An agent that had read everything `consume`
-    #: offers still had to open the source (found by an independent
-    #: review of 0.8.6).
-    signature: str = Field(default="")
-    #: How the PUBLISHER says the symbol is called, where they say.
-    #: Kept apart from `signature`, which static analysis reconstructs
-    #: from the source: the table printed the reconstruction under a
-    #: heading reading "declared as", crediting the publisher for a
-    #: string miri had computed (reported against 0.8.7).
-    declared_signature: str = Field(default="")
-    #: What the manifest's `error_handling` says about when this is
-    #: raised, when the publisher describes it as an exception.
-    raised_when: str = Field(default="")
-    #: Whether the routing index carried this name. False for a symbol
-    #: the caller named that the index does not list.
-    indexed: bool = Field(default=False)
-    #: How many definitions of the name the source holds. More than
-    #: one means the answer is about one of several.
-    definitions: int = Field(default=0)
-    #: Whether a name the source does not define could still be
-    #: inherited from outside the package.
-    may_be_inherited: bool = Field(default=False)
-    #: Classes declaring a member of this bare name, when the name was
-    #: not found at module level. Carried so the reader is told where
-    #: to look instead of being told the source has no such name,
-    #: which was false for any method (reported as C1).
-    member_owners: tuple[str, ...] = Field(default=())
-    #: Names that look like what was asked for, when nothing was
-    #: found. A dead end with no way forward is what an exact-name
-    #: query gave a reader who did not know the spelling (C2).
-    near_matches: tuple[str, ...] = Field(default=())
-    #: How many index entries matched before the cap. Offering eight
-    #: names with no denominator is the same conflation `matched`
-    #: exists to end, and this was the third layer it was dropped at
-    #: (reported as C21).
-    near_matches_total: int = Field(default=0)
-    #: How a caller reaches the object this symbol belongs to. A
-    #: signature says how to call something, not how to get hold of
-    #: it, and those are different questions for an SDK that hangs
-    #: resources off attributes (reported as C3).
-    reached_by: tuple[str, ...] = Field(default=())
-    #: Which declared member made this entry match a routing query
-    #: (reported as C11).
-    matched_member: str = Field(default="")
-    #: Where the INDEX said this lives, against which `location` is
-    #: where it was actually found. Both were already in hand and were
-    #: never compared, so two unrelated classes sharing a bare name
-    #: merged into one symbol and the disagreement went unreported.
-    declared_file: str = Field(default="")
-    pointer: DeclaredPointer = Field(default_factory=DeclaredPointer)
-
-    def location_disputes_the_index(self) -> bool:
-        """Whether the source disagrees with the index about the file.
-
-        A bare-name match can land on a different definition from the
-        one the publisher described. The index said one file, the scan
-        found another, and reporting the find as `verified` without
-        naming the disagreement asserts more than was checked.
-
-        Compared as paths. This was a `startswith` against the whole
-        `file:line` location, so a declared `models/alerts` agreed with
-        a found `models/alerts_v2.py:9` on the strength of a shared
-        prefix, and a declared path written from a different root
-        disagreed with the file it names (reported against 0.8.7).
-
-        Returns:
-            True when both files are known and they differ.
-        """
-        if not self.declared_file or not self.location:
-            return False
-        found, _, _ = self.location.rpartition(LOCATION_SEPARATOR)
-        return not same_source_file(self.declared_file, found or self.location)
-
-    def signature_disputes_the_index(self) -> bool:
-        """Whether the source disagrees with the index about the call.
-
-        The same check as `location_disputes_the_index`, applied to the
-        other claim both sides make. A publisher whose index says
-        `connect(host)` for a function the source declares as
-        `connect(host, *, timeout)` has described a call that does not
-        type-check, and an agent acting on the index alone writes it.
-
-        Compared literally, after trimming surrounding space. Anything
-        cleverer would have to parse two signature dialects, and a
-        false "they disagree" is worse than reporting both.
-
-        Returns:
-            True when both are known and they differ.
-        """
-        if not self.declared_signature or not self.signature:
-            return False
-        return not signatures_agree(self.declared_signature, self.signature)
-
-    def pointer_is_a_finding(self) -> bool:
-        """Whether the declared file pointer is itself worth reporting.
-
-        Returns:
-            True when the publisher declared a pointer that does not
-            confine to the package root.
-        """
-        return self.pointer.disposition.is_rejected()
-
-    def is_callable_with_confidence(self) -> bool:
-        """Whether a caller may emit a call to this symbol as verified.
-
-        Returns:
-            True only when resolve confirmed a definition. False does
-            NOT mean "do not call it": an unverified symbol may exist and
-            be built at runtime, so a caller may still emit the call —
-            it simply may not present it as verified (MIRI-CONSUMER-011).
-        """
-        return self.status.is_settled()
-
-    def has_location(self) -> bool:
-        """Whether a file:line was established for this symbol.
-
-        Returns:
-            True when resolve found a static definition. When False the
-            `evidence` string is what a reader has instead, and it is a
-            weaker claim — the renderer marks the difference.
-        """
-        return bool(self.location)
-
-
 class DocumentState(BaseModel):
     """Whether one document was available, and on whose word."""
 
@@ -361,10 +223,30 @@ class LifecycleFacts(BaseModel):
         """Whether the package says its support is anything but active.
 
         Returns:
-            True for a declared status other than `active`. A package that
-            declares none has said nothing, so it is False.
+            True for a declared status other than `active`, in whatever
+            letter case it is written. A package that declares none has
+            said nothing, so it is False.
         """
-        return bool(self.status) and self.status != SupportStatus.ACTIVE
+        return bool(self.status) and self.status.lower() != SupportStatus.ACTIVE
+
+    def raises_concern(self) -> bool:
+        """Whether a reader must see these facts, whatever they asked.
+
+        Returns:
+            True when the package names a successor, or is past active
+            support.
+        """
+        return bool(self.replacement) or self.is_past_active()
+
+    def redirects_elsewhere(self) -> bool:
+        """Whether the declared successor sits in another purl namespace.
+
+        Returns:
+            True when there is a successor and its namespace differs, the
+            documented signal of a redirection onto a package the
+            original maintainer may not control.
+        """
+        return bool(self.replacement) and self.replacement_namespace_differs
 
     def advisory_pointers(self) -> tuple[GuardedUrl, ...]:
         """The declared advisory sources, as an immutable copy.
@@ -443,6 +325,15 @@ class ReachRoot(BaseModel):
     name: str = Field(default="")
     signature: str = Field(default="")
 
+    def label(self) -> str:
+        """How to write the root.
+
+        Returns:
+            Its constructor, which already begins with the class name, or
+            the bare name where the constructor is not settled.
+        """
+        return self.signature or self.name
+
 
 class ConsumptionBrief(BaseModel):
     """Everything the consumer established about one package.
@@ -499,6 +390,48 @@ class ConsumptionBrief(BaseModel):
     #: resource in an SDK hangs off the same client (reported as C16).
     reach_roots: list[ReachRoot] = Field(default_factory=list)
     error: str = Field(default="")
+
+    def identity_line(self) -> str:
+        """The package's identity, worded without overclaiming.
+
+        Returns:
+            The declared purl, or the distribution coordinates with the
+            registry type dropped and the derivation stated.
+        """
+        if self.purl_declared or not self.purl.startswith(PURL_PYPI_PREFIX):
+            return self.purl
+        coordinates = self.purl.removeprefix(PURL_PYPI_PREFIX).replace("@", " ")
+        return f"{coordinates}  (identity undeclared; derived from the installed wheel)"
+
+    def shows_lifecycle(self) -> bool:
+        """Whether the lifecycle facts belong in this brief.
+
+        A package that is deprecated or ended says so on EVERY brief,
+        whether or not the task read the document as one of its steps.
+        Withholding that until someone asks for task 3.5 means the task
+        named "first use" cannot tell you not to start.
+
+        Returns:
+            True when the task read them, or when they raise a concern.
+        """
+        return self.lifecycle_read or self.lifecycle.raises_concern()
+
+    def withholds_advisories(self) -> bool:
+        """Whether declared advisory sources are kept back.
+
+        Returns:
+            True when some were declared and the package's identity is
+            disputed: its own URLs would repeat the rejected claim.
+        """
+        return self.identity_disputed and self.lifecycle.has_advisory_pointers()
+
+    def patterns_were_cut(self) -> bool:
+        """Whether more usage patterns mention the symbol than are named.
+
+        Returns:
+            True when the total is above the number named.
+        """
+        return self.patterns_naming_total > len(self.patterns_naming_query)
 
     def rendered_symbols(self) -> tuple[SymbolFinding, ...]:
         """Every settled symbol, in reporting order.

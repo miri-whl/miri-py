@@ -216,7 +216,7 @@ def previous_version(subject: CliSubject) -> str | None:
         Its `identity.version`, or None when there is no previous release
         or it names no version.
     """
-    previous = subject.previous.document if subject.previous is not None else None
+    previous = subject.previous_document()
     if previous is None:
         return None
     return previous.identity.version or None
@@ -318,7 +318,7 @@ def check_changelog_since(
     if attempt.ran is None:
         problem = NOT_RUN.format(since=since, problem=attempt.problem)
         return fail(definition, [problem], LOCATION_CHANGELOG)
-    if attempt.ran.returncode != 0:
+    if not attempt.ran.succeeded():
         problem = EXITED.format(since=since, code=attempt.ran.returncode, why=why)
         return fail(definition, [problem], LOCATION_CHANGELOG)
     listed = release_versions(attempt)

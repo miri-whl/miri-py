@@ -200,6 +200,54 @@ class _Definition(BaseModel):
             signature=_signature_of(node, kind),
         )
 
+    def is_class_in(self, file: str) -> bool:
+        """Whether this is a class, defined in one file.
+
+        Args:
+            file: Package-relative module path.
+
+        Returns:
+            True for a class whose definition is in that file.
+        """
+        return self.kind is DefinitionKind.CLASS and self.file == file
+
+    def signed(self, signature: str) -> _Definition:
+        """This definition with a reconstructed signature.
+
+        Args:
+            signature: How the class is constructed.
+
+        Returns:
+            A copy carrying it.
+        """
+        return self.model_copy(update={"signature": signature})
+
+    def inherited(self) -> _Definition:
+        """This member as a subclass has it.
+
+        Returns:
+            A copy whose kind says it was inherited. The file and line stay
+            the base's, which is where the member is written.
+        """
+        return self.model_copy(update={"kind": self.kind.as_inherited()})
+
+    def constructor_parameters(self) -> str:
+        """The constructor text a subclass inherits from this class.
+
+        Returns:
+            The signature from its opening parenthesis onward; "" when this
+            is not a class, or it declares no constructor. A plain base's
+            `Name()` counts as none, because Python keeps walking the MRO
+            past it: reading it as an answer made `Mixed(NoInit, Base)` take
+            nothing where it takes `Base`'s arguments (C24, caught by the
+            consumer's own suite).
+        """
+        if self.kind is not DefinitionKind.CLASS or self.takes_nothing:
+            return ""
+        if not self.signature:
+            return ""
+        return self.signature[self.signature.index("(") :]
+
     def as_resolution(
         self, *, definitions: int, reached_by: tuple[str, ...]
     ) -> Resolution:
@@ -534,17 +582,7 @@ def _field_constructors(
             f"{name.rpartition('.')[2]}("
             f"{_rendered_parameters(parameters.values(), keyword_only, own.extra_allowed)})"
         )
-        definitions.replace(
-            name,
-            [
-                site.model_copy(update={"signature": rendered})
-                if site.kind is DefinitionKind.CLASS
-                and site.file == file
-                and not site.signature
-                else site
-                for site in definitions.of(name)
-            ],
-        )
+        definitions.sign(name, file, rendered)
 
 
 def _rendered_parameters(

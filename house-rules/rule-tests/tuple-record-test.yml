@@ -1,0 +1,45 @@
+# A tuple with two or more places is a record, wherever its type is written.
+# A sequence, a tuple of one place and the key of a mapping are not.
+id: tuple-record
+valid:
+  # A sequence of one type, however long.
+  - "def names() -> tuple[str, ...]: ..."
+  - "Names: TypeAlias = tuple[str, ...]"
+  - "def f(x: tuple[str, ...] | None) -> None: ..."
+  - "def f(x: tuple[()]) -> None: ..."
+  - "def f(x: tuple[int]) -> None: ..."
+  # The key of a mapping, which is only looked up.
+  - "seen: dict[tuple[str, int], Scan] = {}"
+  - "spare: Counter[tuple[str, str]] = Counter()"
+  - "def f(x: Mapping[tuple[str, int], Scan]) -> None: ..."
+  - "Seen: TypeAlias = dict[tuple[str, int], Scan]"
+  # Tuples that aren't types.
+  - "low, high = bounds"
+  - "row = table[1, 2]"
+  - "ok = isinstance(value, (int, str))"
+  # A record with names.
+  - |
+    @dataclass(frozen=True)
+    class Tally:
+        passed: int
+        failed: int
+invalid:
+  - "def tally(run: Run) -> tuple[int, int]: ..."
+  - "def f(where: tuple[int, int]) -> None: ..."
+  - "x: tuple[Path, str] = home()"
+  - "def f() -> Tuple[int, str]: ..."
+  - "def f() -> typing.Tuple[int, str]: ..."
+  # Beside a sequence, and with a sequence inside it.
+  - "def f() -> tuple[tuple[str, int], ...]: ..."
+  - "def f() -> tuple[Job, tuple[Path, ...]]: ..."
+  # Inside another type.
+  - "rows: list[tuple[int, str]] = []"
+  - "def f() -> tuple[int, str] | None: ..."
+  - "def f() -> Iterator[tuple[str, Node]]: ..."
+  # The value of a mapping, which callers take apart.
+  - "edges: dict[str, tuple[int, str]] = {}"
+  # An alias names the tuple and not its places.
+  - "Edge: TypeAlias = tuple[str, str]"
+  - "Edge = tuple[str, str]"
+  - "Edges: TypeAlias = dict[str, tuple[int, str]]"
+  - "row = cast(tuple[int, str], raw)"
