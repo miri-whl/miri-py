@@ -58,15 +58,12 @@ in 0.7.0. If you find a reference to either in the code, it is stale.
 **Scoring** (`miri_framework.scoring`, in `miri-framework/src/`): four pluggable methods (weighted linear, exponential decay, tiered penalty,
 risk-weighted) with strict/balanced/lenient presets via `factory.py`.
 
-## Current direction: Phase 0.7.4 (read this first for any linter/scoring work)
+## Checks and scoring (read this first for any linter/scoring work)
 
-`memory-bank/tasks/phase-0.7.4/README.md` is the active plan; `phase-4.0/` is the completed predecessor that
-introduced the checklist model. The upstream standard defines numbered checks (`MIRI-PY-001`…`045` at 0.7.4,
-43 of them active — 010 and 016 are withdrawn tombstones) with per-check YAML definitions that fix severity
-and violation units centrally, plus a two-score model (additive Conformance score + severity-based Health
-score). Do not hard-code that count: it moves every release, and
-`miri_py.features.score.get_registry().active()` is the only thing that knows it. Key consequences for new
-code:
+The upstream standard defines numbered checks (`MIRI-PY-NNN`) with per-check YAML definitions that fix severity and
+violation units centrally, plus a two-score model (additive Conformance score + severity-based Health score). Some
+numbers are withdrawn, and the set moves with every release of the standard, so do not hard-code a count:
+`miri_py.features.score.get_registry().active()` is the only thing that knows it. Key consequences for new code:
 
 - Check identity, level, weight, and severity come from the upstream check definitions, which ship in the
   standard's own `miri_standard_checks` package (installed as a dependency; `make sync-checks` pins the
@@ -81,9 +78,10 @@ code:
 
 `memory-bank/` is the project's persistent planning system (a Cursor convention this repo follows):
 `projectbrief.md` → `productContext.md`/`systemPatterns.md`/`techContext.md` → `activeContext.md` →
-`progress.md`, with phase plans under `memory-bank/tasks/` and completed phases in `archive/`. When you
-finish significant work, update `activeContext.md` and `progress.md`; new multi-week efforts get a phase
-document under `tasks/` (see existing phase docs for the format) written **before** implementation starts.
+`progress.md`, with the plans of open work under `memory-bank/tasks/`. It is gitignored, so a clone does not have it.
+When you finish significant work, update `activeContext.md` and `progress.md`. New multi-week efforts get a phase
+document under `tasks/`, written from `task-template.md` **before** implementation starts. A finished phase document is
+deleted, once its open items are in `tasks/leftovers.md`; ask the owner first.
 
 ## Checking prose
 

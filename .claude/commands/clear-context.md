@@ -68,11 +68,11 @@ Display:
 - Branch: feature/example-branch
 - Recent commits: 3 commits ahead of main
 - Modified files: 2 files
-- Active phase plan: memory-bank/tasks/phase-4.0/README.md
+- Active phase plan: memory-bank/tasks/<phase>/README.md
 
 🎯 Project Context:
-- miri-py v0.2.0
-- Phase 4.0 standards alignment in progress
+- miri-py <version>
+- <phase> in progress
 - Integration tests passing
 
 💡 Suggested Next Steps:
