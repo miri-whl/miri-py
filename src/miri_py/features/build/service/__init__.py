@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
@@ -34,6 +33,7 @@ from ....core.service import (
 )
 from ...generate import MetadataGenerator, recorded_version
 from ...validate import MiriValidator
+from .artifacts import WheelsOnDisk
 from .models import BuildNote, BuildPayload, BuildPlan, FailureDetails, NoteLevel
 from .steps import StepNotes, attest_wheels, enhance_dist_info
 
@@ -49,10 +49,6 @@ __all__ = [
 ]
 
 COMMAND_NAME: Final[str] = "build"
-# Slack on "was this file written by this run". Some filesystems record
-# modification times to the second, so a wheel written in the same second
-# the build started can carry a stamp just below it.
-MTIME_GRANULARITY_SECONDS: Final[float] = 2.0
 
 ERROR_CANNOT_PLAN: Final[str] = "cannot plan metadata generation for {path}: {error}"
 ERROR_NOT_VALID: Final[str] = "{project} does not validate; the build was not run"
@@ -286,7 +282,7 @@ class BuildJob:
 
         task = sink.task(PROGRESS_BUILD)
         output.mkdir(parents=True, exist_ok=True)
-        started_at = time.time()
+        before = WheelsOnDisk.of(output)
         completed = subprocess.run(  # noqa: S603 - the plan's own command
             plan.build_command, cwd=project, capture_output=True, text=True
         )
@@ -298,7 +294,7 @@ class BuildJob:
             )
         sink.update(task, description="✅ Package built")
 
-        wheels = wheels_this_run_built(plan, output, started_at)
+        wheels = wheels_this_run_built(before)
         task = sink.task(PROGRESS_ENHANCE)
         enhanced = enhance_dist_info(wheels, notes)
         sink.update(
@@ -421,29 +417,17 @@ class BuildJob:
         return failures, ""
 
 
-def wheels_this_run_built(
-    plan: BuildPlan, output_dir: Path, started_at: float
-) -> list[Path]:
+def wheels_this_run_built(before: WheelsOnDisk) -> list[Path]:
     """The wheels this invocation produced, and only those.
 
     A rebuild of an unchanged version writes the same filename, so a path
     check alone called every wheel pre-existing from the second build on,
-    and the enhancement step looped over nothing. An overwritten wheel is
-    one this invocation produced; modification time says so, and the path
-    check stays for a filesystem whose timestamps are too coarse.
+    and the enhancement step looped over nothing.
 
     Args:
-        plan: Carries what was already present before the build.
-        output_dir: Where artifacts land.
-        started_at: When the build command started.
+        before: The output folder's wheels as the build command started.
 
     Returns:
         The wheels this run wrote.
     """
-    already_there = set(plan.existing_artifacts)
-    return [
-        wheel
-        for wheel in output_dir.glob("*.whl")
-        if str(wheel) not in already_there
-        or wheel.stat().st_mtime >= started_at - MTIME_GRANULARITY_SECONDS
-    ]
+    return before.written_since()
