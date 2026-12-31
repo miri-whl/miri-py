@@ -44,8 +44,9 @@ src/greet_loc/
 ```
 
 `--output-dir` writes the documents somewhere else. `usage-patterns.json` is built from runnable example files.
-With examples only in a top-level `examples/` directory, generation of that document failed and the command exited 1.
-With the same file in `src/greet_loc/examples/`, all five files were generated.
+With examples only in a top-level `examples/` directory, generation of that document fails, the message says which
+folder to move them to, and the command exits 1. With the same file in `src/greet_loc/examples/`, all five files are
+generated.
 
 ## What `miri build` adds
 

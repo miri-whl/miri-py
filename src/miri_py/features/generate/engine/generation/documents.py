@@ -491,8 +491,7 @@ class DocumentGeneration:
                 "no usage patterns could be extracted from "
                 f"{self.package_dir}: writing an empty `patterns` array "
                 "would produce a document the usage-patterns check fails. "
-                "Add runnable "
-                f"files under {ProjectDirectory.EXAMPLES}/, or author "
+                f"{self._examples_advice()}, or author "
                 f"{patterns_path.name} by hand — a pattern needs id, name, "
                 "description, complexity, category and code."
             )
@@ -501,6 +500,29 @@ class DocumentGeneration:
         atomic_write_json(patterns_path, usage_patterns)
 
         print(f"✓ Usage patterns generated: {patterns_path}", file=sys.stderr)
+
+    def _examples_advice(self) -> str:
+        """Where this project's examples have to be.
+
+        Only the package's own folder is read, because only that one
+        reaches the wheel. A project with its examples at the root was
+        told to add files under `examples/`, where they already were.
+
+        Returns:
+            What to do, naming the folder from the project root.
+        """
+        wanted = self.package_dir / ProjectDirectory.EXAMPLES
+        at_root = self.project_path / ProjectDirectory.EXAMPLES
+        misplaced = wanted != at_root and any(at_root.rglob(f"*{FILE_EXT_PY}"))
+        if wanted.is_relative_to(self.project_path):
+            wanted = wanted.relative_to(self.project_path)
+        if misplaced:
+            return (
+                f"Move the files in {ProjectDirectory.EXAMPLES}/ to "
+                f"{wanted.as_posix()}/: only examples inside the package "
+                "ship with it"
+            )
+        return f"Add runnable files under {wanted.as_posix()}/"
 
     def generate_api_graph(self) -> None:
         """Generate the API relationship graph from AST analysis.
