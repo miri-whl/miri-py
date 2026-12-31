@@ -87,13 +87,14 @@ The standard grades a conforming wheel by its conformance score:
 Gold carries one more condition. A wheel published on a public index reaches Gold
 only if MIRI-PY-005 passes. That check verifies the wheel's PEP 740 attestations,
 and a wheel that scores 90 or more without them is capped at Silver. MIRI-PY-005
-runs only with `--network`. miri-py sets the band from the score alone and does
-not yet apply this condition. Confirm that MIRI-PY-005 passes before you call a
-wheel Gold.
+runs only with `--network`, and a run without it can't grade a public wheel Gold.
+When this condition holds a wheel at Silver, the console and the PDF name the check,
+and the JSON lists it in `scores.conformance_detail.gold_withheld_by`. A wheel that
+declares itself private is exempt.
 
 A band applies only to a conforming wheel. A failed MUST makes the wheel
 non-conforming whatever the score, and an unassessed MUST leaves it undetermined.
-The console prints the verdict and leaves the band out. The JSON carries it as
+The console prints the verdict, and the band only when a wheel misses Gold this way. The JSON carries it as
 `scores.grade`, and the PDF draws the bands on a scale under the score.
 
 The standard also names a smaller profile, **Miri Core**: 14 checks covering the

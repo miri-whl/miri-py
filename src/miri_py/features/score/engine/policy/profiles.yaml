@@ -19,3 +19,10 @@ core:
   - MIRI-PY-023
   - MIRI-PY-033
   - MIRI-PY-040
+
+# Checks the Gold band needs besides a score of 90 (linter-checklist: "Gold
+# additionally requires provenance"). One that applies and does not pass,
+# whether it failed or went unassessed, caps the wheel at Silver. One whose
+# condition does not apply, as for a private wheel, asks nothing.
+gold_requires:
+  - MIRI-PY-005

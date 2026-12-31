@@ -40,7 +40,7 @@ from pydantic import (
 )
 
 from ..artifact import ArtifactContext
-from ..config import current
+from ..config import current, is_configured
 from ..foreign import Foreign, as_object
 from ..json_types import JsonObject
 from .registry import CheckRegistry, get_registry
@@ -55,6 +55,7 @@ KEY_METADATA_ARTIFACT_CHECKS: Final[str] = "metadata_artifact_checks"
 KEY_VACUOUS_PASS_NOTES: Final[str] = "vacuous_pass_notes"
 KEY_CONDITIONAL_DOCUMENTS: Final[str] = "conditional_documents"
 KEY_CORE_PROFILE: Final[str] = "core"
+KEY_GOLD_REQUIRES: Final[str] = "gold_requires"
 KEY_OFFLINE_FALLBACKS: Final[str] = "offline_fallbacks"
 KEY_DECLARED_EXCLUSIONS: Final[str] = "declared_exclusions"
 
@@ -149,6 +150,8 @@ class CheckPolicy(BaseModel):
             regenerate command when any is a failure root.
         core_profile: The check ids making up the ``core`` conformance
             profile. Core-conforming = every MUST in this set passes.
+        gold_requires: Checks that must pass, besides the score, for the
+            Gold band. One whose condition doesn't apply asks nothing.
         declared_exclusions: Checks an artifact's own declaration takes
             out of scope, settled before any capability.
         offline_fallbacks: Checks with a normative offline fallback —
@@ -170,6 +173,7 @@ class CheckPolicy(BaseModel):
     prerequisites: dict[str, str] = Field(default_factory=dict)
     metadata_artifact_checks: frozenset[str] = Field(default_factory=frozenset)
     core_profile: frozenset[str] = Field(default_factory=frozenset)
+    gold_requires: frozenset[str] = Field(default_factory=frozenset)
     offline_fallbacks: frozenset[str] = Field(default_factory=frozenset)
     vacuous_pass_notes: dict[str, VacuousPassNote] = Field(default_factory=dict)
     conditional_documents: dict[str, str] = Field(default_factory=dict)
@@ -369,7 +373,9 @@ def _read_policy(directory: Path) -> CheckPolicy:
             }
         ),
     )
-    profiles = _read(directory, FILE_PROFILES, frozenset({KEY_CORE_PROFILE}))
+    profiles = _read(
+        directory, FILE_PROFILES, frozenset({KEY_CORE_PROFILE, KEY_GOLD_REQUIRES})
+    )
     capabilities = _read(
         directory,
         FILE_CAPABILITIES,
@@ -395,6 +401,11 @@ def _read_policy(directory: Path) -> CheckPolicy:
             _IDS,
             profiles.get(KEY_CORE_PROFILE) or [],
             f"{FILE_PROFILES}:{KEY_CORE_PROFILE}",
+        ),
+        gold_requires=_valid(
+            _IDS,
+            profiles.get(KEY_GOLD_REQUIRES) or [],
+            f"{FILE_PROFILES}:{KEY_GOLD_REQUIRES}",
         ),
         offline_fallbacks=_valid(
             _IDS,
@@ -439,6 +450,7 @@ def _require_known_ids(policy: CheckPolicy, registry: CheckRegistry) -> None:
             f"{FILE_RELATIONS}:{KEY_METADATA_ARTIFACT_CHECKS}",
         ),
         (policy.core_profile, f"{FILE_PROFILES}:{KEY_CORE_PROFILE}"),
+        (policy.gold_requires, f"{FILE_PROFILES}:{KEY_GOLD_REQUIRES}"),
         (
             frozenset(policy.conditional_documents),
             f"{FILE_RELATIONS}:{KEY_CONDITIONAL_DOCUMENTS}",
@@ -514,3 +526,16 @@ def get_policy() -> CheckPolicy:
         The policy.
     """
     return load_policy(get_registry())
+
+
+def gold_requirements() -> frozenset[str]:
+    """The checks a Gold band depends on, besides the score.
+
+    The scorer also serves a caller that brings its own registry and has no
+    product, and so no policy. Nothing is required there. A product whose
+    policy does not load still raises.
+
+    Returns:
+        Their ids, empty when no product is configured.
+    """
+    return get_policy().gold_requires if is_configured() else frozenset()

@@ -140,9 +140,11 @@ def attest_wheels(
         failures.extend(
             f"{wheel.name}: {check_id}" for check_id in report.must_failures
         )
+        withheld = report.scores.conformance_detail.gold_note()
         notes.say(
             f"{wheel.name}: {report.scores.conformance}% of "
-            f"{report.scores.effective_denominator}, {report.scores.grade}",
+            f"{report.scores.effective_denominator}, {report.scores.grade}"
+            + (f" ({withheld})" if withheld else ""),
             NoteLevel.DETAIL,
         )
     return failures

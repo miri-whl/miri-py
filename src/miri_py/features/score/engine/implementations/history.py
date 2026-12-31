@@ -1,19 +1,28 @@
-"""Previous-release checks (MIRI-PY-030).
+"""Previous-release checks (MIRI-PY-030 and 034).
 
 Silent-removal detection compares the current wheel's API surface against the
 previous release's. The prior release is supplied as a local wheel (CI keeps
 the last artifact; `miri score --previous-release path.whl`) — fetching it
 live via update_check is a future network-mode extension. Check 034 (grace
-period) needs two or more prior releases and remains honestly forfeited.
+period) needs a second prior release to judge a removal; one is enough to
+see that nothing was removed.
 """
 
 from __future__ import annotations
+
+from typing import Final
 
 from ..context import WheelContext
 from ..findings import CheckOutcome, SkipReason, Violation
 from ..models import CheckDefinition
 from ._shared import PublishedVersions
 from .deprecation import _migration_deprecations, _names_match
+
+#: What the grace-period check needs when it was given one earlier release.
+SECOND_RELEASE_NEEDED: Final[str] = (
+    "a removal is judged against the two releases before this one, and one "
+    "was supplied; pass --previous-release for each, newest first"
+)
 
 
 def _api_surface(context: WheelContext) -> set[str] | None:
@@ -135,7 +144,9 @@ def check_grace_period(
 
     Needs at least two prior releases: an interface removed in the current
     release must have been listed in the deprecations inventory of both the
-    previous release and the one before it (the PEP 387-shaped window).
+    previous release and the one before it (the PEP 387-shaped window). The
+    previous release alone settles whether anything was removed, so that is
+    asked first, as the precedence rule says.
 
     Args:
         context: The wheel under analysis (must carry a two-deep
@@ -146,8 +157,7 @@ def check_grace_period(
         The check outcome (pass, fail with violations, or skip).
     """
     previous = context.previous_wheel
-    grandparent = previous.previous_wheel if previous is not None else None
-    if previous is None or grandparent is None:
+    if previous is None:
         return _absent_prior_release(context, definition)
     previous_surface = _api_surface(previous)
     current_surface = _api_surface(context)
@@ -163,6 +173,13 @@ def check_grace_period(
     if not removed:
         # Conditional: nothing was removed, so no grace period applies.
         return CheckOutcome.skipped(definition, SkipReason.CONDITION_NOT_APPLICABLE)
+    grandparent = previous.previous_wheel
+    if grandparent is None:
+        return CheckOutcome.skipped(
+            definition,
+            SkipReason.PREVIOUS_RELEASE_UNAVAILABLE,
+            detail=SECOND_RELEASE_NEEDED,
+        )
     windows = [
         [entry.name() for entry in _migration_deprecations(release)]
         for release in (previous, grandparent)

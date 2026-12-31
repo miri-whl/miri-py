@@ -36,7 +36,7 @@ from ..parsers.analysis import ClassAnalysis, FileAnalysis, FunctionAnalysis
 from ..types import ExampleMetadata
 from .atomic import atomic_write_json, atomic_write_text
 from .index_assembly import ModuleContribution, assemble
-from .package_facts import read_package_info
+from .package_facts import read_identity, read_package_info
 from .summaries import ManifestSummary as ManifestSummary
 from .summaries import PatternsSummary as PatternsSummary
 from .templates import ArtifactTemplate, discovery_marker
@@ -182,7 +182,9 @@ class DocumentGeneration:
         defaults derived from pyproject.toml. The document is schema-validated
         by the builder before it is written.
         """
-        package_info = read_package_info(self.package_dir, self.project_path)
+        identity = read_identity(self.package_dir, self.project_path)
+        for unusable in identity.unusable_urls():
+            print(f"Warning: {unusable}", file=sys.stderr)
         # Most of the document used to be left to the builder's
         # open-source defaults, so a wheel that is never published to
         # PyPI still claimed a PyPI registry, public OSV as an
@@ -199,7 +201,9 @@ class DocumentGeneration:
         # does not have to have validated first.
         for unknown in self._lifecycle_misspellings():
             print(f"Warning: {unknown}", file=sys.stderr)
-        document = self.lifecycle_builder.from_project(package_info, lifecycle)
+        document = self.lifecycle_builder.from_project(
+            identity.as_package_info(), lifecycle
+        )
         self.output_dir.mkdir(parents=True, exist_ok=True)
         output_path = self.output_dir / "lifecycle.json"
         atomic_write_json(output_path, document)

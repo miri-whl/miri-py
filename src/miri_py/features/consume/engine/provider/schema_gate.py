@@ -24,7 +24,8 @@ We therefore enforce the unambiguous half (a document that does not
 parse is UNREADABLE — the check's own example and rationale are about
 exactly that) and keep this capability here, exercised by tests, so it
 is ready the moment upstream resolves which way the clause is meant to
-read. Raised upstream; see memory-bank/tasks/phase-0.3/README.md.
+read. The question to the standard is written up in
+`standards-contribution/surface-012-schema-clause-conflict.md`.
 """
 
 from __future__ import annotations

@@ -79,7 +79,7 @@ the rest, because each needs something the wheel alone cannot supply:
 
 - **Previous release (MIRI-PY-009, 030, 034, 043)** needs a second artifact, the
   wheel of the release before. Without one these checks are forfeited and
-  never pass. MIRI-PY-034 needs two earlier releases. Where the linter can establish
+  never pass. MIRI-PY-034 needs two earlier releases to judge a removal. Where the linter can establish
   that no earlier release exists, the checks are excluded instead, and a first
   release can still reach Gold. miri-py also holds back MIRI-PY-041
   (`changelog.json`) until it has a previous release to compare with, or can

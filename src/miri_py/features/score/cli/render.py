@@ -72,6 +72,8 @@ def render_summary(
         f"via {health.method}/{health.profile} "
         f"({health.violation_count} violation(s))",
     ]
+    if note := conformance.gold_note():
+        lines.append(f"[yellow]{note}[/yellow]")
     if conformance.must_failures:
         lines.append("[red]MUST failures — non-conforming regardless of score:[/red]")
         lines.extend(

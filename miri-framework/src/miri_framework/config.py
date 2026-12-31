@@ -211,6 +211,15 @@ def configure(config: FrameworkConfig) -> None:
     _current = config
 
 
+def is_configured() -> bool:
+    """Whether a product has installed its wiring in this process.
+
+    Returns:
+        True once `configure` has run.
+    """
+    return _current is not None
+
+
 def current() -> FrameworkConfig:
     """The installed wiring.
 

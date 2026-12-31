@@ -121,10 +121,13 @@ def _verdict_line(report: LintReport) -> str:
         report: The lint-report-v1 document.
 
     Returns:
-        The verdict, with the count of checks behind it.
+        The verdict, with the count of checks behind it, and what kept a
+        score of 90 or more out of Gold.
     """
     detail = report.scores.conformance_detail
-    return detail.verdict().describe(detail.verdict_count())
+    verdict = detail.verdict().describe(detail.verdict_count())
+    note = detail.gold_note()
+    return f"{verdict}. {note}" if note else verdict
 
 
 def _core_line(report: LintReport, registry: CheckRegistry) -> str:
