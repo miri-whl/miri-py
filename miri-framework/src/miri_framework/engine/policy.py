@@ -40,7 +40,7 @@ from pydantic import (
 )
 
 from ..artifact import ArtifactContext
-from ..config import current
+from ..config import current, is_configured
 from ..foreign import Foreign, as_object
 from ..json_types import JsonObject
 from .registry import CheckRegistry, get_registry
@@ -526,3 +526,16 @@ def get_policy() -> CheckPolicy:
         The policy.
     """
     return load_policy(get_registry())
+
+
+def gold_requirements() -> frozenset[str]:
+    """The checks a Gold band depends on, besides the score.
+
+    The scorer also serves a caller that brings its own registry and has no
+    product, and so no policy. Nothing is required there. A product whose
+    policy does not load still raises.
+
+    Returns:
+        Their ids, empty when no product is configured.
+    """
+    return get_policy().gold_requires if is_configured() else frozenset()

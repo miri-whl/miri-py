@@ -26,7 +26,7 @@ from ..constants import (
 )
 from ..engine.findings import CheckOutcome
 from ..engine.models import CheckDefinition
-from ..engine.policy import get_policy
+from ..engine.policy import gold_requirements
 from ..engine.registry import CheckRegistry
 
 
@@ -390,7 +390,7 @@ def conformance_score(
     Returns:
         The additive conformance result with MUST gating applied.
     """
-    tally = _ConformanceTally(gold_requires=get_policy().gold_requires)
+    tally = _ConformanceTally(gold_requires=gold_requirements())
     for outcome in outcomes:
         definition = registry.get(outcome.check_id)
         if definition.is_active:
