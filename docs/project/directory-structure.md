@@ -13,7 +13,8 @@ miri-py/
 ├── tests/                     # miri-py's test suite
 ├── docs/                      # this site (MkDocs sources)
 ├── overrides/                 # MkDocs Material template override (the navigation rail)
-├── scripts/                   # CI audits, fixture builders, check sync
+├── scripts/                   # CI audits, fixture builders, check sync, the website builder
+├── website/                   # the website's menu, words, templates and styles
 ├── make/                      # Makefile includes; `make help` lists every target
 ├── .github/workflows/         # ci.yml and release.yml
 ├── memory-bank/               # planning: active context, progress, phase plans, archive
@@ -170,3 +171,7 @@ docs/
 
 `mkdocs.yml` sets the navigation, and `overrides/main.html` replaces Material's sidebar with a flat navigation rail.
 CI builds the site with `mkdocs build --strict`.
+
+`make website` builds the same pages as a second site, in the MIRI Standard's style. Its builder is
+`scripts/website/`, and `website/` holds its menu, words, templates and styles. The command, MCP tool and changelog
+pages are drawn from the code. A broken link fails the build, and so does a command that no group lists.

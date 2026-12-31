@@ -1,0 +1,10 @@
+{#- A code block of a docs page. A diagram keeps its source, which diagrams.js draws. -#}
+{% import "macros.html.j2" as m %}
+{% if diagram %}
+<pre class="miri-diagram"><code>{{ code }}</code></pre>
+{% else %}
+<div class="codeblock{{ " drawn" if drawn }}"{% if copy %} data-copy{% endif %}>
+  {% if label %}<div class="filename">{{ label }}{% if copy %}{{ m.copy_button() }}{% endif %}</div>{% endif %}
+  <pre><code>{{ code }}</code></pre>
+</div>
+{% endif %}

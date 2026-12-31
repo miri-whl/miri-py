@@ -1,0 +1,26 @@
+# The command reference's groups and words (scripts/website/commands.py). Everything else
+# on those pages comes from the commands. A command in no group fails the build.
+title: Commands
+lede: >-
+  Every `miri` command with its flags, what it can change and the error codes it can
+  return. An agent reads the same declarations from `miri --describe`.
+common: >-
+  Type these before the command, as in `miri --json score WHEEL`. `--json` also works after
+  it.
+groups:
+  - key: ship
+    title: Make a wheel
+    text: Set a project up, generate its metadata from the source, and build the wheel.
+    commands: [init, generate, build]
+  - key: check
+    title: Score and check
+    text: Measure a wheel, a project or a command-line tool against the standard.
+    commands: [score, check, validate, conformance, analyze-code]
+  - key: agents
+    title: Agents
+    text: Read installed packages, and serve them or your project to an agent.
+    commands: [consume, mcp, serve, trigger]
+  - key: upkeep
+    title: miri itself
+    text: Check the install, the version, and what changed between releases.
+    commands: [doctor, version, check-update, changelog]

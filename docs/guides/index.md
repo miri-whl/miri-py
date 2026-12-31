@@ -15,6 +15,7 @@ questions for [the standard](https://miri-whl.github.io). These pages link there
 | Stop a bad release from reaching the index | [Gate your release](gate-your-release.md) |
 | Decide whether to depend on somebody else's package | [Evaluate a dependency](evaluate-a-dependency.md) |
 | Read an installed package as an agent would | [Read an installed package](read-an-installed-package.md) |
+| Connect an agent to miri for the first time | [Getting started over MCP](getting-started-mcp.md) |
 | Let an agent score and build your project for you | [Drive miri from an agent](drive-miri-from-an-agent.md) |
 | Understand what the report is telling you to fix | [Read the report](read-the-report.md) |
 | See how the pieces fit together | [Where miri-py fits](where-miri-fits.md) |

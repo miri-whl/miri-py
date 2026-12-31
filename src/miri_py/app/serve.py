@@ -175,6 +175,7 @@ def serve(
         MCP_TOKEN=... miri serve --http --print-config
         miri serve --print-config --sandbox srt
 
+    \f
     Args:
         ctx: The Click context.
         project: The `-C` folder, when one was given.

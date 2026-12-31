@@ -1,0 +1,12 @@
+{#- Every release, newest first. -#}
+{% extends "page.html.j2" %}
+{% import "macros.html.j2" as m %}
+{% block body %}
+{% for release in releases %}
+<h2 id="{{ release.anchor }}">{{ release.version }}</h2>
+{% for change in release.changes %}
+<p class="change">{{ m.badge(change.title, change.tone) }}</p>
+<ul>{% for item in change.items %}<li>{{ item }}</li>{% endfor %}</ul>
+{% endfor %}
+{% endfor %}
+{% endblock %}

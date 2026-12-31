@@ -1,0 +1,107 @@
+{#- The parts pages share. A page only arranges them. -#}
+
+{% macro badge(text, tone="neutral") -%}
+<span class="badge {{ tone }}">{{ text }}</span>
+{%- endmacro %}
+
+{#- The side menu: the version, then each group of pages under its label. #}
+{% macro side_menu(frame, version) -%}
+<a class="version" href="{{ frame.root }}changelog.html"><span class="v">{{ version }}</span><span class="what">changelog</span></a>
+{% for group in frame.groups %}
+<div class="section">
+  <div class="label">{{ group.label }}</div>
+  {% for link in group.links %}
+  <a href="{{ link.href }}"{% if link.current %} class="active" aria-current="page"{% endif %}>{{ link.label }}</a>
+  {% endfor %}
+</div>
+{% endfor %}
+{%- endmacro %}
+
+{#- The small capitals over a title: a label, its value and where it leads, if anywhere. #}
+{% macro eyebrow(pairs) -%}
+<div class="spec-eyebrow">{% for pair in pairs %}{% if pair | length > 2 %}<span><a href="{{ pair[2] }}">{{ pair[0] }} <b>{{ pair[1] }}</b></a></span>{% else %}<span>{{ pair[0] }} <b>{{ pair[1] }}</b></span>{% endif %}{% endfor %}</div>
+{%- endmacro %}
+
+{% macro crumbs(frame) -%}
+{% if frame.crumbs %}{{ eyebrow([frame.crumbs]) }}{% endif %}
+{%- endmacro %}
+
+{#- "On this page", beside the page; static/site.js marks the section being read. #}
+{% macro on_this_page(toc) -%}
+{% if toc | length > 1 %}
+<aside class="toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <nav><ol>
+    {% for heading in toc %}
+    <li class="lvl{{ heading.level }}"><a href="#{{ heading.anchor }}">{{ heading.text }}</a></li>
+    {% endfor %}
+  </ol></nav>
+</aside>
+{% endif %}
+{%- endmacro %}
+
+{% macro previous_and_next(frame) -%}
+{% if frame.previous or frame.following %}
+<nav class="prevnext" aria-label="Previous and next page">
+  <span>{% if frame.previous %}<a href="{{ frame.previous.href }}">← {{ frame.previous.label }}</a>{% endif %}</span>
+  <span>{% if frame.following %}<a href="{{ frame.following.href }}">{{ frame.following.label }} →</a>{% endif %}</span>
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro copy_button() -%}
+<button class="copy" type="button" title="Copy" aria-label="Copy to the clipboard">copy</button>
+{%- endmacro %}
+
+{#- Commands to type, one a line; the prompt is drawn, so it is never copied. #}
+{% macro commands(lines, label="shell") -%}
+<div class="codeblock" data-copy>
+  <div class="filename">{{ label }}{{ copy_button() }}</div>
+  <pre><code>{% for line in lines %}<span class="cmd">{{ line }}</span>
+{% endfor %}</code></pre>
+</div>
+{%- endmacro %}
+
+{#- Text shown as it is: a usage line, an example. #}
+{% macro as_written(text, label) -%}
+<div class="codeblock"><div class="filename">{{ label }}</div><pre><code>{{ text }}</code></pre></div>
+{%- endmacro %}
+
+{#- Words from a docstring or a help text, whose `names` are set as code. #}
+{% macro words(text) -%}
+{% for part in text.split("`") %}{% if loop.index is even %}<code>{{ part }}</code>{% else %}{{ part }}{% endif %}{% endfor %}
+{%- endmacro %}
+
+{#- What a command can do, from its marks in `miri --describe`. #}
+{% macro effects(command) -%}
+{% if command.mutating %}{{ badge("writes", "maintenance") }}{% endif %}
+{% if command.destructive %} {{ badge("may run code or overwrite", "deprecated") }}{% endif %}
+{% if command.open_world %} {{ badge("network", "neutral") }}{% endif %}
+{% if not (command.mutating or command.destructive) %} {{ badge("reads", "active") }}{% endif %}
+{% if command.grave_flags %}<span class="source-note">for example with {% for flag in command.grave_flags %}<code>{{ flag }}</code>{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}
+{%- endmacro %}
+
+{% macro flag_table(flags) -%}
+<div class="tablewrap"><table class="flags">
+  <thead><tr><th>Flag</th><th>Takes</th><th>What it does</th></tr></thead>
+  <tbody>
+  {% for flag in flags %}
+  <tr>
+    <td class="names">{% for name in flag.names %}<code>{{ name }}</code>{{ " " if not loop.last }}{% endfor %}</td>
+    <td>{{ flag.takes }}{% if flag.default %}<br><span class="source-note">default <code>{{ flag.default }}</code></span>{% endif %}</td>
+    <td>{{ words(flag.text) }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{%- endmacro %}
+
+{#- One wheel's score: its number, a bar, and the rest of the verdict. #}
+{% macro measure(result, tone) -%}
+<div class="card">
+  <div class="card-title">{{ result.label }}</div>
+  <div><span class="stat mono">{{ result.score }}%</span> <span class="stat-unit">conformance</span></div>
+  <div class="meter {{ tone }}" role="img" aria-label="{{ result.score }} percent"><span style="width: {{ result.score }}%"></span></div>
+  <div class="stat-sub">{{ result.note }}</div>
+</div>
+{%- endmacro %}

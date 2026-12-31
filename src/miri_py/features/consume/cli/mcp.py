@@ -63,6 +63,7 @@ def mcp(ctx: click.Context, log_path: Path | None) -> None:
     stdio carries JSON-RPC once serving starts, so there is no other
     moment at which a caller can ask what this speaks.
 
+    \b
     Register with an MCP client, e.g. Claude Code:
         claude mcp add miri-context -- miri mcp
     """

@@ -1,0 +1,162 @@
+/* The diagram frame and its full-screen viewer, which docs/javascripts/diagrams.js draws.
+   The same rules as docs/stylesheets/miri.css has for the MkDocs site. */
+/* ---- Diagrams sit on the page, framed like the standard's figures ---- */
+
+.miri-figure {
+  margin: 1.6em 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+/* The frame scrolls rather than shrinking the diagram past readable: a
+   flowchart wider than the column keeps its label size and overflows. */
+.miri-figure__frame {
+  background: var(--paper-white);
+  border: 1px solid var(--ink-200);
+  border-radius: 4px;
+  /* 20px a side, in px because Material's root size grows on wide
+     screens: diagrams.js subtracts 40px from the frame width before it
+     fits a diagram. Any wider and a diagram that fits shows a scrollbar
+     anyway. */
+  padding: 20px;
+  overflow-x: auto;
+  cursor: zoom-in;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.miri-figure__frame:hover {
+  border-color: var(--gold-400);
+  box-shadow: 0 1px 10px rgba(35, 35, 34, 0.09);
+}
+
+/* When it does overflow, the caption note says so in words; the frame
+   takes a gold hairline and a light wash so the state is visible too. */
+.miri-figure__frame--scrolls {
+  border-color: var(--gold-200);
+  background: var(--gold-25);
+}
+
+.miri-figure__frame svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.miri-figure__caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin: 0;
+}
+
+.miri-figure__note {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-label);
+}
+
+.miri-figure__zoom {
+  margin-left: auto;
+  background: var(--ink-50);
+  color: var(--ink-700);
+  border: 1px solid var(--ink-200);
+  border-radius: 3px;
+  padding: 0.2rem 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.miri-figure__zoom:hover,
+.miri-figure__zoom:focus-visible {
+  border-color: var(--gold-400);
+  color: var(--ink-900);
+}
+
+/* Until the renderer runs, the fence is still the source text: show it as
+   code rather than as a flash of unstyled mermaid syntax. */
+pre.miri-diagram {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--ink-label);
+}
+
+pre.miri-diagram[data-miri-error]::after {
+  content: "diagram failed to render";
+  display: block;
+  color: var(--red-500);
+  font-size: 0.7rem;
+}
+
+/* ---- The full-screen diagram viewer ---- */
+
+.miri-figure__viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(35, 35, 34, 0.9);
+  display: flex;
+  flex-direction: column;
+  padding: 0.8rem;
+  gap: 0.6rem;
+}
+
+.miri-figure__viewer[hidden] { display: none; }
+
+.miri-figure__bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+}
+
+.miri-figure__bar button {
+  background: var(--paper-white);
+  color: var(--ink-800);
+  border: 1px solid var(--ink-300);
+  border-radius: 3px;
+  padding: 0.3rem 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.miri-figure__bar button:hover,
+.miri-figure__bar button:focus-visible { border-color: var(--gold-400); }
+
+.miri-figure__level {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ink-100);
+  min-width: 3.4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The stage scrolls on both axes: at 100% a wide diagram is meant to run
+   past the viewport rather than be shrunk back into it. */
+.miri-figure__stage {
+  background: var(--paper-white);
+  border-radius: 6px;
+  padding: 1.5rem;
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+  display: flex;
+}
+
+/* auto margins centre the diagram on both axes while leaving it able to
+   overflow. justify/align-content would clip the leading edge of a
+   diagram larger than the stage and make it unreachable by scrolling. */
+.miri-figure__stage svg { display: block; margin: auto; }
+
+body.miri-figure--open { overflow: hidden; }

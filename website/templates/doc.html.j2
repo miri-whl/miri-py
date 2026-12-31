@@ -1,0 +1,5 @@
+{#- A page of docs/: `body` is markdown-it's rendering of the repository's Markdown. -#}
+{% extends "page.html.j2" %}
+{% block head %}{% if diagrams %}<link rel="stylesheet" href="{{ frame.root }}static/diagrams.css">{% endif %}{% endblock %}
+{% block body %}{{ body }}{% endblock %}
+{% block scripts %}{% if diagrams %}<script src="{{ frame.root }}static/diagrams.js" defer></script>{% endif %}{% endblock %}

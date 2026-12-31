@@ -9,6 +9,7 @@ output. These files are the source for the docs site, where [index.md](index.md)
 | [gate-your-release.md](gate-your-release.md) | stop a release that breaks the standard from reaching the index |
 | [evaluate-a-dependency.md](evaluate-a-dependency.md) | judge somebody else's package before you depend on it |
 | [read-an-installed-package.md](read-an-installed-package.md) | read an installed package's API, patterns and deprecations the way an agent does |
+| [getting-started-mcp.md](getting-started-mcp.md) | connect an agent to miri for the first time, from the install to a scored wheel |
 | [drive-miri-from-an-agent.md](drive-miri-from-an-agent.md) | let an agent score and build your project through miri's two MCP servers |
 | [read-the-report.md](read-the-report.md) | understand each part of what `miri score` prints, and what to fix first |
 | [example-reports.md](example-reports.md) | see real reports from real wheels before you run one |

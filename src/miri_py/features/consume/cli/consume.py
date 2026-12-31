@@ -153,6 +153,7 @@ def consume(
     It reports; it never concludes. No URL is resolved, no declared file
     pointer is opened, and nothing found in metadata is executed.
 
+    \b
     Examples:
         miri consume requests
         miri consume miri_py --query score

@@ -465,6 +465,11 @@ jobs:
       - name: Docs — the site builds clean
         run: poetry run mkdocs build --strict --site-dir .tmp/site
 
+      # The website draws its reference pages from the code, and the build
+      # fails on a broken link or a command that no group lists.
+      - name: Docs — the website builds clean
+        run: poetry run python -m scripts.website --out .tmp/website
+
       # Lowered from 53 to 51 in J4, by the owner's decision: the support
       # check (020) now validates the block against the standard's schema,
       # and the advisory-sources check (022) compares entries with each

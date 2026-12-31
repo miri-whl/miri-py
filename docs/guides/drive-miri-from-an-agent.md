@@ -6,8 +6,10 @@ generates the metadata and builds the wheel again. This page covers both servers
 stops an agent from writing into your project on its own. It ends with how to reach the second server from inside
 a sandbox.
 
-Both servers need the `mcp` extra. In a clone of miri-py, `make install-server` adds it. With the release wheel,
-name the extra when you install it:
+New to this? [Getting started over MCP](getting-started-mcp.md) goes from the install to a scored wheel in seven steps.
+
+`miri serve` needs the `mcp` extra, and `miri mcp` runs without it. In a clone of miri-py, `make install-server` adds
+the extra. With the release wheel, name it when you install:
 
 ```bash
 pip install 'miri_py-0.14.2-py3-none-any.whl[mcp]'

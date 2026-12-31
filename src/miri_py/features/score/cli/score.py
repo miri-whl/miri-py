@@ -250,6 +250,7 @@ def score(
     What-to-do column states the target, the unit of work and the
     execution contract. Substance is report data, never a score input.
 
+    \b
     Examples:
         miri score dist/pkg-1.0.0-py3-none-any.whl
         miri score pkg.whl --format json -o report.json

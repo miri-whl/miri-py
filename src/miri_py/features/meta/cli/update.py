@@ -45,6 +45,7 @@ def check_update(ctx: click.Context) -> bool:
     declares under update_check) and compares against this binary's own
     version. Never auto-updates; diagnostics go to stderr.
 
+    \b
     Examples:
         miri check-update
         miri check-update --json

@@ -36,6 +36,7 @@ def changelog(ctx: click.Context, since_version: str | None) -> bool:
     including CLI surfaces — so a returning agent can catch up without
     parsing prose.
 
+    \b
     Examples:
         miri changelog --since 0.1.0 --json
         miri changelog

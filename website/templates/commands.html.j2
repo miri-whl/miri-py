@@ -1,0 +1,20 @@
+{#- The command reference's overview: every command by group, then the shared flags. -#}
+{% extends "page.html.j2" %}
+{% import "macros.html.j2" as m %}
+{% block body %}
+<h2 id="every-command">Every command</h2>
+<div class="tablewrap"><table>
+  <thead><tr><th>Command</th><th>What it does</th><th>Effect</th></tr></thead>
+  <tbody>
+  {% for group in reference.groups %}
+  <tr class="cat"><td colspan="3"><a href="{{ group.page.out }}">{{ group.page.title }}</a></td></tr>
+  {% for command in group.commands %}
+  <tr><td class="id"><a href="{{ command.href }}">miri {{ command.name }}</a></td><td>{{ m.words(command.summary) }}</td><td class="effects">{{ m.effects(command.described) }}</td></tr>
+  {% endfor %}
+  {% endfor %}
+  </tbody>
+</table></div>
+<h2 id="for-every-command">Flags for every command</h2>
+<p>{{ reference.common_text }}</p>
+{{ m.flag_table(reference.common) }}
+{% endblock %}

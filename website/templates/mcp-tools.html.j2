@@ -1,0 +1,24 @@
+{#- Both MCP servers' tools, from the tables the servers serve. -#}
+{% extends "page.html.j2" %}
+{% import "macros.html.j2" as m %}
+{% block body %}
+{% set tones = {"reads": "active", "stops a run": "neutral", "needs your yes": "maintenance"} %}
+{% for server in servers %}
+<h2 id="{{ server.name }}">{{ server.name }}</h2>
+<p>{{ server.text }}</p>
+{{ m.commands([server.start], "starts it") }}
+{% for tool in server.tools %}
+<section class="tool">
+  <h3 id="{{ tool.name }}"><code>{{ tool.name }}</code> {{ m.badge(tool.effect.value, tones[tool.effect.value]) }}{% if tool.command %} <span class="tag">{{ tool.command }}</span>{% endif %}</h3>
+  <p>{{ m.words(tool.text) }}</p>
+  {% if tool.arguments %}
+  <dl class="meta">
+    {% for argument in tool.arguments %}
+    <dt>{{ argument.name }}{% if argument.required %} <b>required</b>{% endif %}</dt><dd>{{ m.words(argument.text) }}</dd>
+    {% endfor %}
+  </dl>
+  {% endif %}
+</section>
+{% endfor %}
+{% endfor %}
+{% endblock %}

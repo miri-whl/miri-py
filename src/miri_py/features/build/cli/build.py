@@ -173,18 +173,19 @@ def build(
     Creates wheel packages with integrated MIRI metadata for enhanced
     agent discoverability and compliance.
 
-    **Features:**
+    \b
+    Features:
     - Generates MIRI metadata automatically
     - Injects AGENT_EXAMPLES.json into dist-info (RECORD-coherent)
     - Optional pre-build validation
     - Comprehensive build reporting
 
-    **Examples:**
-
-        `miri build`                    Build current project with MIRI metadata
-        `miri build --validate-first`   Validate compliance before building
-        `miri build --output-dir ./pkg` Custom output directory
-        `miri build --verify`           Fail the build on a MUST failure
+    \b
+    Examples:
+        miri build                      # Build current project with MIRI metadata
+        miri build --validate-first     # Validate compliance before building
+        miri build --output-dir ./pkg   # Custom output directory
+        miri build --verify             # Fail the build on a MUST failure
     """
     settings = MIRIContext.of(ctx)
     machine = settings.json_output
