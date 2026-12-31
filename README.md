@@ -117,10 +117,10 @@ miri is not on PyPI. Each release on GitHub attaches the wheel and a `SHA256SUMS
 install before you install it:
 
 ```bash
-curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.0/miri_py-0.14.0-py3-none-any.whl
-curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.0/SHA256SUMS
+curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.1/miri_py-0.14.1-py3-none-any.whl
+curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.1/SHA256SUMS
 shasum -a 256 --ignore-missing -c SHA256SUMS
-pip install miri_py-0.14.0-py3-none-any.whl
+pip install miri_py-0.14.1-py3-none-any.whl
 ```
 
 [Install](docs/install.md) covers the other ways in, including a project's dev dependencies and another repository's

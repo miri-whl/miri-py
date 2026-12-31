@@ -1,0 +1,213 @@
+"""The release history up to 0.12.0, in the words `miri changelog` prints."""
+
+from __future__ import annotations
+
+from typing import Final
+
+from miri_framework.cli.distribution import Release
+
+from ....core.deprecations import deprecations_in
+
+# Oldest first. These are out, so their words stay as they are.
+EARLY_RELEASES: Final[tuple[Release, ...]] = (
+    Release(
+        version="0.1.0",
+        added=["init", "validate", "lint", "generate", "check", "build", "serve"],
+    ),
+    Release(
+        version="0.2.0",
+        added=[
+            "score",
+            "analyze-code",
+            "doctor",
+            "version",
+            "upgrade-metadata",
+            "check-update",
+            "changelog",
+            "--describe",
+            "--json (root and per-command)",
+            "score --execute confirmation gate (--yes to skip)",
+        ],
+        changed=[
+            "--version prints a single parseable line",
+            "JSON payloads carry schema_version and ok; failures emit "
+            "structured error envelopes with stable error.code values",
+            "lint-report-v1: flattened scores (conformance/health numbers, "
+            "grade, profile), outcome ids and pass/fail statuses",
+        ],
+        # Sourced from the canonical record so a deprecation can never be
+        # announced in --describe and missing here (MIRI-CLI-036).
+        deprecated=list(deprecations_in("0.2.0")),
+        removed=[
+            "serve (never implemented)",
+            "compare-agents (was an advertised stub)",
+            "quality-report (was an advertised stub)",
+        ],
+    ),
+    # From here the tool's version tracks the standard it implements:
+    # this is 0.6.0 because it implements MIRI Standard 0.6.0. The jump
+    # from 0.2.0 skips no releases — 0.3/0.4/0.5 were never published —
+    # and the earlier numbers stay as they shipped.
+    Release(
+        version="0.6.0",
+        added=[
+            "conformance (run a standard check family against this CLI)",
+            "consume (read an installed package as an agent would)",
+            "trigger (answer one Agent Integration Contract event)",
+            "mcp (serve metadata over MCP, stdio)",
+            "build --attest (MIRI-CONFORMANCE.json bound to wheel contents)",
+            "build --verify (end the build on a MUST failure)",
+            "build --api-graph",
+            "score --previous-release, --compare-to, --network",
+            "score --format pdf",
+        ],
+        changed=[
+            "the tool's version now tracks the standard's: 0.6.0 "
+            "implements MIRI Standard 0.6.0",
+            "checks are the committee's vendored definitions at a pinned "
+            "commit, loaded through a rule engine rather than hardcoded",
+            "three verdicts: conforming / non-conforming / undetermined, "
+            "with the assessed denominator reported beside the percentage",
+            # Named by behaviour, not by check id: an id in an expression
+            # couples this module's spelling to the committee's vocabulary,
+            # which the check-id audit holds at zero for src.
+            "the examples-runnable check executes examples as __main__ "
+            "with a clean argv; it previously passed on a clean import",
+        ],
+        deprecated=list(deprecations_in("0.6.0")),
+    ),
+    Release(
+        version="0.7.0",
+        changed=[
+            "checks are vendored from the standard's released wheel, "
+            "verified against its published sha256, rather than from a "
+            "commit; the pin is read off the wheel's own manifest",
+            "standard 0.7.0: migration-guide.json must report a measured "
+            "delta rather than an all-zeros document",
+            "scoring-v2 supersedes scoring-v1 — tier weight is "
+            "renormalised over the tiers a check declares",
+        ],
+        deprecated=list(deprecations_in("0.7.0")),
+        removed=[
+            "lint (deprecated in 0.2.0, superseded by `score`) — the "
+            "MIRILinter library it drove remains importable",
+        ],
+    ),
+    Release(
+        version="0.12.0",
+        added=[
+            "serve (the producer MCP server: one project's read commands "
+            "as tools, over stdio; needs the mcp extra). The name was a "
+            "stub that 0.2.0 removed, and now does what it promised",
+            "the mcp extra (the MCP SDK, for serve)",
+            "serve's gated tools: init, generate, build and score_execute, "
+            "each behind a plan tool (plan_init, plan_generate, plan_build, "
+            "plan_score_execute) whose confirm token binds the arguments, "
+            "the plan, and the contents of every file the run reads (the "
+            "project's files, or the wheel and what it is compared with), "
+            "lapses after ten minutes, and starts one run",
+            "error code CONFIRMATION_REQUIRED, for a gated tool called "
+            "without a good token; nothing is written or run",
+            "serve's build and score_execute run in the background: each "
+            "answers at once with a run id, run_status follows the run "
+            "(waiting up to 60 seconds for its end) and gives the document "
+            "its command prints or its error, and cancel_run stops it at its "
+            "next step; one gated run goes at a time",
+            "error code BUSY, retryable, for a gated tool called while "
+            "another gated run is under way; its token is not spent, and "
+            "the retry still checks it, so it is refused if that run "
+            "changed the project or the wheel",
+            "serve refuses a plan that would have miri write where a "
+            "symbolic link leads out of the project folder, and checks again "
+            "when the run starts: init, generate and build write to paths "
+            "they derive, which the path arguments' own check did not reach. "
+            "The build backend and the examples score_execute runs are the "
+            "project's own code, and write where that code says",
+            "serve's resources: the last score report at "
+            "miri://project/score/last, and the package's agent-metadata "
+            "documents, listed at miri://project/agent-metadata; and two "
+            "prompts, make_agent_ready and fix_first_must_failure, that walk "
+            "score, first_move, plan, confirm and score again",
+            "serve --http: streamable HTTP on 127.0.0.1:8765 (--host, --port), "
+            "for a client that cannot start miri itself. Each request's Host "
+            "(421) and Origin (403) are checked, and, when MCP_TOKEN is set, "
+            "its bearer token (401); it refuses to listen beyond loopback "
+            "without one. --allow-host adds a name clients use, and "
+            "--print-config prints the HTTP client config at a name the Host "
+            "check accepts (bound to 0.0.0.0 or ::, the first --allow-host, "
+            "else 127.0.0.1), naming the token's variable, never its value",
+            "the plugin's miri-producer skill: the loop an agent follows with "
+            "serve's tools (score, first_move, plan, the person's yes, run, "
+            "run_status, score again); a test holds every name it uses to the "
+            "tool table, the documents and the error codes",
+            "the plugin starts serve as its second MCP server, miri-producer, "
+            "through the same launcher as miri-context. Where the project's "
+            "miri lacks the mcp extra, it connects, lists no tools and says "
+            "what to install. make plugin writes the plugin's server list, "
+            "version and description from the code, and a test fails when "
+            "the committed files differ",
+            'miri --help and bare miri end with a "For an agent" section: '
+            "--describe, --json, changelog --since, consume --json, mcp and "
+            "serve, each a line a test parses as the CLI reads it",
+            "score --execute --dry-run lists the code --execute would run "
+            "(the package it imports, the example files, the checks that "
+            "need it) and runs nothing",
+            "a guide, Drive miri from an agent: the two MCP servers and when "
+            "to use each, the confirmation step, background runs, and serving "
+            "over HTTP to an agent in a sandbox",
+        ],
+        changed=[
+            "miri --help lists mcp, serve and trigger under Categories, "
+            "which it had left out",
+            "analyze-code refuses --output with --format rich or table, "
+            "which print to the terminal; it was accepted and ignored",
+            "init --dry-run applies the same checks as a run and lists "
+            "everything a run touches, pyproject.toml and _miri.py "
+            "included, each with its action (create, overwrite, update, "
+            "append, keep) under --force as given",
+            "generate reports a failed run's written and failed documents "
+            "from the run itself, not from file modification times",
+            "generate --dry-run, and build --dry-run with it, lists the "
+            "package __init__.py when the run would add the discovery "
+            "imports to it; the run changed it unlisted",
+            "build --dry-run plans --api-graph, --verify and --attest, and "
+            "refuses a project it cannot plan metadata for, as the run does",
+            "build --validate-first under --json publishes an error envelope "
+            "when validation fails; it printed nothing",
+            "build --verify fails when scoring the wheel raises; it reported "
+            "no failed MUST and passed",
+            "the code index publishes a dataclass's underscored field under "
+            "its own name and leaves a Pydantic private attribute out; it "
+            "applied attrs' underscore rule to every class",
+            "build --attest and --verify score the wheel as score does, so "
+            "the receipt records the previous releases it was compared "
+            "against; it recorded none",
+            "consume reports a package it cannot read for a person unless "
+            "--json is given; it printed the JSON envelope to the terminal",
+            "--describe marks build destructive (it runs the project's "
+            "build backend), and init --force and build --attest "
+            "destructive (each overwrites files)",
+            "--describe marks --output on score, analyze-code and "
+            "validate, and mcp --log, as mutating; upgrade-metadata is "
+            "no longer marked mutating, because it writes nothing",
+            "doctor --verbose prints the traceback when diagnostics fail; "
+            "it was accepted and ignored before",
+            "analyze-code accepts --no-include-miri, which its help "
+            "offered; there was no way to leave out the miri row",
+            "the MIRILinter class is deprecated with analyze-code "
+            "--include-miri, and is removed in 0.14.0; score_wheel runs "
+            "the standard's checks",
+            "generate and build derive migration-guide.json's deprecations "
+            "from the package's @deprecated markers, and start a guide when "
+            "there are markers and no guide; a shipped guide keeps the rest "
+            "of its content. Nothing derived them, so a marked interface "
+            "was missing from the guide the standard requires to list it",
+            "generate --dry-run plans a shipped migration guide as update; "
+            "it was refresh-stamp, which no longer describes the run",
+            "an error from serve's run_status or cancel_run keeps its own "
+            "suggestions; it told the agent to run miri run_status --help, "
+            "a command that does not exist",
+        ],
+        deprecated=list(deprecations_in("0.12.0")),
+    ),
+)

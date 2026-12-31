@@ -3,6 +3,106 @@
   "schema_version": "1",
   "releases": [
     {
+      "version": "0.14.1",
+      "added": [
+        {
+          "summary": "scores.core_undetermined in the score report: how many Core MUSTs the run could not assess. core_conforming still says that no Core MUST failed, and a package is Core-conforming when that is true and this is 0. The conformance receipt carries the count as unassessed_core_musts; a receipt from an earlier release reads as null there"
+        },
+        {
+          "summary": "public names added since 0.14.0",
+          "symbols": [
+            "LiveObject",
+            "Returned",
+            "SentEntry",
+            "SignedClaims",
+            "WheelStamp",
+            "WheelsOnDisk",
+            "ships_agent_metadata",
+            "warn_without_metadata"
+          ]
+        }
+      ],
+      "changed": [
+        {
+          "summary": "generate accepts a description that mentions the package's name. It refused one such as 'Requests is a simple, yet elegant, HTTP library.' and wrote no sdk-manifest.json and no lifecycle.json. It now refuses only a description that is the name and nothing more"
+        },
+        {
+          "summary": "generate tells a project whose examples are outside the import package to move them, and names the folder they have to be in. It said to add files under examples/, where they already were"
+        },
+        {
+          "summary": "generate keeps the patterns of an example file with an Antipatterns bullet that has no key, and drops only that bullet. It left out the whole file, and failed when no other example gave a pattern"
+        },
+        {
+          "summary": "generate keeps an example whose Order is a character such as a superscript two, and reads the order as undeclared. It left the example out"
+        },
+        {
+          "summary": "build leaves the older wheels in the output folder alone. It could rewrite one copied there up to two seconds before it started, adding AGENT_EXAMPLES.json and, with --attest, a receipt"
+        },
+        {
+          "summary": "build warns when a wheel it built carries no agent-metadata/ folder, and says to declare the folder as package data. It printed Success and said nothing. It still exits 0; --verify is what refuses the wheel"
+        },
+        {
+          "summary": "build shows the publish steps only when it passed, and names the wheel it built. Under --verify it told the reader to publish a wheel that had just failed, and beside 0.9.0 it named that wheel after building 0.10.0"
+        },
+        {
+          "summary": "score no longer crashes with KeyError on a wheel whose docs all have a Python block but name under 10 percent of its public symbols"
+        },
+        {
+          "summary": "score's coverage targets round up, so the count of symbols it gives always reaches 30 percent. For 15 symbols one row said 4 and the bar said 5. No score changes"
+        },
+        {
+          "summary": "score lists every docs fix in the work order, and the symbols it says to document first are ones the docs do not name yet. No score changes"
+        },
+        {
+          "summary": "consume and trigger agree on a support status of Active or ACTIVE: both read it as active. trigger reported the package as past active support"
+        },
+        {
+          "summary": "analyze-code's table shows a tool that scored zero as 0.0. It showed the dash of a tool that never ran"
+        },
+        {
+          "summary": "a malformed miri.yaml always raises FrameworkConfigError with the file and the key, where many mistakes raised a bare TypeError or AttributeError. Some values of the wrong type that used to load, such as a subject written as one string, are refused"
+        },
+        {
+          "summary": "features.build.service.artifacts is new, and wheels_this_run_built takes one argument, the record of the wheels on disk before the build; it took the plan, the output folder and the start time"
+        },
+        {
+          "summary": "public names whose signature or members changed since 0.14.0",
+          "symbols": [
+            "AnalysisSummary",
+            "AnalyzedDefinition",
+            "AnalyzedParameter",
+            "CodeBlock",
+            "ConstantValue",
+            "DocsLens",
+            "DocstringAudit",
+            "DocumentsOnDisk",
+            "ExamplesLens",
+            "ExternalToolResult",
+            "FunctionAnalysis",
+            "InitPlan",
+            "LayoutLens",
+            "LifecycleBuilder",
+            "LifecycleTable",
+            "MiriTable",
+            "NameValue",
+            "OpaqueValue",
+            "PatternsLens",
+            "PlannedDocument",
+            "PyprojectDocument",
+            "ReceiptResult",
+            "SequenceValue",
+            "SuggestionTrigger",
+            "SurfaceLens",
+            "ValueShape",
+            "main",
+            "miri_py.features.analyze.engine.integrations.protocol",
+            "miri_py.features.score.engine.probes.discovery_apis",
+            "wheels_this_run_built"
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.14.0",
       "added": [
         {
