@@ -27,13 +27,11 @@ local-rules = [".house-rules/rules"]
 off = []
 
 [exempt]
-# Where the JSON aliases are declared. The probe runs inside the wheel under
-# analysis and can't import miri_framework, so it declares its own, and
-# house-rules depends on neither package.
+# Where the JSON aliases are declared. house-rules depends on neither package,
+# so it declares its own.
 raw-json-dict = [
   "house-rules/src/house_rules/jsonio.py",
   "miri-framework/src/miri_framework/json_types.py",
-  "src/miri_py/features/score/engine/probes/discovery_apis.py",
 ]
 # Where foreign JSON enters and is read into models, so testing a raw value's
 # shape is the module's job. The documents/ folder holds the readers of the
@@ -65,9 +63,9 @@ threshold = 10
 # below its ceiling; lower the ceiling then, in the same PR.
 [ceilings]
 raw-json-dict = { count = 0, revision = 1 }
-any-in-annotation = { count = 6, revision = 1 }
+any-in-annotation = { count = 1, revision = 1 }
 bare-container-annotation = { count = 0, revision = 1 }
-isinstance-shape-test = { count = 10, revision = 1 }
+isinstance-shape-test = { count = 0, revision = 1 }
 enum-no-str-alias = { count = 0, revision = 1 }
 nested-if-in-loop = { count = 0, revision = 1 }
 outcome-status-compare = { count = 0, revision = 1 }
@@ -91,5 +89,5 @@ caller = "src/miri_py/features/score/service/score.py"
 # when the two differ.
 stop-also = [
   "poetry run basedpyright",
-  "poetry run python scripts/isinstance_audit.py --ceiling 104",
+  "poetry run python scripts/isinstance_audit.py --ceiling 99",
 ]

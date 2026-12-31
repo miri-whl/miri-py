@@ -20,16 +20,20 @@ from __future__ import annotations
 import ast
 import json
 import subprocess
-import sys
 import zipfile
 from pathlib import Path
 
 import pytest
 
 import miri_py
+from miri_framework.documents import ExpectedEntry
+from miri_framework.documents.installed import (
+    ENTRY_TYPE_CLASS,
+    ENTRY_TYPE_FUNCTION,
+    ENTRY_TYPE_MODULE,
+)
 from miri_py.features.score.engine import CheckRegistry, OutcomeStatus, get_registry
-from miri_py.features.score.engine.constants import FIELD_API_INDEX, FILE_SDK_MANIFEST
-from miri_py.features.score.engine.context import AGENT_METADATA_DIR, WheelContext
+from miri_py.features.score.engine.context import WheelContext
 from miri_py.features.score.engine.implementations.execution import (
     DISCOVERY_FUNCTIONS,
     check_discovery_apis,
@@ -41,6 +45,7 @@ from miri_py.features.score.engine.subprocess_runner import (
     SubprocessResult,
     run_probe,
 )
+from tests.unit.linter.checks.test_implementations import definition_of
 
 PROBES = (discovery_apis, runtime_warnings)
 
@@ -55,6 +60,7 @@ ALLOWED_IMPORTS = frozenset(
         "__future__",
         "collections",
         "contextlib",
+        "functools",
         "importlib",
         "inspect",
         "json",
@@ -126,24 +132,17 @@ class TestProbeContract:
 class TestSpelledTwice:
     """Constants the stdlib-only rule forces a probe to repeat."""
 
-    def test_agent_metadata_dir_matches(self) -> None:
-        """The probe looks in the directory the package writes."""
-        assert discovery_apis.AGENT_METADATA_DIR == AGENT_METADATA_DIR
-
-    def test_manifest_filename_matches(self) -> None:
-        """The probe reads the file the package names."""
-        assert discovery_apis.FILE_SDK_MANIFEST == FILE_SDK_MANIFEST
-
-    def test_api_index_key_matches(self) -> None:
-        """The probe reads the key the package names."""
-        assert discovery_apis.FIELD_API_INDEX == FIELD_API_INDEX
+    def test_the_probe_reads_the_fields_the_check_writes(self) -> None:
+        """One side is a Pydantic model and the probe can't import it."""
+        assert discovery_apis.SentEntry._fields == tuple(ExpectedEntry.model_fields)
 
     def test_entry_types_are_the_schema_vocabulary(self) -> None:
         """`type` is a closed enum in sdk-manifest-v1.json."""
         schema = json.loads((SCHEMA_DIR / "sdk-manifest-v1.json").read_text())
         declared = schema["definitions"]["api_component"]["properties"]["type"]["enum"]
-        assert discovery_apis.ENTRY_TYPE_FUNCTION in declared
-        assert discovery_apis.ENTRY_TYPE_CLASS in declared
+        assert {ENTRY_TYPE_FUNCTION, ENTRY_TYPE_CLASS, ENTRY_TYPE_MODULE} <= set(
+            declared
+        )
 
     def test_inspected_discovery_functions_are_required_ones(self) -> None:
         """The two whose results are checked must be in the required set."""
@@ -258,9 +257,35 @@ class TestNamespacePackage:
         assert "probe failed" not in message
         assert "missing or not callable" in message
 
-    def test_manifest_is_found_through_namespace_paths(self) -> None:
-        """`__path__` locates the manifest where `__file__` cannot."""
-        assert discovery_apis._manifest_path(sys.modules[__name__]) is None
+
+class TestALargeIndex:
+    """MIRI-PY-036 hands its probe the index in a file."""
+
+    def test_an_index_past_the_argument_limit_is_checked(self, tmp_path: Path) -> None:
+        """Linux stops one argument at 128 KB, and an index can be longer.
+
+        Args:
+            tmp_path: Where the wheel is built.
+        """
+        wheel = tmp_path / "demo-1.0.0-py3-none-any.whl"
+        absent = {f"absent_{at}_{'x' * 90}": {"type": "function"} for at in range(2000)}
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr("demo/__init__.py", "")
+            archive.writestr(
+                "demo/agent-metadata/sdk-manifest.json",
+                json.dumps({"api_index": absent}),
+            )
+            archive.writestr(
+                "demo-1.0.0.dist-info/METADATA",
+                "Metadata-Version: 2.1\nName: demo\nVersion: 1.0.0\n",
+            )
+        outcome = check_discovery_apis(
+            WheelContext(wheel, execution_allowed=True),
+            definition_of(check_discovery_apis),
+        )
+        message = " ".join(v.message for v in outcome.violations)
+        assert "probe failed" not in message
+        assert message.count("does not resolve") == len(absent)
 
 
 class TestRunProbe:

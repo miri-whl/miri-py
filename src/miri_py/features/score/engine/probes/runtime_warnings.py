@@ -7,6 +7,7 @@ docstring for why both rules hold.
 from __future__ import annotations
 
 import contextlib
+import functools
 import importlib
 import json
 import types
@@ -67,10 +68,8 @@ def _silence_reason(qualified: str) -> str | None:
         return DETAIL_NO_MODULE_PREFIX
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        target: object = module
         try:
-            for attribute in attributes:
-                target = getattr(target, attribute)
+            target = functools.reduce(getattr, attributes, module)
         except Exception as exc:
             return f"{DETAIL_UNRESOLVABLE_PREFIX}{exc}"
         if callable(target):
