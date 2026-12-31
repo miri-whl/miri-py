@@ -36,7 +36,13 @@ from .resolution import Resolution, ResolutionEvidence
 from .signatures import BOUND_PARAM as BOUND_PARAM
 from .signatures import KEYWORD_ONLY_MARKER as KEYWORD_ONLY_MARKER
 from .signatures import DefinitionKind as DefinitionKind
-from .signatures import _signature_of, publishable_kind
+from .signatures import (
+    _signature_of,
+    declared_type_parameters,
+    publishable_kind,
+    type_parameter_list,
+    without_type_parameters,
+)
 from .signatures import signatures_agree as signatures_agree
 from .sites import Site
 from .tables import DeclaredBases, DefinitionIndex
@@ -84,6 +90,8 @@ class _Definition(BaseModel):
         line: 1-indexed definition line.
         signature: Reconstructed call signature, or None for a class —
             a class has no single call signature to report.
+        type_parameters: The list the source declares, brackets included,
+            for a class whose signature a later pass reconstructs.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -92,6 +100,7 @@ class _Definition(BaseModel):
     file: str = Field(default="")
     line: int = Field(default=0)
     signature: str | None = Field(default=None)
+    type_parameters: str = Field(default="")
     #: True only where `signature` is the synthesised no-argument FACT
     #: for a class that declares no constructor and cannot inherit or
     #: generate one. It answers "how do I construct this" and must NOT
@@ -139,6 +148,7 @@ class _Definition(BaseModel):
             # shows. Nothing is claimed instead.
             return cls(kind=DefinitionKind.CLASS, file=file, line=node.lineno)
 
+        generic = type_parameter_list(declared_type_parameters(node))
         signature = ""
         empty_by_fact = initialiser is None and _takes_nothing(node)
         if empty_by_fact:
@@ -154,7 +164,7 @@ class _Definition(BaseModel):
             # holds for every class this does not cover: a Pydantic
             # model, a dataclass or anything with a base gets no
             # invented call.
-            signature = f"{node.name}()"
+            signature = f"{node.name}{generic}()"
         if initialiser is not None:
             rendered = (
                 _Definition.of_callable(
@@ -164,15 +174,16 @@ class _Definition(BaseModel):
             )
             # `of_callable` names the function; a constructor is named
             # for its class and drops the bound parameter.
-            inner = rendered.partition("(")[2]
+            inner = without_type_parameters(rendered).partition("(")[2]
             parameters = inner.rsplit(")", 1)[0].split(", ")
             kept = [part for part in parameters if part.split(":")[0] != BOUND_PARAM]
-            signature = f"{node.name}({', '.join(kept)})"
+            signature = f"{node.name}{generic}({', '.join(kept)})"
         return cls(
             kind=DefinitionKind.CLASS,
             file=file,
             line=node.lineno,
             signature=signature,
+            type_parameters=generic,
             takes_nothing=empty_by_fact,
         )
 
@@ -215,12 +226,14 @@ class _Definition(BaseModel):
         """This definition with a reconstructed signature.
 
         Args:
-            signature: How the class is constructed.
+            signature: How the class is constructed, as `Name(...)`.
 
         Returns:
-            A copy carrying it.
+            A copy carrying it, with the type parameters this class declares.
         """
-        return self.model_copy(update={"signature": signature})
+        name, opening, rest = signature.partition("(")
+        generic = f"{name}{self.type_parameters}{opening}{rest}"
+        return self.model_copy(update={"signature": generic})
 
     def inherited(self) -> _Definition:
         """This member as a subclass has it.
@@ -246,7 +259,9 @@ class _Definition(BaseModel):
             return ""
         if not self.signature:
             return ""
-        return self.signature[self.signature.index("(") :]
+        # A subclass takes the parameters and never the type parameters.
+        bare = without_type_parameters(self.signature)
+        return bare[bare.index("(") :]
 
     def as_resolution(
         self, *, definitions: int, reached_by: tuple[str, ...]

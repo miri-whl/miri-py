@@ -76,6 +76,7 @@ class FunctionAnalysis(BaseModel):
         is_classmethod: Whether `@classmethod` is applied.
         complexity: Cyclomatic complexity of the body.
         parameters: Its parameters, in signature order.
+        type_parameters: PEP 695 type parameters, as source spells them.
         is_method: Whether it was found inside a class.
         method_type: Its role on the class, for methods only.
     """
@@ -94,6 +95,7 @@ class FunctionAnalysis(BaseModel):
     is_classmethod: bool = Field(default=False)
     complexity: int = Field(default=1, ge=0)
     parameters: list[AnalyzedParameter] = Field(default_factory=list)
+    type_parameters: list[str] = Field(default_factory=list)
     is_method: bool = Field(default=False)
     method_type: MethodType | None = Field(default=None)
 

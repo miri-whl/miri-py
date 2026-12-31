@@ -21,6 +21,8 @@ from typing import Final, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
 from pydantic.functional_serializers import SerializerFunctionWrapHandler
 
+from miri_framework.mcp.signatures import declared_type_parameters
+
 from ......constants.metadata import FIELD_DEFAULT, FIELD_REQUIRED, FIELD_TYPE
 from ......core.json_types import JsonDocument, JsonObject
 
@@ -295,25 +297,16 @@ def has_decorator(node: Decorated, decorator_name: str) -> bool:
     )
 
 
-def type_parameters(node: ast.ClassDef) -> list[str]:
-    """PEP 695 type parameters declared on a class.
-
-    Always empty. The original method said "this would need Python 3.12+
-    AST support" and returned `[]`; the interpreter here is 3.13 and
-    `ast.ClassDef.type_params` exists, so `class Box[T]` is readable and
-    is being reported as having no type parameters.
-
-    Left as-is on purpose: reading it is a behaviour change, and making
-    one inside a structural move is what stops a refactor being
-    verifiable. Filed in the findings note.
+def type_parameters(node: Decorated) -> list[str]:
+    """PEP 695 type parameters declared on a class or a function.
 
     Args:
-        node: The class definition.
+        node: The definition.
 
     Returns:
-        An empty list.
+        Each one as source spells it, bound included: `T: int`, `*Ts`.
     """
-    return []
+    return declared_type_parameters(node)
 
 
 def describe_value(node: ast.AST) -> AnalyzedValue:
