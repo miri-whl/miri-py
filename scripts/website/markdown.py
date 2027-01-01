@@ -142,7 +142,11 @@ class DocRenderer:
             .enable(["table", "strikethrough", "smartquotes"])
             .use(admon_plugin)
         )
-        self._markdown.add_render_rule("fence", self._fence)
+        # markdown-it binds a rule to its own renderer, and before Python 3.13 that
+        # replaces the `self` of a bound method. A function is bound the same everywhere.
+        self._markdown.add_render_rule(
+            "fence", lambda _renderer, *given: self._fence(*given)
+        )
         self._markdown.add_render_rule("table_open", self._table_open)
         self._markdown.add_render_rule("table_close", self._table_close)
         self._published = {entry.doc: entry.out for entry in self.config.entries}
