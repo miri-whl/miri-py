@@ -9,13 +9,13 @@ In a Poetry project:
 
 ```toml
 [tool.poetry.group.dev.dependencies]
-house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.3.0", subdirectory = "house-rules"}
+house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.4.0", subdirectory = "house-rules"}
 ```
 
 In a setuptools project installed with pip, in the `dev` extra:
 
 ```toml
-dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.3.0#subdirectory=house-rules"]
+dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.4.0#subdirectory=house-rules"]
 ```
 
 The `refactor` and `serena` commands each need an extra of the same name. In Poetry, add `extras = ["refactor",
@@ -55,17 +55,17 @@ From now on `house-rules check` passes while every count stays at or under its c
 trees, with the shipped rules alone, it prints:
 
 ```
-house-rules 0.3.0: 10 rules, 10 on
-  any-in-annotation: 10 of 10 (within-ceiling)
-  bare-container-annotation: 34 of 34 (within-ceiling)
-  enum-no-str-alias: 7 of 7 (within-ceiling)
-  isinstance-shape-test: 108 of 108 (within-ceiling)
-  nested-if-in-loop: 3 of 3 (within-ceiling)
-  raw-json-dict: 0 of 0 (within-ceiling)
-  record-spill: 45 of 45 (within-ceiling)
+house-rules 0.4.0: 10 rules, 10 on
+  any-in-annotation: 1 of 1 (within-ceiling)
+  bare-container-annotation: 0 of 0 (within-ceiling)
+  enum-no-str-alias: 0 of 0 (within-ceiling)
+  isinstance-shape-test: 17 of 17 (within-ceiling)
+  nested-if-in-loop: 0 of 0 (within-ceiling)
+  raw-json-dict: 2 of 2 (within-ceiling)
+  record-spill: 8 of 8 (within-ceiling)
   state-compare: 0 of 0 (within-ceiling)
   state-write: 0 of 0 (within-ceiling)
-  tuple-record: 96 of 96 (within-ceiling)
+  tuple-record: 91 of 91 (within-ceiling)
 house-rules: check passed
 ```
 

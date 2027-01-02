@@ -1,13 +1,11 @@
 # docs/
 
-These files are the source for a MkDocs site. This page is for someone reading
-the folder on GitHub: it says what lives where, and which page is the authority
-on what.
+These files are the source for [the website](https://miri-whl.github.io/miri-py/)
+and for a local MkDocs site. This page is for someone reading the folder on
+GitHub: it says what lives where, and which page is the authority on what.
 
-**The site is not published yet.** `mkdocs.yml` sets `site_url` to
-`https://miri-whl.github.io/miri-py/` and `make docs-deploy` would push to a
-`gh-pages` branch, but that branch does not exist, GitHub Pages is not turned
-on for this repository, and the URL returns 404. Read the site locally instead:
+`.github/workflows/pages.yml` publishes the website on every push to `main`.
+The MkDocs site is not published. To read either one locally:
 
 ```bash
 make docs-serve        # port 8000

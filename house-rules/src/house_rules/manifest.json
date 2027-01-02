@@ -46,7 +46,7 @@
       "id": "tuple-record",
       "revision": 1,
       "severity": "warning",
-      "replaces": "nothing; new in the release after house-rules 0.3.0"
+      "replaces": "nothing; new in house-rules 0.4.0"
     },
     {
       "id": "state-compare",

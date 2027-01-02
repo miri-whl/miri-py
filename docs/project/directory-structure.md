@@ -16,7 +16,7 @@ miri-py/
 ├── scripts/                   # CI audits, fixture builders, check sync, the website builder
 ├── website/                   # the website's menu, words, templates and styles
 ├── make/                      # Makefile includes; `make help` lists every target
-├── .github/workflows/         # ci.yml and release.yml
+├── .github/workflows/         # ci.yml, release.yml and pages.yml (the website)
 ├── memory-bank/               # planning: active context, progress, phase plans, archive
 ├── standards-contribution/    # proposals and feedback sent to the standard
 ├── bindings/claude-code/      # the Claude Code binding of the Agent Integration Contract

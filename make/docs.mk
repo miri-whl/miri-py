@@ -23,11 +23,6 @@ docs-serve-dev: ## Serve documentation with live reload for development
 	@echo "Serving documentation with live reload at http://localhost:8001"
 	$(POETRY) run mkdocs serve --dev-addr=127.0.0.1:8001 --livereload
 
-.PHONY: docs-deploy
-docs-deploy: ## Deploy documentation to GitHub Pages
-	@echo "Deploying documentation to GitHub Pages..."
-	$(POETRY) run mkdocs gh-deploy
-
 .PHONY: docs-linkcheck
 docs-linkcheck: ## Check documentation for broken links (placeholder)
 	@echo "Link checking not yet implemented for MkDocs..."
