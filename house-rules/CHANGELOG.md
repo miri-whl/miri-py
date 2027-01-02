@@ -3,7 +3,7 @@
 What each release of house-rules changed, newest first. [Upgrading](src/house_rules/docs/upgrading.md) says how a
 release can change what `check` counts.
 
-**Next release**, not tagged yet. It fixes what the first refactor in another repo found, adds commands that
+**0.4.0**, prepared on January 2, 2027. It fixes what the first refactor in another repo found, adds commands that
 find refactoring work, and adds a rule, `tuple-record`, so `check` fails until a repo runs
 `house-rules baseline tuple-record` and commits the ceiling. No other rule finds more, so every other revision stays
 the same.

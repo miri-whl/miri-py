@@ -35,13 +35,13 @@ In a Poetry project:
 
 ```toml
 [tool.poetry.group.dev.dependencies]
-house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.3.0", subdirectory = "house-rules"}
+house-rules = {git = "https://github.com/miri-whl/miri-py.git", tag = "house-rules-v0.4.0", subdirectory = "house-rules"}
 ```
 
 In a setuptools project installed with pip, in the `dev` extra:
 
 ```toml
-dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.3.0#subdirectory=house-rules"]
+dev = ["house-rules @ git+https://github.com/miri-whl/miri-py.git@house-rules-v0.4.0#subdirectory=house-rules"]
 ```
 
 The `refactor` and `serena` commands each need an extra of the same name. In Poetry, add `extras = ["refactor",
