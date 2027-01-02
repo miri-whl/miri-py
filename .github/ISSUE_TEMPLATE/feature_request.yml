@@ -1,0 +1,27 @@
+name: Feature request
+description: Something miri-py should do and does not
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        To add or change a check, open an issue on the
+        [MIRI Standard](https://github.com/miri-whl/miri-standard/issues), where the checks are defined.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: If it is a command, show how you would type it and what it would print.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried instead
