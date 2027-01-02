@@ -1,6 +1,6 @@
 ---
 name: docs-site-check
-description: "Audit the miri-py docs site (MkDocs, published at miri-whl.github.io/miri-py) for structure, accuracy, clarity and machine-sounding prose before changing it, then fix it page by page. Use when asked to review, audit, restructure or rewrite the docs site or its pages, or to check the site before a docs deploy."
+description: "Audit the miri-py docs site (docs/, published at miri-whl.github.io/miri-py) for structure, accuracy, clarity and machine-sounding prose before changing it, then fix it page by page. Use when asked to review, audit, restructure or rewrite the docs site or its pages, or to check the site before a docs deploy."
 ---
 
 # Docs site check
@@ -65,4 +65,4 @@ the page shows after you change it, and paste real output rather than writing it
 ## 5. Ship
 
 Rebuild with `--strict`, open the changed pages with `poetry run mkdocs serve`, and give the maintainer the commit
-command (the `/commit-cmd` command). The deploy (`make docs-deploy`) is the maintainer's.
+command (the `/commit-cmd` command). The website publishes itself when the change reaches `main`.
