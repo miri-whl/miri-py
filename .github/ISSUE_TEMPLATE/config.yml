@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/miri-whl/miri-py/security/policy
+    about: Report it privately. The security policy says how.
+  - name: Ask a question
+    url: https://github.com/miri-whl/miri-py/discussions
+    about: Questions and ideas that are not yet a request go in Discussions.
+  - name: Change the MIRI Standard or one of its checks
+    url: https://github.com/miri-whl/miri-standard/issues
+    about: The checks' names, levels and weights are defined there.

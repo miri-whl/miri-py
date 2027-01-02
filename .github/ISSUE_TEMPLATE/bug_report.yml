@@ -1,0 +1,44 @@
+name: Bug report
+description: A command failed, or its answer is wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a security problem, stop here and follow the
+        [security policy](https://github.com/miri-whl/miri-py/security/policy).
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: The command you ran and what it printed. Remove anything private first.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: The smallest package or wheel that shows the problem, or a public one by name and version.
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: The output of `miri version`, or your miri-py version, Python version and operating system.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: check
+    attributes:
+      label: Check
+      description: If the bug is in one check's result, its id.
+      placeholder: MIRI-PY-009
