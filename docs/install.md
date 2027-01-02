@@ -16,6 +16,34 @@ hand only when you are building something else against the checklist.
 miri-py is not on PyPI. Each [GitHub release](https://github.com/miri-whl/miri-py/releases) attaches the wheel and a
 `SHA256SUMS` file, and the repository is public.
 
+### From a release
+
+Download the wheel and the digests, check the file, and install it into the environment of the project you want to
+score:
+
+```bash
+curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.2/miri_py-0.14.2-py3-none-any.whl
+curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v0.14.2/SHA256SUMS
+shasum -a 256 --ignore-missing -c SHA256SUMS
+pip install miri_py-0.14.2-py3-none-any.whl
+```
+
+The MCP server that works on your project, `miri serve`, needs the `mcp` extra:
+
+```bash
+pip install "miri_py-0.14.2-py3-none-any.whl[mcp]"
+```
+
+Check that it landed:
+
+```bash
+miri version    # miri 0.14.2
+miri doctor     # ends with "MIRI system is healthy!"
+```
+
+Run `miri doctor` when something behaves oddly. It reports the Python environment, the external analysis tools it can
+find, and where the check definitions are being read from.
+
 ### From source
 
 Clone the repository and install from source:
@@ -27,7 +55,7 @@ make setup
 ```
 
 `make setup` creates the Poetry environment, installs the dependencies (including the pinned `miri-standard-checks`)
-and installs the git hooks.
+and installs the git hooks. Run the commands through Poetry there, as in `poetry run miri version`.
 
 !!! warning "Install miri on an interpreter at least as new as the code it reads"
 
@@ -41,27 +69,10 @@ and installs the git hooks.
     uv tool install --python 3.13 "git+https://github.com/miri-whl/miri-py.git@v0.14.2"
     ```
 
-    Prefer the release wheel where you can verify it. Each release attaches the wheel and a
-    `SHA256SUMS` file, and a build from a git tag gives you nothing to check against:
-
-    ```bash
-    gh release download v0.14.2 --repo miri-whl/miri-py
-    shasum -a 256 -c SHA256SUMS
-    pip install miri_py-0.14.2-py3-none-any.whl
-    ```
+    Prefer the release wheel, because a build from a git tag gives you no digest to check against.
 
     Without `--python`, `uv` may choose an older interpreter than your package targets. The symptom is a
     manifest that is quietly missing whole modules, so it is worth checking stderr on a first run.
-
-Check that it landed:
-
-```bash
-poetry run miri version    # miri 0.14.2
-poetry run miri doctor     # System Status: HEALTHY
-```
-
-Run `miri doctor` when something behaves oddly. It reports the Python environment, the external analysis tools it can
-find, and where the check definitions are being read from.
 
 ### In another repository's CI
 
@@ -136,10 +147,10 @@ Each release of the standard also carries the wheel and a `SHA256SUMS` file on i
 
 ### How miri-py pins it
 
-miri-py does not take a version range. Its `pyproject.toml` names one file, the 0.9.0 release wheel, by URL and hash:
+miri-py does not take a version range. Its `pyproject.toml` names one file, the 0.12.0 release wheel, by URL and hash:
 
 ```toml
-"miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.9.0/miri_standard_checks-0.9.0-py3-none-any.whl#sha256=a59426834bbb8771ac7a29cce33c2ba9acfb0cdd5bcc6fb29c3164d9de76a5a6",
+"miri-standard-checks @ https://github.com/miri-whl/miri-standard/releases/download/0.12.0/miri_standard_checks-0.12.0-py3-none-any.whl#sha256=3a1625b0e12cdbe97d797141f77c9fe90fdbd2808b9d47adde8e298fe2e4ed89",
 ```
 
 The `#sha256=` fragment is the lock. The installer refuses a file whose hash differs, and the value matches
@@ -160,20 +171,20 @@ python -c "import miri_standard_checks as c; print(c.manifest())"
   tag produce identical bytes.
 
 miri-py checks the definitions on every run. Its output ends with the standard version, the checklist version and
-the commit: `MIRI Standard 0.9.0 · checklist 0.3-draft @ 20af27dd751b`. A mismatch shows up in the score.
+the commit: `MIRI Standard 0.12.0 · checklist 0.3-draft @ 7cd56544548a`. A mismatch shows up in the score.
 
 ## The Claude Code plugin
 
 The plugin ships inside the miri-py repository. The repository is also a Claude Code marketplace.
 
-### From a clone
-
-Install it from a clone of the repository:
+### Add it to Claude Code
 
 ```bash
-claude plugin marketplace add /path/to/miri-py
+claude plugin marketplace add miri-whl/miri-py
 claude plugin install miri@miri
 ```
+
+To try a change from a clone, give the clone's path in place of `miri-whl/miri-py`.
 
 Confirm what the host registered:
 
@@ -192,7 +203,7 @@ inferring one from source.
 
 **A second MCP server** (`miri-producer`) serving the project Claude Code was started in. Through it an agent scores
 the project's wheel and, once you confirm each plan, generates the metadata and builds the wheel again.
-[Drive miri from an agent](guides/drive-miri-from-an-agent.md) covers it.
+[Getting started over MCP](guides/getting-started-mcp.md) walks through it.
 
 **Two skills** telling the agent when to reach for each server: `miri-wheels` and `miri-producer`.
 

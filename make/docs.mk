@@ -90,3 +90,16 @@ docs-validate: ## Validate documentation structure and content
 	@echo "Validating documentation structure..."
 	@$(POETRY) run mkdocs build --strict
 	@echo "Documentation validation complete"
+
+# The website in the Miri Standard site's style (scripts/website/, sources in website/).
+# It writes to build/website/: /site is where MkDocs builds, and it empties that folder.
+WEBSITE_PORT ?= 8020
+
+.PHONY: website-build
+website-build: ## Build the website into build/website/ and check its links
+	poetry run python -m scripts.website
+
+.PHONY: website
+website: website-build ## Build the website and serve it (WEBSITE_PORT=8020)
+	@echo "Serving the website at http://127.0.0.1:$(WEBSITE_PORT)/ (Ctrl-C stops it)"
+	poetry run python -m http.server --directory build/website --bind 127.0.0.1 $(WEBSITE_PORT)

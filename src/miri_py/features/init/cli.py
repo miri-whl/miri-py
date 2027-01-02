@@ -61,6 +61,7 @@ def init(
     the same steps the run takes, after the same checks, so a preview
     cannot promise work the run would refuse.
 
+    \b
     Examples:
         miri init                    # Initialize in current directory
         miri init ./new-project      # Initialize in specific directory

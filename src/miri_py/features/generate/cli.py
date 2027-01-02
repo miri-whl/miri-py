@@ -69,6 +69,7 @@ def generate(
     With `--dry-run` it reports the plan the real run executes: the same
     plan object, so the preview cannot describe work the run does not do.
 
+    \b
     Examples:
         miri generate ./my-package
         miri generate ./pkg --dry-run

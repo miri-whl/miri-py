@@ -137,6 +137,9 @@ mkdocs = "^1.6.0"
 mkdocs-material = "^9.6.0"
 mkdocstrings = {extras = ["python"], version = "^0.24.0"}
 pymdown-extensions = "^10.4.0"
+# The website builder (scripts/website/) renders the docs pages with these two.
+markdown-it-py = ">=2.2,<5"
+mdit-py-plugins = ">=0.3.5,<1"
 
 
 # Scripts and URLs live in [project.scripts] / [project.urls] above.

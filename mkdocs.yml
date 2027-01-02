@@ -14,6 +14,7 @@ nav:
   - Install: install.md
   - Using miri-py:
     - Overview: guides/index.md
+    - Getting started over MCP: guides/getting-started-mcp.md
     - Make a wheel agent-ready: guides/make-a-wheel-agent-ready.md
     - Check it before you push: guides/check-before-you-push.md
     - Gate your release: guides/gate-your-release.md

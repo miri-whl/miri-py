@@ -100,6 +100,7 @@ def conformance(
 ) -> None:
     """🧪 Run a standard check family against this CLI, or another with --subject.
 
+    \b
     Examples:
         miri conformance --json
         miri conformance --subject arghos --json

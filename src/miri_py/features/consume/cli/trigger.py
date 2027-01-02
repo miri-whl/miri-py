@@ -46,10 +46,10 @@ def trigger(ctx: click.Context, event: str) -> bool:
     there is not. Output is always JSON — this surface has no human
     rendering, because its caller is a binding rather than a person.
 
+    \b
     Examples:
         echo '{"schema_version":"1","kind":"dependency.version_change",
                "phase":"before","subject":{"package":"requests"}}' | miri trigger
-
         miri trigger --event "$(cat event.json)"
     """
     try:

@@ -1,0 +1,17 @@
+{#- One group of commands: each command's help, usage and flags. -#}
+{% extends "page.html.j2" %}
+{% import "macros.html.j2" as m %}
+{% block body %}
+<p class="tabs"><a href="{{ reference.page.out }}">All commands</a>{% for other in reference.groups %}<a href="{{ other.page.out }}"{% if other.page.out == page.out %} class="active" aria-current="page"{% endif %}>{{ other.page.title }}</a>{% endfor %}</p>
+{% for command in group.commands %}
+<h2 id="{{ command.name }}"><code>miri {{ command.name }}</code></h2>
+<p>{{ m.words(command.summary) }}</p>
+<p class="badgerow">{{ m.effects(command.described) }}</p>
+{{ m.commands([command.usage], "usage") }}
+{% for block in command.help %}
+{% if block.label %}{{ m.as_written(block.text, block.label) }}{% else %}<p>{{ m.words(block.text) }}</p>{% endif %}
+{% endfor %}
+{{ m.flag_table(command.flags) }}
+<p class="source-note">Error codes: {% for code in command.described.error_codes %}<code>{{ code }}</code>{{ " " if not loop.last }}{% endfor %}</p>
+{% endfor %}
+{% endblock %}

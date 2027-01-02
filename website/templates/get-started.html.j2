@@ -1,0 +1,16 @@
+{#- The walk-through: its steps in order, each with its commands and what to expect. -#}
+{% extends "page.html.j2" %}
+{% import "macros.html.j2" as m %}
+{% block body %}
+<ol class="steps">
+  {% for step in steps %}
+  <li>
+    <h2 id="{{ page.toc[loop.index0].anchor }}"><span class="n">{{ loop.index }}</span>{{ step.title }}</h2>
+    <p>{{ step.text | inline }}</p>
+    {% if step.commands %}{{ m.commands(step.commands) }}{% endif %}
+    {% if step.result %}<p class="result">{{ step.result | inline }}</p>{% endif %}
+    {% if step.doc %}<p class="more"><a href="{{ links[step.doc] }}">Read more →</a></p>{% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% endblock %}

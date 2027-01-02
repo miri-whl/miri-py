@@ -29,6 +29,7 @@ miri score six-1.17.0-py2.py3-none-any.whl
 │   • MIRI-PY-023 — Update check declared                                    │
 │   • MIRI-PY-033 — Support status coherent                                  │
 │ Forfeited (skipped): 10 check(s)                                           │
+╰────────────────────────────────────────────────────────────────────────────╯
 ```
 
 Eleven MUST failures looks like eleven problems. It is one: there is no

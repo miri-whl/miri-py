@@ -3,20 +3,22 @@
 `miri score` prints its parts in this order:
 
 1. the summary panel: conformance, health, the failed MUSTs and the forfeited count
-2. the "Since" block, only when you pass `--compare-to`
-3. Section Scores, one bar per checklist category
-4. the check table
-5. the work order
-6. the layout card
-7. Substance Scores (five lens bars) and the substance inventory
-8. a "How measured" note and a footer naming the standard version, the checklist
+2. the First move block, only when a MUST check failed
+3. the "Since" block, only when you pass `--compare-to`
+4. Section Scores, one bar per checklist category
+5. the check table
+6. the work order
+7. the layout card
+8. Substance Scores (five lens bars) and the substance inventory
+9. a "How measured" note and a footer naming the standard version, the checklist
    version and commit, the miri-py version and the run time
 
-Read the work order first. The score, the layout card and the inventory come
+Read First move when there is one, because it names the few fixes that clear the most
+failures. Then read the work order. The score, the layout card and the inventory come
 next, and the check tables can wait until you need to know why a check failed.
 The PDF report (`--format pdf`) carries the same data and adds the grade
-scale, a Miri Core line, a First move block and a fix card for each failure. The
-console prints none of those four.
+scale, a Miri Core line and a fix card for each failure. The console prints none of
+those three.
 
 ## Start with the work order
 
@@ -112,23 +114,31 @@ standard's checklist, under
 and
 [Conformance Profiles](https://github.com/miri-whl/miri-standard/blob/main/standards/python/linter-checklist.md#conformance-profiles).
 
-## First move (PDF only)
+## First move
 
-When MUST checks fail, the PDF report opens with a First move block that groups
-the failures by the artifact that causes them. The console does not print it. For
-google-ai-generativelanguage 0.6.15 the block reads:
+When MUST checks fail, the report puts a First move block right after the summary.
+It groups the failures by the check that causes them, and says how to fix each one.
+For six 1.17.0 the console prints this, shortened here to the first step of each fix:
 
 ```text
-First move — 11 MUST failure(s) trace to 2 root artifact(s). Fix the root(s); the rest re-evaluate:
-  MIRI-PY-006 — agent-metadata/ present — fixing it also clears MIRI-PY-007, MIRI-PY-008,
-    MIRI-PY-018, MIRI-PY-019, MIRI-PY-020, MIRI-PY-021, MIRI-PY-022, MIRI-PY-023, MIRI-PY-033
-  MIRI-PY-014 — Quickstart exists
-One command creates these artifacts at build time: miri build
+First move — 11 MUST failure(s), 2 root cause(s)
+  1. MIRI-PY-006 — agent-metadata/ present
+     Add the agent-metadata/ directory and generate its files at build time.
+     clears 9: 007, 008, 018, 019, 020, 021, 022, 023, 033
+     • Run the Miri generation step at build time so `src/<package>/agent-
+       metadata/` is populated before the backend collects files
+     …
+  2. MIRI-PY-014 — Quickstart exists
+     Add a minimal runnable quickstart example.
+     • Add examples/quickstart.py demonstrating the minimal install-to-first-
+       result flow: import, configure, one call, printed result
+     …
+  Then run: miri build
 ```
 
 Most failures cascade. On this wheel, eleven failures come from two missing
-artifacts, and fixing those two re-evaluates the other nine. Under the block, a
-line counts the unassessed checks by the flag that would assess them: "3 with
+artifacts, and fixing those two re-evaluates the other nine. In the PDF, a line
+under the block counts the unassessed checks by the flag that would assess them: "3 with
 --network · 3 with --execute · 4 with --previous-release".
 
 ## The layout card
@@ -239,6 +249,5 @@ miri score pkg.whl --format json -o r.json  # lint-report-v1, for a pipeline
 ```
 
 The JSON carries the scores, the band, every check outcome, the substance rows
-with their work-order effort, and the layout data. The PDF derives its First move
-block from the outcomes and the relations between checks; the JSON has no field
-for it.
+with their work-order effort, and the layout data. `first_move` holds the First move
+block: each root cause, the checks it clears and the steps of its fix.

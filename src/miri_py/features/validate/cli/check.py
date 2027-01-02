@@ -32,6 +32,7 @@ def check(ctx: click.Context, package_path: Path) -> bool:
     Performs a fast health check of the package structure and basic
     MIRI compliance without running full validation.
 
+    \b
     Examples:
         miri check ./my-package
         miri check ./my-package --json

@@ -1,0 +1,232 @@
+# What miri-py's website publishes, in menu order, and the words of the pages that no
+# Markdown file holds. scripts/website/ reads this strictly: an unknown key, a missing
+# file or a page listed twice fails the build. {version} is the running miri-py version.
+repo: https://github.com/miri-whl/miri-py
+branch: main
+standard: https://miri-whl.github.io/index.html
+
+front:
+  title: Make Python wheels an agent can read
+  lede: >-
+    miri-py scores a wheel against the [Miri Standard](https://miri-whl.github.io/index.html), and generates the metadata that is
+    missing from yours. An agent can run both for you over MCP.
+  about: >-
+    A wheel ships code. It rarely says which calls are deprecated, which patterns the
+    author recommends, or where to look for advisories. The standard puts that inside the
+    wheel, and `miri` is its reference implementation in Python.
+  cards:
+    - kind: Measure
+      title: Score any wheel
+      text: >-
+        Run the standard's checks on a wheel, yours or somebody else's. The report says what
+        failed and what to fix first. A default run stays offline and runs none of the
+        wheel's code.
+      command: miri score dist/greet-1.0.0-py3-none-any.whl
+      doc: guides/read-the-report.md
+    - kind: Ship
+      title: Make your wheel agent-ready
+      text: >-
+        `miri` reads your source, writes the metadata documents beside it and builds the
+        wheel with them inside.
+      command: miri build
+      doc: guides/make-a-wheel-agent-ready.md
+    - kind: Depend
+      title: Read an installed package
+      text: >-
+        See a package as an agent sees it: the author's warnings, the real signatures, and
+        each claim checked against the installed source.
+      command: miri consume PACKAGE
+      doc: guides/read-an-installed-package.md
+    - kind: Connect
+      title: Let an agent drive
+      text: >-
+        Two MCP servers: one reads the packages you have installed, the other scores and
+        builds your project. Nothing is written until you approve the plan.
+      command: miri serve --print-config
+      doc: guides/getting-started-mcp.md
+  proof:
+    title: One small wheel, before and after
+    text: >-
+      `greet` is a package with one documented function. We scored its plain wheel, ran three
+      commands without editing a file, and scored it again.
+    commands: [miri init, miri generate ., miri build]
+    before:
+      label: greet, as it was
+      score: 19
+      note: Non-conforming, 11 MUST checks failed.
+    after:
+      label: greet, three commands later
+      score: 94
+      note: >-
+        No MUST check failed. The verdict stays undetermined, because six MUST checks need
+        to run the wheel or compare it with an earlier release.
+
+get_started:
+  title: Get started
+  lede: >-
+    From nothing to a wheel an agent can read. Every step works on a project you already
+    have, and the numbers come from `greet`, a package with one function.
+  steps:
+    - title: Install miri
+      text: >-
+        You need Python 3.11 or later. miri is not on PyPI, so download the release wheel,
+        check it against its published digest, and install it into your project's
+        environment. The `mcp` extra adds the server that step 7 connects.
+      commands:
+        - curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v{version}/miri_py-{version}-py3-none-any.whl
+        - curl -fsSLO https://github.com/miri-whl/miri-py/releases/download/v{version}/SHA256SUMS
+        - shasum -a 256 --ignore-missing -c SHA256SUMS
+        - pip install "miri_py-{version}-py3-none-any.whl[mcp]"
+        - miri doctor
+      result: "`miri doctor` ends with “MIRI system is healthy!”. The analysis tools it recommends are optional."
+      doc: install.md
+    - title: Score the wheel you have
+      text: >-
+        Build your wheel the way you build it today and score it. This run reads the wheel
+        and nothing else.
+      commands:
+        - python -m build --wheel
+        - miri score dist/greet-1.0.0-py3-none-any.whl
+      result: "`greet` scored 19%, with 11 MUST checks failed. The exit code is 1 when a MUST check fails."
+      doc: guides/read-the-report.md
+    - title: Set the project up
+      text: >-
+        `init` adds a `[tool.miri]` section to `pyproject.toml`, a runnable quickstart and a
+        small discovery module. Look at the plan first: `--dry-run` lists each file and
+        writes nothing.
+      commands:
+        - miri init --dry-run
+        - miri init
+      doc: guides/make-a-wheel-agent-ready.md
+    - title: Generate the metadata
+      text: >-
+        `generate` reads your source without importing it and writes `agent-metadata/` inside
+        your package: what the package exposes, how to call it, and its support status.
+      commands: [miri generate .]
+      result: Read what it wrote. The documents are JSON, and an agent will take them as your word.
+      doc: development/miri-metadata-location.md
+    - title: Build, and score again
+      text: >-
+        `build` generates the metadata again, so that it matches the code, and builds the
+        wheel around it.
+      commands:
+        - miri build
+        - miri score dist/greet-1.0.0-py3-none-any.whl
+      result: "`greet` now scores 94% and no MUST check fails."
+      doc: guides/make-a-wheel-agent-ready.md
+    - title: Hold the line in CI
+      text: >-
+        `--verify` ends the build when a MUST check fails. With the previous release beside it,
+        the build also refuses an API change that the changelog never mentions.
+      commands: [miri build --verify]
+      doc: guides/gate-your-release.md
+    - title: Connect an agent
+      text: >-
+        `serve` offers the same steps to an agent as MCP tools. Print the configuration, then
+        paste the line it gives you.
+      commands: [miri serve --print-config]
+      result: The agent shows you each plan and waits for your yes before it writes.
+      doc: guides/getting-started-mcp.md
+
+tools:
+  lede: >-
+    Every tool of the two MCP servers, drawn from the tables the servers themselves serve.
+    To set them up, read [Getting started over MCP](guides/getting-started-mcp.html).
+  context: >-
+    Reads the agent metadata of the packages installed beside it. It imports nothing, runs
+    nothing and writes nothing. Its answers hold the package author's text, so an agent
+    treats them as data and checks each claim against the installed source.
+  producer: >-
+    Works on one project. A tool marked “needs your yes” takes the token its plan tool
+    returns, and the token lasts ten minutes and starts one run.
+
+nav:
+  - label: Get started
+    groups:
+      - label: Start here
+        entries:
+          - {label: First steps, page: get-started}
+          - {label: Install, doc: install.md}
+          - {label: Getting started over MCP, doc: guides/getting-started-mcp.md}
+          - {label: Changelog, page: changelog}
+  - label: Guides
+    groups:
+      - label: Ship a package
+        entries:
+          - {label: Make a wheel agent-ready, doc: guides/make-a-wheel-agent-ready.md}
+          - {label: Check it before you push, doc: guides/check-before-you-push.md}
+          - {label: Gate your release, doc: guides/gate-your-release.md}
+      - label: Use a package
+        entries:
+          - {label: Evaluate a dependency, doc: guides/evaluate-a-dependency.md}
+          - {label: Read an installed package, doc: guides/read-an-installed-package.md}
+      - label: Work with an agent
+        entries:
+          - {label: Drive miri from an agent, doc: guides/drive-miri-from-an-agent.md}
+      - label: The report
+        entries:
+          - {label: Read the report, doc: guides/read-the-report.md}
+          - {label: Example reports, doc: guides/example-reports.md}
+      - label: The big picture
+        entries:
+          - {label: Where miri-py fits, doc: guides/where-miri-fits.md}
+          - {label: All guides, doc: guides/index.md}
+  - label: Reference
+    groups:
+      - label: Interfaces
+        entries:
+          - {label: Commands, page: commands}
+          - {label: MCP tools, page: mcp-tools}
+      - label: How it is built
+        entries:
+          - {label: Architecture, doc: project/architecture.md}
+          - {label: Directory structure, doc: project/directory-structure.md}
+          - {label: Where metadata lives, doc: development/miri-metadata-location.md}
+          - {label: The MIRI families, doc: project/miri-families.md}
+  - label: House rules
+    groups:
+      - label: Start here
+        entries:
+          - {label: Overview, doc: house-rules/index.md}
+          - {label: Getting started, doc: house-rules/getting-started.md}
+          - {label: How it works, doc: project/house-rules/explained.md}
+      - label: The rules
+        entries:
+          - {label: All rules, doc: house-rules/rules.md}
+          - {label: bare-container-annotation, doc: house-rules/rules/bare-container-annotation.md}
+          - {label: any-in-annotation, doc: house-rules/rules/any-in-annotation.md}
+          - {label: raw-json-dict, doc: house-rules/rules/raw-json-dict.md}
+          - {label: isinstance-shape-test, doc: house-rules/rules/isinstance-shape-test.md}
+          - {label: enum-no-str-alias, doc: house-rules/rules/enum-no-str-alias.md}
+          - {label: nested-if-in-loop, doc: house-rules/rules/nested-if-in-loop.md}
+          - {label: record-spill, doc: house-rules/rules/record-spill.md}
+          - {label: tuple-record, doc: house-rules/rules/tuple-record.md}
+          - {label: state-compare, doc: house-rules/rules/state-compare.md}
+          - {label: state-write, doc: house-rules/rules/state-write.md}
+      - label: Use it
+        entries:
+          - {label: Configuration, doc: house-rules/configuration.md}
+          - {label: Commands, doc: house-rules/commands.md}
+          - {label: Ignore comments, doc: house-rules/ignore-comments.md}
+          - {label: Local rules, doc: house-rules/local-rules.md}
+          - {label: Claude Code hooks, doc: house-rules/claude-code-hooks.md}
+          - {label: Upgrading, doc: house-rules/upgrading.md}
+          - {label: Troubleshooting, doc: house-rules/troubleshooting.md}
+      - label: Refactoring
+        entries:
+          - {label: The refactoring cycle, doc: house-rules/refactor/cycle.md}
+          - {label: Refactor with Pyrefly, doc: house-rules/refactor/index.md}
+          - {label: Set up Serena, doc: house-rules/serena/index.md}
+          - {label: "Serena's limits", doc: house-rules/serena/limits.md}
+  - label: Contribute
+    groups:
+      - label: Work on miri-py
+        entries:
+          - {label: Development setup, doc: development/getting-started.md}
+          - {label: Adding a check, doc: development/adding-a-check.md}
+      - label: Design notes
+        entries:
+          - {label: MCP readiness audit, doc: project/mcp-readiness-audit.md}
+          - {label: MCP plan, doc: project/mcp-plan.md}
+          - {label: Shared layout, doc: project/shared-layout.md}
+          - {label: Validation protocol (draft), doc: validation/kill-or-validate-preregistration.md}

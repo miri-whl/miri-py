@@ -1,0 +1,50 @@
+{#- The frame of every page, laid out as miri-whl.github.io is: the top bar, the side
+    menu, the page, the footer. `frame.root` leads back to the site's root, so every
+    link is relative and the site works from any folder. -#}
+{% import "macros.html.j2" as m %}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title }} · miri-py</title>
+<meta name="description" content="{{ page.lede | striptags }}">
+<link rel="icon" href="{{ frame.root }}assets/miri-py.png">
+<link rel="stylesheet" href="{{ frame.root }}static/miri.css">
+<link rel="stylesheet" href="{{ frame.root }}static/site.css">
+{% block head %}{% endblock %}
+</head>
+<body>
+<header class="topbar" id="top">
+  <a class="home" href="{{ frame.root }}index.html">
+    <img class="avatar" src="{{ frame.root }}assets/miri-py.png" alt="" width="28" height="28">
+    <span class="logotype">miri<span class="hyphen">-</span>py</span>
+  </a>
+  <a class="to-standard" href="{{ config.standard }}" title="Read the MIRI Standard">{{ m.badge("standard " ~ standard, "gold") }}</a>
+  <nav class="topnav" aria-label="Sections">
+    {% for section in frame.sections %}
+    <a href="{{ section.href }}"{% if section.current %} class="active"{% endif %}>{{ section.label }}</a>
+    {% endfor %}
+  </nav>
+  <span class="right"><a class="btn-secondary standard" href="{{ config.standard }}">MIRI Standard</a> <a class="btn-secondary" href="{{ config.repo }}">GitHub</a></span>
+</header>
+<div class="shell">
+  <nav class="sidenav" aria-label="Pages">
+    {{ m.side_menu(frame, version) }}
+  </nav>
+  <main class="content">
+    <div class="inner">
+      <details class="menu-folded"><summary>Menu</summary>{{ m.side_menu(frame, version) }}</details>
+      {% block main %}{% endblock %}
+      {{ m.previous_and_next(frame) }}
+      <footer class="footer">
+        <span>miri-py · {{ version }} · scores against <a href="{{ config.standard }}">the Miri Standard</a> {{ standard }}</span>
+        {% if page.source %}<a href="{{ config.repo }}/blob/{{ config.branch }}/{{ page.source }}">{{ page.source }}</a>{% endif %}
+      </footer>
+    </div>
+  </main>
+</div>
+<script src="{{ frame.root }}static/site.js" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

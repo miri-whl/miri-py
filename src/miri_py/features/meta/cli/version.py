@@ -39,6 +39,7 @@ def version(ctx: click.Context, detailed: bool) -> bool:
     Displays version information for MIRI and its components,
     including system information and dependency versions.
 
+    \b
     Examples:
         miri version                 # Basic version info
         miri version --detailed      # Detailed component versions

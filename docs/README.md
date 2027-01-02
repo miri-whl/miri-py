@@ -12,6 +12,7 @@ on for this repository, and the URL returns 404. Read the site locally instead:
 ```bash
 make docs-serve        # port 8000
 make docs-serve-dev    # live reload, port 8001
+make website           # the website in the MIRI Standard's style, port 8020
 ```
 
 It is excluded from the build (`exclude_docs` in `mkdocs.yml`), because MkDocs

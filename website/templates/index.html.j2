@@ -1,0 +1,36 @@
+{#- The front page: what miri-py is, what to do with it, and one wheel before and after. -#}
+{% extends "base.html.j2" %}
+{% import "macros.html.j2" as m %}
+{% block main %}
+<div class="hero-row">
+  <div class="hero-text">
+    {{ m.eyebrow([["Version", version], ["Miri Standard", standard, config.standard], ["License", "MIT"]]) }}
+    <h1>{{ page.title }}</h1>
+    <p class="lede">{{ page.lede }}</p>
+    <p class="about">{{ front.about | inline }}</p>
+    <p class="actions">
+      <a class="btn-primary" href="get-started.html">Get started</a>
+      <a class="btn-secondary" href="install.html">Install</a>
+      <a class="btn-secondary" href="guides/getting-started-mcp.html">Set up the MCP servers</a>
+    </p>
+  </div>
+  <span class="framed"><span><img class="avatar" src="assets/miri-py.png" alt="Miri, the miri-py mark" width="152" height="152"></span></span>
+</div>
+<div class="cardgrid">
+  {% for card in front.cards %}
+  <div class="card">
+    <div class="card-title">{{ card.kind }}</div>
+    <h3><a href="{{ links[card.doc] }}">{{ card.title }}</a></h3>
+    <p>{{ card.text | inline }}</p>
+    <div class="line" data-copy><code class="cmd">{{ card.command }}</code>{{ m.copy_button() }}</div>
+  </div>
+  {% endfor %}
+</div>
+<h2 id="one-wheel">{{ front.proof.title }}</h2>
+<p>{{ front.proof.text | inline }}</p>
+<div class="cardgrid">
+  {{ m.measure(front.proof.before, "low") }}
+  {{ m.measure(front.proof.after, "high") }}
+</div>
+{{ m.commands(front.proof.commands, "between the two") }}
+{% endblock %}
