@@ -451,4 +451,52 @@ RELEASES: Final[tuple[Release, ...]] = (
             "folder and the start time",
         ],
     ),
+    Release(
+        version="0.14.2",
+        added=[
+            "scores.conformance_detail.gold_withheld_by in the score report: "
+            "the checks that keep a score of 90 or more from Gold. The "
+            "console, the PDF and build's output give the reason in words",
+            "an optional skip_detail on a skipped check in the score report, "
+            "for when the skip reason alone does not say what to do. "
+            "The deprecation grace period check uses it to ask for a second "
+            "earlier release",
+        ],
+        changed=[
+            "score grades a public wheel Gold only when the provenance "
+            "check passes, as the standard requires. A public wheel "
+            "with no attestations, or one scored without --network, now "
+            "grades Silver where 0.14.1 said Gold. A wheel that declares "
+            "itself private is exempt. No score, conformance verdict or exit "
+            "code changes",
+            "generate publishes the type parameters a class or function "
+            "declares: Box[T: int](item: T), where it said Box(item: T). A "
+            "package that uses the Python 3.12 syntax and regenerates will "
+            "see score count each generic class and function as changed, "
+            "once, and its changelog has to name them. consume does "
+            "not dispute an older index that leaves them out",
+            "validate, generate and the MCP server read and write an "
+            "installed package's metadata in its own agent-metadata/ folder. "
+            "They used its .dist-info folder, which holds none of the "
+            "documents",
+            "get_agent_metadata(), as init scaffolds it, returns the manifest "
+            "once the package is installed. It returned only a list of the "
+            "examples. A project scaffolded earlier keeps the old code in "
+            "its __init__.py until you replace it",
+            "generate accepts a description of any length. One over 500 "
+            "characters stopped sdk-manifest.json and lifecycle.json",
+            "generate leaves a repository URL that is not http or https, "
+            "such as git@host:team/repo.git, and a security policy URL that "
+            "is not https, out of lifecycle.json and warns, quoting the URL. "
+            "Either one stopped the document",
+            "generate reads the repository key Poetry keeps outside its urls "
+            "table, and prefers it to an entry in urls",
+            "the deprecation grace period check reads the earlier release "
+            "it is given. With one "
+            "release it reported previous_release_unavailable and asked for "
+            "the flag that was already there. It now does not apply when "
+            "nothing was removed, and asks for a second release when "
+            "something was. No score changes",
+        ],
+    ),
 )
